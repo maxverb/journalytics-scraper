@@ -1,0 +1,161 @@
+name: Worker uitrollen
+
+# Zet de Cloudflare Worker en de database klaar. Draait vanzelf als er iets in de map
+# worker/ verandert, en je kunt hem met de hand starten via "Run workflow".
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/uitrollen.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: uitrollen
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  uitrollen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      JOURNALYTICS_WACHTWOORD: ${{ secrets.JOURNALYTICS_WACHTWOORD }}
+      START_TOKEN: ${{ secrets.START_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Controleer de secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::De secrets CLOUDFLARE_API_TOKEN en CLOUDFLARE_ACCOUNT_ID ontbreken. Zie HANDLEIDING.md, stap 2."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Installeer Wrangler
+        run: npm ci --no-audit --no-fund
+
+      - name: Database opzoeken of aanmaken
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          lijst=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api?name=journalytics&per_page=50")
+          if [ "$(echo "$lijst" | jq -r '.success')" != "true" ]; then
+            echo "::error::Cloudflare weigert toegang tot D1. Heeft de API-token de permissie 'D1: Edit'? Antwoord: $(echo "$lijst" | jq -c '.errors')"
+            exit 1
+          fi
+          id=$(echo "$lijst" | jq -r '[.result[] | select(.name == "journalytics")][0].uuid // empty')
+          if [ -z "$id" ]; then
+            echo "Database bestaat nog niet, wordt aangemaakt (West-Europa)."
+            nieuw=$(curl -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" "$api" \
+              --data '{"name":"journalytics","primary_location_hint":"weur"}')
+            id=$(echo "$nieuw" | jq -r '.result.uuid // empty')
+            if [ -z "$id" ]; then
+              echo "::error::Database aanmaken mislukt. Antwoord: $(echo "$nieuw" | jq -c '.errors')"
+              exit 1
+            fi
+          fi
+          echo "Database-id: $id"
+          sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.toml
+
+      - name: Tabellen aanmaken
+        run: npx wrangler d1 execute journalytics --remote --file=schema.sql --yes
+
+      # START_REPO vertelt de Worker in welke repo hij de rondes moet starten (zie bewaakRondes)
+      - name: Worker uitrollen
+        run: npx wrangler deploy --var "START_REPO:$GITHUB_REPOSITORY"
+
+      # Drie secrets vlak na elkaar zetten ging op 9 december 2026 mis: Cloudflare gaf bij de
+      # derde een onbekende fout (10013) en de hele uitrol stond op mislukt. Daarom een functie
+      # die het tot drie keer probeert, met een korte pauze ertussen. De volgende stappen laden
+      # hem via BASH_ENV.
+      - name: Hulpfunctie voor secrets klaarzetten
+        run: |
+          cat > "$RUNNER_TEMP/zet_secret.sh" <<'KLAAR'
+          zet_secret() {
+            local naam="$1" waarde="$2" poging
+            for poging in 1 2 3; do
+              if echo "$waarde" | npx wrangler secret put "$naam"; then
+                sleep 3
+                return 0
+              fi
+              echo "::warning::Secret $naam zetten mislukte (poging $poging van 3), even wachten."
+              sleep $((poging * 10))
+            done
+            echo "::error::Secret $naam zetten is drie keer mislukt. Start deze workflow opnieuw (Re-run jobs); blijft het misgaan, kijk dan op cloudflarestatus.com."
+            return 1
+          }
+          KLAAR
+          echo "BASH_ENV=$RUNNER_TEMP/zet_secret.sh" >> "$GITHUB_ENV"
+
+      # De sleutel waarmee de Worker rondes start. Zonder dit secret start alleen GitHubs eigen
+      # schema de rondes, en dat slaat er veel over. Zie HANDLEIDING.md, "Rondes laten starten".
+      - name: Sleutel om rondes te starten instellen
+        run: |
+          if [ -z "$START_TOKEN" ]; then
+            echo "::notice::Het secret START_TOKEN ontbreekt: de Worker start geen rondes. Zie HANDLEIDING.md, Rondes laten starten door Cloudflare."
+          else
+            zet_secret START_TOKEN "$START_TOKEN"
+          fi
+
+      - name: Wachtwoord voor de scraper instellen
+        run: |
+          # Afgeleid van de API-token; de workflow "Scrapen" rekent hetzelfde wachtwoord uit.
+          wachtwoord=$(printf 'journalytics-ingest:%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$wachtwoord"
+          zet_secret INGEST_TOKEN "$wachtwoord"
+
+      - name: Wachtwoord voor de site instellen
+        run: |
+          if [ -z "$JOURNALYTICS_WACHTWOORD" ]; then
+            echo "::warning::Het secret JOURNALYTICS_WACHTWOORD ontbreekt. Zonder dat wachtwoord kan niemand inloggen op de site. Zie HANDLEIDING.md."
+            echo "WACHTWOORD_GEZET=nee" >> "$GITHUB_ENV"
+          elif [ "${#JOURNALYTICS_WACHTWOORD}" -lt 10 ]; then
+            echo "::error::Het wachtwoord in JOURNALYTICS_WACHTWOORD is korter dan 10 tekens. Kies een langer wachtwoord."
+            exit 1
+          else
+            zet_secret KIJK_WACHTWOORD "$JOURNALYTICS_WACHTWOORD"
+            echo "WACHTWOORD_GEZET=ja" >> "$GITHUB_ENV"
+          fi
+
+      - name: Controleren of de Worker antwoordt
+        run: |
+          subdomein=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | jq -r '.result.subdomain // empty')
+          adres="https://journalytics.$subdomein.workers.dev"
+          for poging in 1 2 3 4 5 6; do
+            code=$(curl -s -o /tmp/status.json -w '%{http_code}' "$adres/" || true)
+            [ "$code" = "200" ] && break
+            echo "Nog geen antwoord (code $code), even wachten..."
+            sleep 10
+          done
+          {
+            echo "## Worker uitgerold"
+            echo ""
+            echo "Adres: $adres"
+            echo ""
+            if [ "$code" = "200" ]; then
+              echo "De Worker antwoordt."
+            else
+              echo "De Worker gaf na een minuut nog code $code. Een nieuw workers.dev-adres kan een paar minuten nodig hebben; open $adres later nog eens."
+            fi
+            echo ""
+            if [ "$WACHTWOORD_GEZET" = "ja" ]; then
+              echo "Het wachtwoord voor de site is ingesteld."
+            else
+              echo "**Er is nog geen wachtwoord voor de site.** Voeg het secret JOURNALYTICS_WACHTWOORD toe en start deze workflow opnieuw."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" = "200" ]
