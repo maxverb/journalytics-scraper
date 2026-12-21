@@ -1,0 +1,196 @@
+"""Per platform: waar staat de meest-gelezen-lijst in de pagina?
+
+Elke functie krijgt een BeautifulSoup en geeft per item (adres, kop) terug, None als het blok
+niet op de pagina staat, of [] als het er staat maar leeg is. Zie sites/lijst.py.
+
+De opbouw per platform komt uit het lijstonderzoek van 9 december 2026.
+"""
+import re
+
+# Een artikeladres bij Pubble: ergens in het pad staat het artikelnummer
+PUBBLE_ID = r'/(\d{4,})/[^/]*$'
+_PUBBLE_ARTIKEL = re.compile(PUBBLE_ID)
+
+
+def _tekst(el):
+    return ' '.join(el.get_text(' ', strip=True).split()) if el else ''
+
+
+def _kopje(soup, tags, begin='meest gelezen'):
+    """Het eerste kopje waarvan de tekst met `begin` begint. De tekst mag over meerdere
+    elementen verdeeld zijn ('Meest <span>gelezen</span>')."""
+    for h in soup.find_all(tags):
+        if _tekst(h).lower().startswith(begin):
+            return h
+    return None
+
+
+# ── Pubble: Rodi, Het Kontakt en de titels met het onderdeel "MostRead" ──
+
+def _pubble_kop(link):
+    el = (link.select_one('[id="feed-title"]')       # Rodi
+          or link.select_one('span.block')           # MostRead en Het Kontakt
+          or link.find('span'))
+    return _tekst(el)
+
+
+def pubble(soup):
+    blok = soup.select_one('div.component__most-read')
+    if blok is None:
+        kop = _kopje(soup, ['h3', 'h4'])             # Rodi (h3) en Het Kontakt (h4)
+        blok = kop.parent if kop is not None else None
+    if blok is None:
+        return None
+    return [(a['href'], _pubble_kop(a)) for a in blok.find_all('a', href=True)
+            if _PUBBLE_ARTIKEL.search(a['href'].split('?')[0])]
+
+
+def pubble_artikelen(soup, hoogstens=3):
+    """De eerste artikelen op de startpagina, voor sites met de lijst alleen op artikelpagina's.
+    Meer dan een, omdat een artikel voor abonnees alleen de inleiding toont en geen lijst."""
+    uit = []
+    for a in soup.find_all('a', href=True):
+        href = a['href'].split('?')[0].split('#')[0]
+        if (_PUBBLE_ARTIKEL.search(href) and not href.startswith(('mailto:', 'javascript:'))
+                and href not in uit):
+            uit.append(href)
+            if len(uit) >= hoogstens:
+                break
+    return uit
+
+
+def pubble_eerste_artikel(soup):
+    """Het eerste artikel op de startpagina."""
+    artikelen = pubble_artikelen(soup, hoogstens=1)
+    return artikelen[0] if artikelen else None
+
+
+def pubble_sectie(stukken):
+    """De rubriek is het padstuk vlak voor het artikelnummer: /denhaag/112-nieuws/124307/kop"""
+    for i, stuk in enumerate(stukken):
+        if stuk.isdigit() and len(stuk) >= 4 and i > 0:
+            return stukken[i - 1].lower()
+    return None
+
+
+# ── Digitaal Dagblad: Dagblad010, Dagblad070 en de plaatselijke dagbladen ──
+
+def digitaal_dagblad(soup):
+    for blok in soup.select('aside.zm-post-lay-e-area'):
+        if _kopje(blok, ['h2', 'h3']) is None:
+            continue
+        uit = []
+        for item in blok.select('article.zm-post-lay-a3'):
+            link = item.select_one('h2.zm-post-title a[href]') or item.select_one('.zm-post-title a[href]')
+            if link:
+                uit.append((link['href'], _tekst(link)))
+        return uit
+    return None
+
+
+def eerste_padstuk(stukken):
+    """De rubriek is het eerste stuk van het pad: /Landelijk/kop, /Rotterdam & Regio/kop"""
+    return stukken[0].lower() if len(stukken) > 1 else None
+
+
+# ── Lokaal24: Schiedam24 en Vlaardingen24 ──
+
+def lokaal24(soup):
+    blok = soup.select_one('section.popular-news')
+    if blok is None:
+        return None
+    uit = []
+    for item in blok.select('li.popular-news-item'):
+        if 'cloned' in (item.get('class') or []):        # de carrousel kan items dubbel zetten
+            continue
+        link = item.select_one('a[href]')
+        kop = item.select_one('h3')
+        if not link or not kop:
+            continue
+        # alleen de eigen tekst van de h3; er zit ook een pijltje in
+        eigen = ' '.join(''.join(kop.find_all(string=True, recursive=False)).split())
+        uit.append((link['href'], eigen or _tekst(kop)))
+    return uit
+
+
+# ── Losse sites ──
+
+def den_haag_centraal(soup):
+    kop = _kopje(soup, ['h2'])
+    rij = kop.find_next('div', class_='articles-list__row') if kop is not None else None
+    if rij is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.card__title')))
+            for a in rij.select('a.card--article[href]')]
+
+
+def omroep_delft(soup):
+    blok = soup.select_one('div.sidebar-popular')        # kopje: "Nu populair"
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.popular-item-title')))
+            for a in blok.select('a.popular-item[href]')]
+
+
+def omroep_archipel(soup):
+    kop = soup.select_one('#home-meest-gelezen-heading') or _kopje(soup, ['h2'])
+    lijst = kop.find_next('ol') if kop is not None else None
+    if lijst is None:
+        return None
+    return [(a['href'], _tekst(a.find('span'))) for a in lijst.select('li a[href]')]
+
+
+def rtv_dordrecht(soup):
+    blok = soup.select_one('div.component-articles-popular-v2')
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.title-value')) or a.get('title', ''))
+            for a in blok.select('a.article-list-item[href]')]
+
+
+def omroep_flevoland(soup):
+    """Omroep Flevoland heeft een eigen platform: onder het kopje "Meest gelezen" op de voorpagina
+    staat een lijst met kaarten; de kop van elk verhaal staat in een h5."""
+    kop = _kopje(soup, ['h2', 'h3', 'h4'])
+    if kop is None:
+        return None
+    lijst = kop.find_next_sibling(['ul', 'ol']) or kop.parent
+    return [(a['href'], _tekst(a.find(['h3', 'h4', 'h5'])) or _tekst(a))
+            for a in lijst.select('a[href^="/nieuws/"]')]
+
+
+def een_zwolle(soup):
+    """1Zwolle, de lokale omroep van Zwolle: het blok "Meest gelezen" op de voorpagina."""
+    blok = soup.select_one('section.zw-most')
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.zw-most__headline')) or _tekst(a))
+            for a in blok.select('a.zw-most__link[href]')]
+
+
+def twee(soup):
+    """Twee, de lokale omroep van Vlaardingen en Schiedam (voorheen Schie): het blok "Meest
+    bekeken" op de voorpagina. De link zelf is leeg en ligt over de kaart heen; de kop staat in de
+    kaart, en anders in de titel van de link ('lees verder over ...')."""
+    blok = soup.select_one('div.moduletable.populair')
+    if blok is None:
+        return None
+    uit = []
+    for a in blok.select('a.panellink[href]'):
+        kop = _tekst(a.parent.find(['h3', 'h4', 'h5'])) if a.parent is not None else ''
+        if not kop:
+            kop = re.sub(r'^\s*lees verder over\s+', '', a.get('title', ''), flags=re.IGNORECASE)
+        uit.append((a['href'], kop))
+    return uit
+
+
+WOS_ITEM = '[data-prepr-item-id] a[href^="/nieuws/artikel/"]'
+
+
+def wos(soup):
+    """De pagina /meest-gelezen. De lijst staat er twee keer in (telefoon en computer);
+    sites/lijst.py ontdubbelt op adres en houdt de eerste volgorde aan."""
+    if _kopje(soup, ['h1', 'h2']) is None:
+        return None
+    # Zonder items is de pagina niet goed geladen: deze pagina heeft altijd een lijst.
+    return [(a['href'], _tekst(a.find('h3'))) for a in soup.select(WOS_ITEM)] or None
