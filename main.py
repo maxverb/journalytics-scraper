@@ -1,0 +1,332 @@
+"""Journalytics-scraper: de meest-gelezen-lijsten van de concurrenten van Omroep West en Rijnmond.
+
+Draait elke 2 uur op GitHub Actions. Er zijn drie niveaus (zie bronnen.py): de eigen sites en
+de grootste concurrenten gaan elke ronde mee, de andere AD-pagina's, indebuurt en de lokale
+omroepen drie keer per dag, de huis-aan-huisbladen en online titels één keer per dag. Wat het
+langst niet is opgehaald gaat voor, dus een gemiste ronde wordt vanzelf ingehaald.
+
+Instellingen (omgevingsvariabelen):
+  JL_WORKER_URL, JL_INGEST_TOKEN   waar de resultaten heen gaan; zonder deze twee: droogloop
+  JL_ALLES=1                       alle bronnen in één ronde (voor een testrun)
+  JL_ALLEEN=ad_delft,wos_nl        alleen deze bronnen (dan geen "wat wij missen")
+  JL_MAX_SECONDEN=600              stop met nieuwe bronnen na zoveel seconden (harde grens)
+  JL_DOEL_SECONDEN=100             na zoveel seconden gaan alleen de snelle bronnen nog mee; de rest
+                                   schuift door naar de volgende ronde. Houdt een gewone ronde onder
+                                   de drie minuten die GitHub in rekening brengt. 0 = geen doel.
+  JL_AANLEIDING=schedule           gezet door de workflow: een run uit GitHubs eigen schema slaat over
+                                   als er minder dan een uur geleden al een ronde was
+  JL_ZONDER_MISSEN=1               sla "wat wij missen" over (eigen artikelen en koppelen)
+  JL_ARCHIEF_REPO, JL_ARCHIEF_TOKEN  waar het archief heen gaat (zie dagarchief.py); zonder: geen archief
+"""
+import os
+import re
+import sys
+import time
+from datetime import datetime, timezone
+
+import eigen
+import koppelen
+import licht
+import opslag
+import dagarchief
+from bronnen import BRONNEN, groep_voor, kies_bronnen, plekken
+from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toestemming
+from sites.lijst import GeenLijst
+
+MAX_SECONDEN = int(os.environ.get('JL_MAX_SECONDEN', '600'))
+DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '100'))
+
+
+def _aan(naam):
+    return os.environ.get(naam, '').strip().lower() in ('1', 'true', 'ja', 'yes')
+
+
+DEBUG_MAP = os.environ.get('JL_DEBUG_MAP', 'debug')
+
+
+def _bewaar_pagina(bron, fout):
+    """Zet de pagina van een mislukte bron in debug/, zonder scripts en stijlen.
+    GitHub Actions bewaart die map een paar dagen bij de run."""
+    # De pagina kan met de browser of zonder zijn opgehaald; neem die van deze bron
+    pagina = next((p for p in (laatste_pagina(), licht.laatste_pagina())
+                   if p and p.get('url') == bron['scrape_url']), None)
+    if not pagina:
+        return
+    try:
+        html = re.sub(r'(?is)<(script|style|svg|noscript)\b.*?</\1>', '', pagina['html'])
+        os.makedirs(DEBUG_MAP, exist_ok=True)
+        kop = (f"<!-- bron: {bron['site_id']}\n     gevraagd: {pagina['url']}\n     uitgekomen op: "
+               f"{pagina['eind_url']}\n     titel: {pagina['titel']}\n     melding: {fout.splitlines()[0][:300]} -->\n")
+        with open(os.path.join(DEBUG_MAP, f"{bron['site_id']}.html"), 'w', encoding='utf-8') as f:
+            f.write(kop + html[:600_000])
+        print(f"  Pagina bewaard voor onderzoek: uitgekomen op {pagina['eind_url']} ('{pagina['titel'][:80]}')")
+    except Exception as e:
+        print(f'  Pagina bewaren lukte niet: {e}')
+
+
+def _scrape(bron):
+    """Haalt één bron op. Geeft (artikelen, foutmelding, duur, definitief) terug.
+    Definitief betekent: de pagina was in orde maar heeft geen lijst, opnieuw proberen heeft geen zin."""
+    start = time.monotonic()
+    definitief = False
+    try:
+        artikelen = bron['scrape']() or []
+        fout = None if artikelen else 'Niets gevonden'
+    except GeenLijst as e:
+        # De Worker en de site herkennen "Niets gevonden" als "geen lijst", niet als storing
+        artikelen, fout, definitief = [], f'Niets gevonden: {e}', True
+    except Exception as e:
+        artikelen, fout = [], f'{type(e).__name__}: {e}'
+    if fout and not definitief:
+        _bewaar_pagina(bron, fout)
+    return artikelen, fout, time.monotonic() - start, definitief
+
+
+def _voorpagina(url):
+    """Voor de eigen artikelen: eerst zonder browser, anders met."""
+    try:
+        return licht.haal(url)
+    except licht.LichtFout:
+        return haal_pagina_op(url)
+
+
+def _bewaar(ronde, bron, artikelen, fout, duur):
+    """Stuurt het resultaat naar de Worker. Geeft een foutmelding terug als dat mislukt.
+    Een bron die op twee borden staat (de WOS) wordt onder elk van zijn plekken opgeslagen."""
+    try:
+        for plek in plekken(bron):
+            opslag.stuur_bron(ronde, plek, artikelen, succes=not fout, foutmelding=fout, duur=duur)
+        return None
+    except opslag.OpslagFout as e:
+        return str(e)
+
+
+def _eigen_artikelen(ronde):
+    """Verzamelt de artikelen van de eigen sites en stuurt ze naar de Worker.
+    Moet binnen de browsersessie draaien. Geeft per site het aantal terug."""
+    aantallen = {}
+    for site in eigen.EIGEN_SITES:
+        try:
+            artikelen = eigen.verzamel(site, haal_pagina=_voorpagina)
+            opslag.stuur_eigen(ronde, site, artikelen)
+            aantallen[site['naam']] = len(artikelen)
+        except Exception as e:      # mag de ronde nooit breken
+            print(f"  ✗ Eigen artikelen van {site['naam']} mislukt: {type(e).__name__}: {e}")
+            aantallen[site['naam']] = None
+    return aantallen
+
+
+def _koppel():
+    """Zoekt bij elk recent verhaal van een concurrent het best passende eigen artikel.
+    Alleen wat veranderd is gaat terug naar de Worker. Geeft per regio een telling terug."""
+    tellingen = {}
+    for regio in ('west', 'rijnmond'):
+        try:
+            stof = opslag.haal_koppelstof(regio)
+            uitkomst = koppelen.koppel(stof.get('concurrent', []), stof.get('eigen', []))
+            vorige = {a['id']: (a.get('vorige_eigen_id'), a.get('vorig_oordeel'), a.get('vorige_score'))
+                      for a in stof.get('concurrent', [])}
+            gewijzigd = [k for k in uitkomst
+                         if vorige.get(k['artikel_id']) != (k['eigen_id'], k['oordeel'], k['score'])]
+            opslag.stuur_koppelingen(regio, gewijzigd)
+            telling = {o: sum(1 for k in uitkomst if k['oordeel'] == o)
+                       for o in ('gemist', 'twijfel', 'gehad')}
+            telling['eigen'] = len(stof.get('eigen', []))
+            tellingen[regio] = telling
+            print(f"  {regio}: {telling['gemist']} niet bij ons, {telling['twijfel']} twijfel, "
+                  f"{telling['gehad']} hebben wij ook ({telling['eigen']} eigen artikelen, "
+                  f"{len(gewijzigd)} koppelingen bijgewerkt)")
+        except Exception as e:      # mag de ronde nooit breken
+            print(f'  ✗ Koppelen voor {regio} mislukt: {type(e).__name__}: {e}')
+            tellingen[regio] = None
+    return tellingen
+
+
+def _samenvatting_markdown(ronde, resultaten, overgeslagen, totaal_duur, opslagfouten, missen=None,
+                           archief=None):
+    gelukt = [r for r in resultaten if not r['fout']]
+    geen_lijst = [r for r in resultaten if r['fout'] and r.get('definitief')]
+    mislukt = [r for r in resultaten if r['fout'] and not r.get('definitief')]
+    regels = [
+        f'## Journalytics-ronde {ronde}',
+        '',
+        f'**{len(gelukt)} van {len(resultaten)} bronnen gelukt** in {totaal_duur:.0f} seconden, '
+        f'{sum(r["aantal"] for r in gelukt)} artikelen.',
+        '',
+    ]
+    if not opslag.ACTIEF:
+        regels += ['Droogloop: er is niets opgeslagen.', '']
+    if opslagfouten:
+        regels += [f'**Opslaan mislukt bij {len(opslagfouten)} bronnen.** Eerste melding: '
+                   f'{opslagfouten[0]}', '']
+    if overgeslagen:
+        regels += [f'Doorgeschoven naar de volgende ronde omdat de tijd op was: {", ".join(overgeslagen)}', '']
+    if missen:
+        eigen_tekst = ', '.join(f'{naam} {"mislukt" if n is None else n}'
+                                for naam, n in missen['eigen'].items())
+        regels += [f'Eigen artikelen gevonden: {eigen_tekst}.', '']
+        for regio, t in missen['koppelingen'].items():
+            regels.append(f'Wat wij missen, {regio}: koppelen mislukt.' if t is None else
+                          f'Wat wij missen, {regio}: {t["gemist"]} niet bij ons, {t["twijfel"]} twijfel, '
+                          f'{t["gehad"]} hebben wij ook.')
+        regels.append('')
+    if archief:
+        regels += [f'Archief: {archief}', '']
+    if geen_lijst:
+        regels += [f'Geen lijst op de pagina (geen storing): {", ".join(r["naam"] for r in geen_lijst)}', '']
+    if mislukt:
+        regels += ['| Mislukt | Seconden | Melding |', '|---|---|---|']
+        for r in mislukt:
+            melding = r['fout'].splitlines()[0][:160].replace('|', '/')
+            regels.append(f'| {r["naam"]} | {r["duur"]:.1f} | {melding} |')
+        regels.append('')
+    regels += ['| Bron | Artikelen | Seconden |', '|---|---|---|']
+    for r in gelukt:
+        regels.append(f'| {r["naam"]} | {r["aantal"]} | {r["duur"]:.1f} |')
+    return '\n'.join(regels) + '\n'
+
+
+def _schrijf_samenvatting(tekst):
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+            f.write(tekst)
+
+
+def _minuten_sinds_laatste(rooster, nu):
+    """Hoe lang de laatste poging van welke bron dan ook geleden is, in minuten."""
+    laatste = None
+    for tekst in (rooster or {}).values():
+        try:
+            t = datetime.strptime(tekst, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        laatste = t if laatste is None or t > laatste else laatste
+    return float('inf') if laatste is None else (nu - laatste).total_seconds() / 60
+
+
+def run():
+    start = time.monotonic()
+    nu = datetime.now(timezone.utc)
+    ronde = nu.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+    alleen = [s.strip() for s in os.environ.get('JL_ALLEEN', '').split(',') if s.strip()]
+    alles = _aan('JL_ALLES')
+    doel = 0 if (alles or alleen) else DOEL_SECONDEN
+    if alleen:
+        te_doen = [b for b in BRONNEN if b['site_id'] in alleen]
+        keuze = 'met de hand gekozen'
+    else:
+        rooster = None if alles else opslag.haal_rooster()
+        # De rondes worden gestart door de bewaker in de Worker. GitHubs eigen schema blijft als
+        # reserve staan; komt zo'n run vlak na een andere ronde, dan is er niets te doen.
+        if os.environ.get('JL_AANLEIDING') == 'schedule' and _minuten_sinds_laatste(rooster, nu) < 60:
+            print('Er is minder dan een uur geleden al een ronde geweest; deze geplande run slaat over.')
+            _schrijf_samenvatting('## Overgeslagen\n\nEr is minder dan een uur geleden al een ronde '
+                                  'geweest. Deze run uit het schema van GitHub hoefde niets te doen.\n')
+            return 0
+        te_doen = kies_bronnen(nu, alles=alles, laatste=rooster)
+        keuze = ('alle bronnen' if alles else 'wat het langst wacht' if rooster is not None
+                 else f'vaste indeling op de klok, blok {groep_voor(nu) + 1} van 12')
+
+    print('=' * 60)
+    print(f'Journalytics, ronde {ronde} ({keuze})')
+    per_ritme = ', '.join(f"{sum(1 for b in te_doen if b['ritme'] == r)} op {r}" for r in ('2u', '8u', '24u'))
+    print(f'{len(te_doen)} van {len(BRONNEN)} bronnen ({per_ritme})'
+          + ('' if opslag.ACTIEF else ', DROOGLOOP: er wordt niets opgeslagen'))
+    print('=' * 60)
+
+    resultaten, overgeslagen, opslagfouten = [], [], []
+    licht.begin_ronde()
+
+    with BrowserSessie():
+        for bron in te_doen:
+            verstreken = time.monotonic() - start
+            # Na het doel gaan alleen de snelle bronnen nog mee. De rest wacht het kortst van
+            # wat er gekozen was en komt de volgende ronde als eerste aan de beurt.
+            if verstreken > MAX_SECONDEN or (doel and verstreken > doel and bron['ritme'] != '2u'):
+                overgeslagen.append(bron['naam'])
+                continue
+            print(f"\n→ {bron['naam']}")
+            artikelen, fout, duur, definitief = _scrape(bron)
+            resultaten.append({'bron': bron, 'naam': bron['naam'], 'artikelen': artikelen,
+                               'aantal': len(artikelen), 'fout': fout, 'duur': duur,
+                               'definitief': definitief})
+            print(f"  – Geen lijst op de pagina ({duur:.1f}s)" if definitief
+                  else f"  ✗ {fout.splitlines()[0]} ({duur:.1f}s)" if fout
+                  else f"  ✓ {len(artikelen)} artikelen ({duur:.1f}s)")
+            if not fout:
+                opslagfout = _bewaar(ronde, bron, artikelen, None, duur)
+                if opslagfout:
+                    opslagfouten.append(opslagfout)
+                    print(f'  ✗ {opslagfout}')
+
+        # Tweede kans voor bronnen die mislukten, zolang er tijd over is
+        for r in [r for r in resultaten if r['fout']]:
+            bron = r['bron']
+            binnen_de_tijd = time.monotonic() - start <= (doel + 20 if doel else MAX_SECONDEN)
+            if not r['definitief'] and (binnen_de_tijd or bron['ritme'] == '2u'):
+                print(f"\n↻ {bron['naam']} (tweede poging)")
+                vergeet_toestemming(bron['scrape_url'])
+                artikelen, fout, duur, definitief = _scrape(bron)
+                r.update(artikelen=artikelen, aantal=len(artikelen), fout=fout,
+                         duur=r['duur'] + duur, definitief=definitief)
+                print(f"  ✗ {fout.splitlines()[0]}" if fout
+                      else f"  ✓ {len(artikelen)} artikelen")
+            opslagfout = _bewaar(ronde, bron, r['artikelen'], r['fout'], r['duur'])
+            if opslagfout:
+                opslagfouten.append(opslagfout)
+                print(f'  ✗ {opslagfout}')
+
+        missen = None
+        if not _aan('JL_ZONDER_MISSEN') and not alleen:
+            print('\n→ Eigen artikelen voor "wat wij missen"')
+            missen = {'eigen': _eigen_artikelen(ronde)}
+
+    if missen is not None:
+        print('\n→ Koppelen: wat hebben wij ook, wat niet')
+        missen['koppelingen'] = _koppel()
+    eigen.vergeet_paginas()
+
+    archief = None
+    if not alleen:
+        print('\n→ Archief: afgeronde dagen wegschrijven')
+        archief = dagarchief.werk_bij(nu)
+        print(f'  {archief}')
+
+    totaal_duur = time.monotonic() - start
+    gelukt = [r for r in resultaten if not r['fout']]
+    geen_lijst = [r for r in resultaten if r['fout'] and r['definitief']]
+    mislukt = [r for r in resultaten if r['fout'] and not r['definitief']]
+
+    try:
+        opslag.rond_af(ronde, {
+            'bronnen_gelukt': len(gelukt),
+            'bronnen_mislukt': len(mislukt) + len(geen_lijst),
+            'bronnen_overgeslagen': len(overgeslagen),
+            'artikelen': sum(r['aantal'] for r in gelukt),
+            'duur_seconden': round(totaal_duur, 1),
+        })
+    except opslag.OpslagFout as e:
+        opslagfouten.append(str(e))
+        print(f'✗ Afronden mislukt: {e}')
+
+    verslag = _samenvatting_markdown(ronde, resultaten, overgeslagen, totaal_duur, opslagfouten, missen,
+                                     archief)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+            f.write(verslag)
+
+    print(f"\nKlaar: {len(gelukt)} gelukt, {len(geen_lijst)} zonder lijst, {len(mislukt)} mislukt, "
+          f"{len(overgeslagen)} overgeslagen, {totaal_duur:.0f}s")
+
+    # De run telt als mislukt (GitHub mailt je dan) als opslaan niet lukte
+    # of als meer dan de helft van de bronnen niets opleverde.
+    if opslagfouten:
+        return 1
+    if resultaten and len(mislukt) > len(resultaten) / 2:
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(run())
