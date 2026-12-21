@@ -1,0 +1,100 @@
+name: Scrapen
+
+# Elke 2 uur, 17 minuten over het uur (UTC). Drie niveaus: de eigen sites en de grootste
+# concurrenten elke ronde, de andere AD-pagina's, indebuurt en lokale omroepen drie keer per
+# dag, huis-aan-huisbladen en online titels één keer per dag (zie bronnen.py).
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      alles:
+        description: 'Alle bronnen in één keer ophalen (testrun)'
+        type: boolean
+        default: false
+
+# Nooit twee rondes tegelijk
+concurrency:
+  group: scrapen
+  cancel-in-progress: false
+
+# Schrijfrecht op de repo is alleen nodig voor het archief: de run zet elke afgeronde dag als
+# CSV op de branch archief-data (zie dagarchief.py). Aan de code op main komt hij niet.
+permissions:
+  contents: write
+
+jobs:
+  scrapen:
+    runs-on: ubuntu-latest
+    # Harde bovengrens, zodat een vastgelopen ronde je gratis minuten niet opeet
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # De toegang van de run niet in de git-instellingen laten staan; alleen de
+          # scrape-stap krijgt hem, voor het archief.
+          persist-credentials: false
+
+      - name: Controleer de secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::De secrets CLOUDFLARE_API_TOKEN en CLOUDFLARE_ACCOUNT_ID ontbreken. Zie HANDLEIDING.md, stap 2."
+            exit 1
+          fi
+
+      - name: Zoek het adres van de Worker
+        run: |
+          antwoord=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
+          subdomein=$(echo "$antwoord" | jq -r '.result.subdomain // empty')
+          if [ -z "$subdomein" ]; then
+            echo "::error::Kon het workers.dev-adres niet opvragen bij Cloudflare. Klopt de API-token? Antwoord: $(echo "$antwoord" | jq -c '.errors')"
+            exit 1
+          fi
+          echo "JL_WORKER_URL=https://journalytics.$subdomein.workers.dev" >> "$GITHUB_ENV"
+          # Het wachtwoord waarmee de scraper mag schrijven wordt afgeleid van de API-token.
+          # De workflow "Worker uitrollen" zet precies hetzelfde wachtwoord in de Worker.
+          wachtwoord=$(printf 'journalytics-ingest:%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$wachtwoord"
+          echo "JL_INGEST_TOKEN=$wachtwoord" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Installeer de scraper
+        run: pip install -r requirements.txt
+
+      - name: Browser uit de cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Installeer de browser
+        run: python -m playwright install --with-deps --only-shell chromium
+
+      - name: Scrapen
+        env:
+          JL_ALLES: ${{ inputs.alles && '1' || '' }}
+          # Een gewone ronde stopt na 10 minuten met nieuwe bronnen, een testrun met alles na 12
+          JL_MAX_SECONDEN: ${{ inputs.alles && '720' || '600' }}
+          # Het archief: elke afgeronde dag als CSV naar de branch archief-data van deze repo,
+          # met de toegang die GitHub de run zelf meegeeft. Er is niets voor in te stellen.
+          JL_ARCHIEF_REPO: ${{ github.repository }}
+          JL_ARCHIEF_TOKEN: ${{ github.token }}
+          JL_ARCHIEF_BRANCH: archief-data
+        run: python main.py
+
+      - name: Pagina's van mislukte bronnen bewaren
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: mislukte-bronnen
+          path: debug/
+          if-no-files-found: ignore
+          retention-days: 5

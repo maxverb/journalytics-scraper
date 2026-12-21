@@ -1,0 +1,118 @@
+"""Stuurt de scrape-resultaten naar de Cloudflare Worker, die ze in de database zet.
+
+Zonder JL_WORKER_URL en JL_INGEST_TOKEN draait de scraper als droogloop: hij haalt alles op
+en print het, maar slaat niets op. Handig om lokaal een scraper te testen.
+"""
+import os
+import time
+
+import requests
+
+WORKER_URL = os.environ.get('JL_WORKER_URL', '').rstrip('/')
+INGEST_TOKEN = os.environ.get('JL_INGEST_TOKEN', '')
+ACTIEF = bool(WORKER_URL and INGEST_TOKEN)
+
+_VELDEN = ('positie', 'titel', 'url', 'uitgever', 'publisher_id',
+           'premium', 'publicatie_tijd', 'sectie')
+
+
+class OpslagFout(Exception):
+    pass
+
+
+def _post(pad, data, pogingen=3, methode='POST'):
+    laatste = None
+    for poging in range(1, pogingen + 1):
+        try:
+            r = requests.request(
+                methode,
+                f'{WORKER_URL}{pad}',
+                json=data if methode == 'POST' else None,
+                headers={'Authorization': f'Bearer {INGEST_TOKEN}'},
+                timeout=30,
+            )
+            if r.status_code == 401:
+                raise OpslagFout(
+                    'De Worker weigert het wachtwoord (401). Draai de workflow '
+                    '"Worker uitrollen" één keer opnieuw en probeer het daarna nog eens.'
+                )
+            if r.status_code < 500:
+                if not r.ok:
+                    raise OpslagFout(f'Worker gaf {r.status_code}: {r.text[:300]}')
+                return r.json()
+            laatste = f'Worker gaf {r.status_code}: {r.text[:300]}'
+        except requests.RequestException as e:
+            laatste = str(e)
+        time.sleep(2 * poging)
+    raise OpslagFout(f'Opslaan mislukt na {pogingen} pogingen: {laatste}')
+
+
+def stuur_bron(ronde, bron, artikelen, succes, foutmelding, duur):
+    """Slaat de lijst van één bron op, of legt vast dat het ophalen mislukte."""
+    if not ACTIEF:
+        return {'opgeslagen': len(artikelen), 'droogloop': True}
+    return _post('/ingest', {
+        'ronde': ronde,
+        'site': {k: bron[k] for k in
+                 ('site_id', 'naam', 'regio', 'soort', 'ritme', 'volgorde', 'scrape_url')},
+        'succes': bool(succes),
+        'foutmelding': (foutmelding or '')[:1000] or None,
+        'duur_seconden': round(duur, 1),
+        'artikelen': [{k: a.get(k) for k in _VELDEN} for a in artikelen],
+    })
+
+
+def rond_af(ronde, samenvatting):
+    """Meldt dat de ronde klaar is. De Worker leegt dan zijn cache."""
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/klaar', {'ronde': ronde, **samenvatting})
+
+
+def stuur_eigen(ronde, site, artikelen):
+    """Slaat op welke artikelen er op een eigen site staan."""
+    if not ACTIEF or not artikelen:
+        return {'opgeslagen': len(artikelen), 'droogloop': not ACTIEF}
+    return _post('/ingest/eigen', {
+        'ronde': ronde, 'site_id': site['site_id'], 'regio': site['regio'],
+        'artikelen': artikelen[:400],
+    })
+
+
+def haal_koppelstof(regio):
+    """De koppen van concurrenten en van onszelf, om te bepalen wat wij missen."""
+    if not ACTIEF:
+        return {'concurrent': [], 'eigen': []}
+    return _post(f'/ingest/koppelstof?regio={regio}', None, methode='GET')
+
+
+def stuur_koppelingen(regio, koppelingen):
+    if not ACTIEF:
+        return {'opgeslagen': len(koppelingen), 'droogloop': True}
+    return _post('/ingest/koppelingen', {'regio': regio, 'koppelingen': koppelingen})
+
+
+def haal_archief(**vraag):
+    """Rijen voor het archief. Zonder parameters: vanaf wanneer er metingen zijn."""
+    if not ACTIEF:
+        return {}
+    zoek = '&'.join(f'{k}={requests.utils.quote(str(v), safe="")}' for k, v in vraag.items())
+    return _post('/ingest/archief' + (f'?{zoek}' if zoek else ''), None, methode='GET')
+
+
+def meld_archief(laatste_dag, repo, fout=None):
+    """Laat de Worker weten tot welke dag het archief is bijgewerkt (voor het statusscherm)."""
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/archief', {'laatste_dag': laatste_dag, 'repo': repo, 'fout': fout})
+
+
+def haal_rooster():
+    """Per bron wanneer hij voor het laatst geprobeerd is, om te kiezen wat aan de beurt is.
+    Geeft None terug als de Worker het niet kan zeggen; de scraper valt dan terug op de klok."""
+    if not ACTIEF:
+        return None
+    try:
+        return _post('/ingest/rooster', None, pogingen=2, methode='GET').get('laatste')
+    except OpslagFout:
+        return None
