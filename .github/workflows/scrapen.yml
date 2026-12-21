@@ -1,0 +1,127 @@
+name: Scrapen
+
+# De rondes worden gestart door de Worker bij Cloudflare (elke 2 uur, zie bewaakRondes in
+# worker/src/index.js), omdat GitHub geplande runs vaak overslaat. Het schema hieronder blijft
+# als reserve staan; een run daaruit slaat over zolang Cloudflare nog niet te laat is (135 minuten).
+#
+# Drie niveaus: de eigen sites en de grootste concurrenten elke ronde, de andere AD-pagina's,
+# indebuurt en lokale omroepen minstens drie keer per dag, huis-aan-huisbladen en online titels
+# minstens één keer per dag. Is er in een ronde tijd over, dan gaan er meer mee (zie bronnen.py).
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      alles:
+        description: 'Alle bronnen in één keer ophalen (testrun)'
+        type: boolean
+        default: false
+
+# Nooit twee rondes tegelijk
+concurrency:
+  group: scrapen
+  cancel-in-progress: false
+
+# Schrijfrecht op de repo is alleen nodig zolang het archief in deze repo zelf staat: de run zet
+# dan elke afgeronde dag als CSV op de branch archief-data (zie dagarchief.py). Aan de code op
+# main komt hij niet. Staat het archief in een eigen repo (JL_ARCHIEF_REPO), dan gebruikt de run
+# dit recht niet.
+permissions:
+  contents: write
+
+jobs:
+  scrapen:
+    runs-on: ubuntu-latest
+    # Harde bovengrens, zodat een vastgelopen ronde je gratis minuten niet opeet
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # De toegang van de run niet in de git-instellingen laten staan; alleen de
+          # scrape-stap krijgt hem, voor het archief.
+          persist-credentials: false
+
+      - name: Controleer de secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::De secrets CLOUDFLARE_API_TOKEN en CLOUDFLARE_ACCOUNT_ID ontbreken. Zie HANDLEIDING.md, stap 2."
+            exit 1
+          fi
+
+      - name: Zoek het adres van de Worker
+        run: |
+          antwoord=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
+          subdomein=$(echo "$antwoord" | jq -r '.result.subdomain // empty')
+          if [ -z "$subdomein" ]; then
+            echo "::error::Kon het workers.dev-adres niet opvragen bij Cloudflare. Klopt de API-token? Antwoord: $(echo "$antwoord" | jq -c '.errors')"
+            exit 1
+          fi
+          echo "JL_WORKER_URL=https://journalytics.$subdomein.workers.dev" >> "$GITHUB_ENV"
+          # Het wachtwoord waarmee de scraper mag schrijven wordt afgeleid van de API-token.
+          # De workflow "Worker uitrollen" zet precies hetzelfde wachtwoord in de Worker.
+          wachtwoord=$(printf 'journalytics-ingest:%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$wachtwoord"
+          echo "JL_INGEST_TOKEN=$wachtwoord" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Installeer de scraper
+        run: pip install -r requirements.txt
+
+      - name: Browser uit de cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      # De browser zelf komt uit de cache hierboven. De pakketten die "--with-deps" erbij zet zijn op
+      # de machine van GitHub op een paar lettertypen na al aanwezig, en dat installeren kostte elke
+      # ronde ruim twintig seconden. Daarom eerst kijken of de browser zo start (browser.py doet
+      # dat in een tel); alleen als dat niet lukt wordt alles alsnog geïnstalleerd.
+      - name: Browser klaarzetten
+        run: |
+          python -m playwright install --only-shell chromium
+          if python browser.py; then
+            echo "Geen extra pakketten nodig."
+          else
+            echo "::warning::De browser startte niet zonder extra pakketten; ze worden nu geïnstalleerd. Dat kost deze ronde ongeveer twintig seconden extra."
+            python -m playwright install --with-deps --only-shell chromium
+          fi
+
+      - name: Scrapen
+        env:
+          JL_ALLES: ${{ inputs.alles && '1' || '' }}
+          # Een gewone ronde stopt na 10 minuten met nieuwe bronnen, een testrun met alles na 12
+          JL_MAX_SECONDEN: ${{ inputs.alles && '720' || '600' }}
+          # Hoe lang een ronde bronnen blijft toevoegen (seconden). Zonder variabele 180: met de
+          # opstart erbij blijft een ronde dan onder de vier minuten. Voor een besloten repo
+          # rekent GitHub elke begonnen minuut; voor een openbare repo zijn de minuten gratis en
+          # mag dit hoger.
+          JL_DOEL_SECONDEN: ${{ vars.JL_DOEL_SECONDEN || '180' }}
+          # Het archief: elke afgeronde dag als CSV naar de branch archief-data. Zonder instelling
+          # is dat deze repo, met de toegang die GitHub de run zelf meegeeft. Met de variabele
+          # JL_ARCHIEF_REPO (bijvoorbeeld maxverb/journalytics-scraper-oud) en het geheim
+          # JL_ARCHIEF_TOKEN gaat het naar een eigen, besloten repo. Naar een openbare repo
+          # schrijft de scraper het archief niet (zie dagarchief.py).
+          # schedule, of workflow_dispatch als de Worker of jijzelf de run startte
+          JL_AANLEIDING: ${{ github.event_name }}
+          JL_ARCHIEF_REPO: ${{ vars.JL_ARCHIEF_REPO || github.repository }}
+          JL_ARCHIEF_TOKEN: ${{ secrets.JL_ARCHIEF_TOKEN || github.token }}
+          JL_ARCHIEF_BRANCH: archief-data
+        run: python main.py
+
+      - name: Pagina's van mislukte bronnen bewaren
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: mislukte-bronnen
+          path: debug/
+          if-no-files-found: ignore
+          retention-days: 5
