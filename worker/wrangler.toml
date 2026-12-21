@@ -1,0 +1,25 @@
+name = "journalytics"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Elke nacht om 03:23 UTC ruimt de Worker alles op wat ouder is dan BEWAAR_DAGEN.
+[triggers]
+crons = ["23 3 * * *"]
+
+[vars]
+BEWAAR_DAGEN = "30"
+
+# Cache vóór de Worker. Die wordt geleegd zodra een scrape-ronde binnen is.
+[cache]
+enabled = true
+
+[observability]
+enabled = true
+
+# De database. Het id wordt door de workflow "Worker uitrollen" ingevuld;
+# je hoeft hier zelf niets te veranderen.
+[[d1_databases]]
+binding = "DB"
+database_name = "journalytics"
+database_id = "00000000-0000-0000-0000-000000000000"

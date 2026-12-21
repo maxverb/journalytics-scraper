@@ -1,0 +1,67 @@
+# Journalytics
+
+Volgt de meest-gelezen-lijsten van de directe concurrenten van Omroep West en Rijnmond:
+de 48 AD-gemeentepagina's in Zuid-Holland, 9 indebuurt-steden, WOS, RTV Dordrecht en
+Leidsch Dagblad, plus Rijnmond, Omroep West en Den Haag FM als eigen referentie. Samen 63 bronnen.
+
+Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
+
+## Hoe het in elkaar zit
+
+| Onderdeel | Waar | Wat het doet |
+|---|---|---|
+| Scraper | GitHub Actions, elke 2 uur | Opent de pagina's in één browser en leest de lijsten |
+| Worker | Cloudflare | Ontvangt de lijsten, levert ze aan de site, cachet de antwoorden |
+| Database | Cloudflare D1 | Bewaart 30 dagen, wordt elke nacht opgeschoond |
+| Site | Vercel, journalytics.nl | Komt in een volgende stap |
+
+**Ritme.** De vier grote AD-regio's (Rotterdam, Den Haag, Zoetermeer, Dordrecht) en de drie eigen
+sites komen elke ronde langs. De overige 56 bronnen zijn in drie groepen verdeeld en komen elk
+eens per 6 uur aan de beurt. Dat zijn 308 pagina's per dag.
+
+**Cache.** Antwoorden van de Worker blijven in de Cloudflare-cache staan. Zodra een scrape-ronde
+klaar is, leegt de Worker die cache, zodat de site meteen de nieuwe lijsten krijgt.
+
+**Opschonen.** Elke nacht om 03:23 UTC gooit de Worker alles weg wat ouder is dan 30 dagen.
+De termijn staat in `worker/wrangler.toml` (`BEWAAR_DAGEN`).
+
+## Bestanden
+
+- `bronnen.py`: de lijst met bronnen. Een bron toevoegen of weghalen doe je alleen hier.
+- `main.py`: draait één ronde en schrijft een samenvatting in GitHub Actions.
+- `browser.py`: de gedeelde browser, cookiemeldingen, wachten tot de lijst er staat.
+- `opslag.py`: stuurt de resultaten naar de Worker.
+- `sites/`: één bestand per soort pagina (AD-gemeente, indebuurt, regiogroei-omroep, enzovoort).
+- `worker/`: de Cloudflare Worker (`src/index.js`), de tabellen (`schema.sql`) en de instellingen.
+- `.github/workflows/`: `scrapen.yml` (het schema) en `uitrollen.yml` (zet Worker en database klaar).
+- `archief/`: de oude scrapers voor landelijke titels en andere regio's, en de oude Supabase-code.
+  Ze draaien niet meer mee, maar staan er nog als je ze ooit terug wilt.
+
+## Wat de Worker teruggeeft
+
+| Pad | Inhoud |
+|---|---|
+| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database |
+| `/api/sites` | Alle bronnen met hun laatste resultaat |
+| `/api/nu?regio=west` | De actuele lijst van elke bron in de regio (`west`, `rijnmond` of `alle`) |
+| `/api/posities?site_id=ad_rotterdam&sinds=2026-12-01T00:00:00Z` | Het verloop van één bron |
+| `/api/artikelen?id=1,2,3` | Artikelgegevens op id |
+
+Schrijven kan alleen de scraper, via `POST /ingest` en `POST /ingest/klaar` met een wachtwoord.
+
+## Lokaal een scraper testen
+
+    pip install -r requirements.txt
+    python -m playwright install chromium
+    JL_ALLEEN=ad_delft,wos_nl python main.py
+
+Zonder `JL_WORKER_URL` en `JL_INGEST_TOKEN` is dat een droogloop: de lijsten worden opgehaald
+en geprint, maar er wordt niets opgeslagen.
+
+## Grenzen van de gratis diensten
+
+- GitHub Actions: 2.000 minuten per maand voor privé-repo's. Een ronde heeft een harde bovengrens
+  van 15 minuten en stopt zelf na 10 minuten met nieuwe bronnen.
+- Cloudflare D1: 500 MB per database en 100.000 geschreven rijen per dag. Met 30 dagen bewaren
+  blijft de database naar schatting onder de 30 MB.
+- Cloudflare Workers: 100.000 aanvragen per dag.
