@@ -1,0 +1,567 @@
+"""Koppelt verhalen van concurrenten aan onze eigen artikelen, voor "wat wij missen".
+
+Er komt geen taalmodel aan te pas: twee koppen horen bij elkaar als ze genoeg bijzondere
+woorden delen. Bijzonder betekent zeldzaam in alle koppen van de afgelopen dagen. Een woord
+als "Den Haag" staat overal en telt dus nauwelijks, een achternaam of straatnaam telt zwaar.
+Naast de kop tellen ook de woorden uit het webadres mee: daarin staat vaak de oorspronkelijke
+kop, ook als de redactie hem later heeft aangepast.
+
+Twee dingen bepalen de uitkomst. De gelijkenis: welk deel van het gewicht van de koppen wordt
+gedeeld. En het bewijs: hoeveel de gedeelde woorden zelf waard zijn, los van de lengte van de
+koppen. Twee koppen die verder niets gemeen hebben maar wel "Klaas Wels" of "Hubertustunnel"
+delen gaan over hetzelfde; twee koppen die alleen "brand", "woning" en "gewond" delen meestal
+niet. Alledaagse nieuwswoorden tellen daarom licht, namen zwaar. Afgesteld op de echte koppen
+van 9 december 2026 (zie README.md, "Wat wij missen").
+
+De uitkomst per verhaal van een concurrent is een score tussen 0 en 1 met het best passende
+eigen artikel:
+  score >= GEHAD     wij hebben het ook
+  score >= TWIJFEL   mogelijk hetzelfde verhaal, een mens moet kijken
+  daaronder          waarschijnlijk niet bij ons
+
+Dit bestand heeft geen afhankelijkheden buiten Python zelf, zodat het los te testen is.
+"""
+import math
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
+
+GEHAD = 0.50
+TWIJFEL = 0.30
+
+# Een eigen artikel telt alleen als het rond dezelfde tijd speelt als het verhaal van de concurrent.
+DAGEN_ERVOOR = 5
+DAGEN_ERNA = 3
+
+STOPWOORDEN = frozenset('''
+aan aangezien achter af al alle alleen als altijd ander andere anders ben bent bij bijna binnen
+blijft blijkt blijven dan dat de den der des deze die dit doen doet door dus een eens eerder eerst
+eerste elk elke en er erg even gaan gaat geen geeft gehad geweest geworden gewoon goed had hadden
+heb hebben hebt heeft hem hen het hier hij hoe hun iets ik in is ja je jij jou jouw juist kan kon
+komen komt krijgen krijgt kunnen laat later liet maar maakt maken me meer men met mij mijn mocht
+moet moeten mogelijk na naar nadat net niet niets nieuw nieuwe nog nooit nou nu of om omdat ons
+onder ons onze ooit ook op over per pas reeds rond sinds snel staat steeds te tegen ten ter tijdens
+toch toe toen tot tussen twee uit van vanaf vanuit veel via vol volgens voor vooral waar waarom
+wanneer want waren was wat we weer wel welke werd werden wie wij wil willen wilt word worden wordt
+zal ze zei zelf zich zie zien ziet zij zijn zit zo zoals zodat zonder zou zouden zulke zullen
+jarige jaar jaren uur dag dagen week weken maand maanden vandaag gisteren morgen vanavond vannacht
+video foto fotos live update liveblog premium nieuws regio
+haar elkaar ruim bijna ongeveer zeker eigen heel hele echt samen mee erbij daar
+kwam kwamen bleef bleven ging gingen kreeg kregen stond
+stonden zat zaten lag lagen deed deden wilde wilden moest moesten kon konden zag zagen wist
+januari februari maart april mei juni juli augustus september oktober november december
+maandag dinsdag woensdag donderdag vrijdag zaterdag zondag
+'''.split())
+
+# Woorden die in nieuwskoppen hetzelfde betekenen. Ze worden naar één vorm omgezet.
+_SYNONIEMEN = {
+    'dood': 'dode doden dood doodgereden doodgestoken doodgeschoten overleden overlijdt overlijden omgekomen sterft gestorven',
+    'gewond': 'gewond gewonde gewonden verwond zwaargewond lichtgewond',
+    'dicht': 'dicht gesloten sluit sluiten sluiting afgesloten gestremd stremming',
+    'aangehouden': 'opgepakt aangehouden gearresteerd arrestatie arrestaties aanhouding aanhoudingen verdachte verdachten',
+    'ongeluk': 'ongeluk ongeval aanrijding botsing crash gebotst aangereden botst gecrasht',
+    'auto': 'auto autos wagen automobilist automobiliste bestuurder',
+    'woning': 'huis huizen woning woningen flatwoning appartement appartementen',
+    'verlies': 'verliest verloor verliezen onderuit nederlaag nederlagen',
+    'winst': 'wint won winnen zege overwinning',
+    'brand': 'brand uitgebrand afgebrand brandt vuurzee uitslaande',
+    'vertrek': 'opgestapt stapt vertrekt vertrek treedt aftreden afgetreden weg ontslagen ontslaat ontslag',
+    'schiet': 'schietpartij beschoten geschoten schietincident neergeschoten',
+    'steek': 'steekpartij gestoken neergestoken steekincident steken stekende stak messteek',
+    'explosie': 'explosie explosies ontploffing ontploffingen explosief explosieven',
+    'vermist': 'vermist vermiste vermissing',
+    '1000': 'duizend',
+    'strandtent': 'strandtent strandpaviljoen strandclub',
+    'tram': 'tram tramlijn',
+    'trein': 'trein treinen treinverkeer',
+    'gemeenteraad': 'gemeenteraad raad raadsleden',
+}
+
+# Alledaagse nieuwswoorden. In de koppen van een paar dagen komen ze elk maar een paar keer voor
+# en lijken daardoor zeldzaam, maar ze zeggen weinig over welk verhaal het is: "hogere straf",
+# "weinig geld", "brand in woning". Ze tellen voor een derde. De lijst hoeft niet volledig te
+# zijn; wat erin staat weegt minder, wat er niet in staat telt naar zeldzaamheid.
+_ALLEDAAGS = '''
+politie brandweer ambulance hulpdiensten hulpdienst agent agenten slachtoffer slachtoffers dader daders
+man mannen vrouw vrouwen kind kinderen jongen jongens meisje meisjes jongeren ouderen ouders moeder
+vader dochter zoon familie gezin mensen inwoners bewoner bewoners buurt buren buurtbewoners
+bezoekers klanten collega collegas eigenaar ondernemer ondernemers
+straat weg wegen fietser fietsers fiets scooter scooterrijder motorrijder voetganger vrachtwagen bus
+bestelbus file files verkeer verkeershinder hinder afslag tunnel brug viaduct snelweg
+rechter rechtbank rechtszaak zaak straf straffen celstraf cel gevangenis eis geeist veroordeeld
+vrijspraak beroep justitie officier advocaat onderzoek onderzoekt onderzocht
+gemeente burgemeester wethouder wethouders college provincie politiek partij partijen kabinet
+plan plannen besluit maatregel maatregelen regels verbod vergunning
+geld euro miljoen miljoenen kosten prijs prijzen duur duurder goedkoop subsidie schuld schulden
+hoger hogere hoog hoge lager lagere laag lage groot grote grootste klein kleine kleiner zwaar zware
+zwaarder zwaardere licht lichte oud oude ouder jong jonge laatste beste slechte goede lange korte
+vol volle leeg lege extra minder meerdere veel weinig enkele genoeg
+open opent opende geopend opening heropend start startte begint begonnen stopt gestopt einde eind
+komend komende afgelopen volgend volgende vorig vorige tijdelijk definitief voorlopig mogelijk
+vraag vragen zorg zorgen probleem problemen overlast schade vertraging storing werkzaamheden
+ruzie kritiek woede boos blij trots spijt angst schrik hoop
+afscheid feest opening jubileum bezoek actie acties protest
+school scholen leerlingen student studenten winkel winkels bedrijf bedrijven kantoor ziekenhuis
+kerk supermarkt restaurant cafe horeca station centrum stad dorp wijk plein park
+kerst kerstboom kerstmarkt jaarwisseling oudjaar nieuwjaar vuurwerk sinterklaas pasen zomer winter
+herfst lente weekend vakantie
+water lucht grond vuur rook lichtjes plek plekken plaats ruimte gebouw pand flat schuur deur deuren
+raam ramen dak tuin kelder
+kilo kilos meter kilometer procent honderd honderden duizenden tientallen tiental
+drie vier vijf zes zeven acht negen tien elf twaalf twintig dertig vijftig
+rijdt rijden reed gereden loopt lopen liep valt vallen viel gevallen zit zitten ligt liggen
+zegt zeggen ziet neemt nemen nam genomen geeft geven gaf gegeven houdt houden hield gehouden
+haalt halen gehaald zet zetten gezet brengt brengen gebracht vindt vinden vond gevonden zoekt
+zoeken gezocht koopt kopen gekocht verkoopt verkopen verkocht huren huurt bouw bouwen bouwt
+gebouwd sloop slopen krijgt kreeg gekregen wacht wachten helpt helpen hulp werkt werken
+slaat slaan gooit vlucht gevlucht vluchten rent beslag inval vangt vangen ving gevangen opvang
+verlaat verlaten verliet schrikt schrikken geschrokken stapt stappen trekt trekken raakt raken
+meldt melden gemeld toont laat laten liet wijst blijkt lijkt dreigt wint speelt
+boek boeken schrijft schrijven schreef geschreven verhaal verhalen vertelt vertellen verteld
+noord zuid oost west holland hollandse ijssel maas rijn hoek binnenstad buitengebied
+ervaring ervaringen deel delen deelt kracht krachten behoud petitie aantal fractie naam
+tip tips lijst overzicht terug lees kijk bekijk hier alles dit zo waarom
+'''
+_ALLEDAAGS_FACTOR = 0.35
+
+# Hoeveel bewijs er nodig is. Het bewijs is de som van de gewichten van de gedeelde woorden
+# (alledaagse woorden licht, samenstellingen half), plus iets voor een gedeelde naam en voor
+# dezelfde gemeente.
+VRIJWEL_GELIJK = 0.80   # gelijkenis waarboven twee koppen zonder meer hetzelfde verhaal zijn
+BEWIJS_KERN = 0.95      # genoeg als er twee ankers gedeeld worden, of (iets hoger) één kernwoord en nog iets
+BEWIJS_GOED = 0.90      # genoeg, mits de koppen ook redelijk op elkaar lijken
+BEWIJS_TWIJFEL = 0.60   # vanaf hier moet een mens kijken, ook als de koppen weinig op elkaar lijken
+BEWIJS_MIN = 0.55       # daaronder nooit "hebben wij ook": dan delen ze alleen alledaagse woorden
+BEWIJS_NIETS = 0.35     # daaronder ook geen twijfel, hoe veel alledaagse woorden er ook gedeeld worden
+NAAM_BONUS = 0.35
+PLAATS_BONUS = 0.25
+KERN_LENGTE = 8         # een woordstam van zoveel letters is bijna altijd een samenstelling over één onderwerp
+KERN_GEWICHT = 0.55
+ANKER_GEWICHT = 0.40    # een gedeeld woord telt als anker als het minstens zo zeldzaam is en niet alledaags
+WEGNUMMER_FACTOR = 0.5  # A16 en N207 zeggen waar, niet wat: twee files op de A16 zijn twee verhalen
+
+# Plaatsen in het gebied van West, Rijnmond en Utrecht, met de gemeente waar ze bij horen. Noemen twee
+# koppen elk een plaats en is dat niet dezelfde gemeente, dan is het vrijwel zeker ander nieuws.
+_PLAATSEN = {
+    'den-haag': 'haag haags haagse scheveningen scheveningse loosduinen ypenburg leidschenveen',
+    'rotterdam': 'rotterdam rotterdams rotterdamse hoogvliet pernis rozenburg overschie ijsselmonde charlois',
+    'zoetermeer': 'zoetermeer', 'leiden': 'leiden leids leidse', 'delft': 'delft delfts delftse',
+    'westland': 'westland westlandse naaldwijk wateringen gravenzande poeldijk honselersdijk',
+    'alphen-aan-den-rijn': 'alphen alphense boskoop hazerswoude',
+    'leidschendam-voorburg': 'leidschendam voorburg stompwijk',
+    'gouda': 'gouda goudse', 'katwijk': 'katwijk katwijkse rijnsburg valkenburg',
+    'lansingerland': 'lansingerland berkel bergschenhoek bleiswijk',
+    'pijnacker-nootdorp': 'pijnacker nootdorp', 'rijswijk': 'rijswijk rijswijkse',
+    'zuidplas': 'zuidplas nieuwerkerk zevenhuizen moordrecht moerkapelle',
+    'noordwijk': 'noordwijk noordwijkerhout', 'teylingen': 'teylingen sassenheim voorhout warmond',
+    'bodegraven-reeuwijk': 'bodegraven reeuwijk', 'waddinxveen': 'waddinxveen',
+    'nieuwkoop': 'nieuwkoop nieuwveen', 'kaag-en-braassem': 'kaag braassem roelofarendsveen',
+    'leiderdorp': 'leiderdorp', 'wassenaar': 'wassenaar', 'oegstgeest': 'oegstgeest',
+    'voorschoten': 'voorschoten', 'hillegom': 'hillegom', 'lisse': 'lisse',
+    'midden-delfland': 'delfland maasland schipluiden',
+    'dordrecht': 'dordrecht dordt dordtse', 'hoeksche-waard': 'hoeksche beijerland strijen numansdorp',
+    'nissewaard': 'nissewaard spijkenisse', 'schiedam': 'schiedam schiedamse',
+    'vlaardingen': 'vlaardingen vlaardingse', 'capelle-aan-den-ijssel': 'capelle',
+    'voorne-aan-zee': 'voorne hellevoetsluis brielle westvoorne rockanje oostvoorne',
+    'krimpenerwaard': 'krimpenerwaard schoonhoven bergambacht lekkerkerk',
+    'goeree-overflakkee': 'goeree overflakkee middelharnis ouddorp sommelsdijk',
+    'barendrecht': 'barendrecht', 'ridderkerk': 'ridderkerk', 'zwijndrecht': 'zwijndrecht',
+    'molenlanden': 'molenlanden', 'gorinchem': 'gorinchem gorcum', 'maassluis': 'maassluis',
+    'papendrecht': 'papendrecht', 'hendrik-ido-ambacht': 'ambacht', 'krimpen-aan-den-ijssel': 'krimpen',
+    'sliedrecht': 'sliedrecht', 'alblasserdam': 'alblasserdam', 'hardinxveld-giessendam': 'hardinxveld giessendam',
+    'albrandswaard': 'albrandswaard rhoon poortugaal',
+    # Provincie Utrecht. De stad zelf staat er alleen met wijken in: 'Utrecht' en 'Utrechtse'
+    # betekenen in een kop net zo vaak de provincie, en dan zou een verhaal uit Zeist als "andere
+    # plaats" gelden.
+    'utrecht': 'vleuten meern overvecht kanaleneiland hoograven lunetten vleuterweide',
+    'amersfoort': 'amersfoort amersfoorts amersfoortse vathorst hooglanderveen',
+    'veenendaal': 'veenendaal veenendaalse', 'zeist': 'zeist zeister dolder austerlitz',
+    'nieuwegein': 'nieuwegein nieuwegeinse vreeswijk jutphaas',
+    # Maarssen ontbreekt: de stam ervan valt samen met 'mars' (een stille mars)
+    'stichtse-vecht': 'maarssenbroek breukelen loenen kockengen nieuwersluis',
+    'vijfheerenlanden': 'vijfheerenlanden vianen leerdam meerkerk ameide lexmond',
+    'woerden': 'woerden woerdense harmelen kamerik zegveld',
+    # Houten staat er niet in: 'houten' is ook gewoon een woord (een houten brug)
+    'utrechtse-heuvelrug': 'heuvelrug driebergen leersum amerongen maarn maarsbergen',
+    'soest': 'soest soester soesterberg',
+    'de-ronde-venen': 'mijdrecht vinkeveen abcoude wilnis baambrugge',
+    'de-bilt': 'bilt bilthoven maartensdijk groenekan', 'ijsselstein': 'ijsselstein ijsselsteinse',
+    'leusden': 'leusden achterveld', 'baarn': 'baarn baarnse',
+    'wijk-bij-duurstede': 'duurstede cothen langbroek',
+    'bunschoten-spakenburg': 'bunschoten spakenburg', 'rhenen': 'rhenen',
+    'bunnik': 'bunnik odijk werkhoven', 'woudenberg': 'woudenberg', 'lopik': 'lopik',
+    'montfoort': 'montfoort linschoten', 'oudewater': 'oudewater', 'eemnes': 'eemnes',
+    'renswoude': 'renswoude',
+}
+
+_NIET_WOORD = re.compile(r'[^a-z0-9]+')
+_ADRES_ID = re.compile(r'~[a-z0-9]+$', re.IGNORECASE)
+_DUIZENDTAL = re.compile(r'(\d)\.(\d{3})(?!\d)')
+_TOKEN = re.compile(r"[^\W_][\w]*", re.UNICODE)
+_WEGNUMMER = re.compile(r'^[an]\d{1,3}$')
+# Woorden in hoofdletters die een etiket zijn en geen naam
+_ETIKETTEN = frozenset('update live lees terug video foto fotos premium net binnen column opinie'.split())
+
+
+def _zonder_accenten(tekst):
+    return ''.join(c for c in unicodedata.normalize('NFKD', tekst) if not unicodedata.combining(c))
+
+
+def _ruwe_stam(woord):
+    if woord.isdigit():
+        return woord
+    w = woord
+    for uitgang, minimaal in (('sche', 7), ('ers', 6), ('en', 5), ('se', 6), ('er', 6), ('e', 5), ('s', 5)):
+        if w.endswith(uitgang) and len(w) - len(uitgang) >= minimaal - 2:
+            w = w[:-len(uitgang)]
+            break
+    if w.endswith('z'):
+        w = w[:-1] + 's'
+    elif w.endswith('v'):
+        w = w[:-1] + 'f'
+    return re.sub(r'(.)\1', r'\1', w)          # dubbele letters samen: 'boom' en 'bom(en)'
+
+
+_ZELFDE = {w: vorm for vorm, rij in _SYNONIEMEN.items() for w in rij.split()}
+_GEMEENTE = {_ruwe_stam(w): gemeente for gemeente, rij in _PLAATSEN.items() for w in rij.split()}
+# De gewone woorden waar synoniemen naartoe gaan (dood, brand, ongeluk) zijn ook alledaags
+ALLEDAAGS = (frozenset(_ZELFDE.get(w) or _ruwe_stam(w) for w in _ALLEDAAGS.split())
+             | frozenset(v for v in _SYNONIEMEN if not v.isdigit()))
+
+
+def stam(woord):
+    """Een ruwe Nederlandse woordstam. Niet taalkundig juist, wel aan beide kanten gelijk:
+    'branden' en 'brand', 'Schiedamse' en 'Schiedam', 'huizen' en 'woning' komen op hetzelfde uit."""
+    return _ZELFDE.get(woord) or _ruwe_stam(woord)
+
+
+def plaatsen(woordstammen, sectie=None):
+    """De gemeenten die in een kop (of in de rubriek van het webadres) genoemd worden."""
+    gevonden = {_GEMEENTE[w] for w in woordstammen if w in _GEMEENTE}
+    if sectie and sectie in _PLAATSEN:
+        gevonden.add(sectie)
+    return gevonden
+
+
+def _adreswoorden(url):
+    """De leesbare woorden uit het laatste stuk van een webadres."""
+    if not url:
+        return ''
+    pad = re.sub(r'^https?://[^/]+', '', url).split('?')[0].split('#')[0]
+    stukken = [s for s in pad.split('/') if s]
+    if not stukken:
+        return ''
+    laatste = _ADRES_ID.sub('', stukken[-1])
+    return laatste.replace('-', ' ') if '-' in laatste else ''
+
+
+def woorden(titel, url=None):
+    """De betekenisvolle woordstammen van een kop (en zijn webadres), als verzameling."""
+    tekst = _zonder_accenten(f'{titel or ""} {_adreswoorden(url)}').lower()
+    tekst = _DUIZENDTAL.sub(r'\1\2', tekst)       # 7.500 en 20.000 als 7500 en 20000, zoals in een webadres
+    uit = set()
+    for w in _NIET_WOORD.split(tekst):
+        if not w or w in STOPWOORDEN:
+            continue
+        if w.isdigit():
+            if len(w) >= 2:
+                uit.add(w)
+            continue
+        if len(w) < 3:
+            continue
+        s = stam(w)
+        if len(s) >= 3 and s not in STOPWOORDEN:
+            uit.add(s)
+    return uit
+
+
+def _gelijkenis(a, b):
+    """Hoe sterk twee woordstammen op elkaar lijken: 1 gelijk, 0,6 samenstelling, 0 niets."""
+    if a == b:
+        return 1.0
+    kort, lang = (a, b) if len(a) <= len(b) else (b, a)
+    if len(kort) >= 5 and not kort.isdigit() and (lang.startswith(kort) or lang.endswith(kort)):
+        # Een samenstelling voegt een heel woord toe: 'flatbrand' en 'flat', 'bakkerij' en 'bakker'.
+        # Scheelt het maar een of twee letters, dan is het een ander woord ('gewon' en 'gewond',
+        # 'politie' en 'politiek') of een vervoeging die de woordstam had moeten vangen.
+        if len(lang) - len(kort) >= 3 and len(kort) >= 5:
+            return 0.6
+    return 0.0
+
+
+def namen(titel):
+    """De namen in een kop: woorden met een hoofdletter die niet aan het begin van een zin staan,
+    afkortingen in hoofdletters (HTM, ADO) en codes met een cijfer (A12). Het eerste woord van een
+    zin telt alleen mee als het woord erna ook een naam is ("Klaas Wels keert terug"). Geeft
+    (namen, eerste_woorden): de tweede verzameling zijn de zinsbeginnen waarvan nog niet vaststaat
+    of ze een naam zijn; de Koppelaar kijkt of ze elders midden in een zin met hoofdletter staan."""
+    zeker, begin = set(), set()
+    if not titel:
+        return zeker, begin
+    stukken = [(m.group(0), m.start()) for m in _TOKEN.finditer(titel)]
+    vorige_eind = 0
+    eerste = True
+    kandidaten = []
+    for woord, start in stukken:
+        tussen = titel[vorige_eind:start]
+        if any(c in tussen for c in ':.?!|;‘“"(') or (tussen.strip() in ("'", '’') and vorige_eind == 0):
+            eerste = True
+        vorige_eind = start + len(woord)
+        laag = _zonder_accenten(woord).lower()
+        hoofdletters = sum(1 for c in woord if c.isupper())
+        cijfer = any(c.isdigit() for c in woord) and any(c.isalpha() for c in woord)
+        afkorting = hoofdletters >= 2 and woord.isupper() and len(woord) <= 6
+        naamvorm = woord[0].isupper() or cijfer
+        if laag in _ETIKETTEN and woord.isupper():
+            eerste = True                   # na "UPDATE" of "LIVE" begint de zin pas
+            continue
+        if laag in STOPWOORDEN or len(laag) < 2 or woord.isdigit():
+            kandidaten.append((laag, False, eerste, False))
+        else:
+            kandidaten.append((laag, naamvorm, eerste, afkorting or cijfer))
+        eerste = False
+    for i, (laag, naamvorm, eerst, hard) in enumerate(kandidaten):
+        if not naamvorm:
+            continue
+        if hard or not eerst:
+            zeker.add(laag)
+        elif i + 1 < len(kandidaten) and kandidaten[i + 1][1] and not kandidaten[i + 1][2]:
+            zeker.add(laag)                 # zinsbegin gevolgd door een naam: "Klaas Wels", "Den Haag"
+        else:
+            begin.add(laag)
+    return zeker, begin
+
+
+def _tijd(iso):
+    if not iso:
+        return None
+    try:
+        t = datetime.fromisoformat(str(iso).replace('Z', '+00:00'))
+        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _factor(w):
+    """Hoeveel een woord meetelt naast zijn zeldzaamheid."""
+    if w in ALLEDAAGS:
+        return _ALLEDAAGS_FACTOR
+    if _WEGNUMMER.match(w):
+        return WEGNUMMER_FACTOR
+    return 1.0
+
+
+class Koppelaar:
+    """Vergelijkt verhalen van concurrenten met de eigen artikelen van één regio."""
+
+    def __init__(self, concurrent, eigen):
+        """Beide lijsten bevatten dicts met ten minste id, titel en url. Voor de tijd wordt
+        'eerste_gezien' gebruikt (en bij eigen artikelen liever 'publicatie_tijd')."""
+        self.concurrent = [self._bereid(a, _tijd(a.get('eerste_gezien'))) for a in concurrent]
+        self.eigen = [self._bereid(a, _tijd(a.get('publicatie_tijd')) or _tijd(a.get('eerste_gezien')))
+                      for a in eigen]
+
+        # Hoe zeldzaam is elk woord in alle koppen samen? Zeldzaam telt kwadratisch zwaarder:
+        # een gedeelde achternaam zegt veel meer dan twee keer een gedeeld alledaags woord.
+        alle = self.concurrent + self.eigen
+        telling = {}
+        for a in alle:
+            for w in a['_w']:
+                telling[w] = telling.get(w, 0) + 1
+        n = max(1, len(alle))
+        hoogste = math.log((n + 1) / 1.5)
+        # Twee gewichten per woord: alleen naar zeldzaamheid (voor de gelijkenis van twee koppen,
+        # ook gebruikt om onderwerpen te bundelen), en met alledaagse woorden licht geteld (voor
+        # het oordeel of wij een verhaal hebben).
+        self._zeldzaam = {w: max(0.05, math.log((n + 1) / (df + 0.5)) / hoogste) ** 2
+                          for w, df in telling.items()}
+        self._gewicht = {w: g * _factor(w) for w, g in self._zeldzaam.items()}
+
+        # Een woord aan het begin van een zin is een naam als het ergens anders midden in een
+        # zin met een hoofdletter staat ("Feyenoord verliest" naast "Fans van Feyenoord").
+        zeker = set()
+        for a in alle:
+            zeker |= a['_n']
+        for a in alle:
+            a['_n'] = a['_n'] | (a.pop('_n0') & zeker)
+
+        # Per woordstam: welke eigen artikelen hebben hem (voor de snelheid)
+        self._index = {}
+        for i, a in enumerate(self.eigen):
+            for w in a['_w']:
+                self._index.setdefault(w, set()).add(i)
+        self._lange_woorden = [w for w in self._index if len(w) >= 4 and not w.isdigit()]
+
+    @staticmethod
+    def _bereid(a, tijd):
+        w = woorden(a.get('titel'), a.get('url'))
+        zeker, begin = namen(a.get('titel'))
+        return dict(a, _w=w, _t=tijd, _p=plaatsen(w, a.get('sectie')), _n=zeker, _n0=begin)
+
+    def gewicht(self, w, zeldzaam=False):
+        """Het gewicht van een woord. Met zeldzaam=True alleen naar zeldzaamheid."""
+        if zeldzaam:
+            return self._zeldzaam.get(w, 1.0)
+        return self._gewicht.get(w, _factor(w))
+
+    def _gedeeld(self, a, b, zeldzaam=False):
+        """De woorden van a die ook in b staan: [(woord, gewicht van wat gedeeld is)]. Bij een
+        samenstelling telt het gewicht van het gewoonste van de twee woorden, en maar voor een
+        deel: 'schoorsteenbrand' en 'brand' delen 'brand', niet het zeldzame geheel."""
+        wb = b['_w']
+        uit = []
+        for w in a['_w']:
+            if w in wb:
+                uit.append((w, self.gewicht(w, zeldzaam)))
+                continue
+            beste = 0.0
+            for v in wb:
+                g = _gelijkenis(w, v)
+                if g:
+                    beste = max(beste, g * min(self.gewicht(w, zeldzaam), self.gewicht(v, zeldzaam)))
+            if beste:
+                uit.append((w, beste))
+        return uit
+
+    def score(self, a, b):
+        """Geeft (gelijkenis tussen 0 en 1, aantal gedeelde woorden) voor twee artikelen: welk
+        deel van het gewicht van de koppen gedeeld wordt, alleen naar zeldzaamheid gewogen.
+        De kansenlijst bundelt hiermee verhalen van verschillende concurrenten tot één onderwerp."""
+        wa, wb = a['_w'], b['_w']
+        if not wa or not wb:
+            return 0.0, 0
+        gedeeld = self._gedeeld(a, b, zeldzaam=True)
+        if not gedeeld:
+            return 0.0, 0
+        return self._gelijkenis(a, b, gedeeld, zeldzaam=True), len(gedeeld)
+
+    def _gelijkenis(self, a, b, gedeeld, zeldzaam=False):
+        totaal_a = sum(self.gewicht(w, zeldzaam) for w in a['_w'])
+        totaal_b = sum(self.gewicht(w, zeldzaam) for w in b['_w'])
+        # Gedeeld gewicht ten opzichte van de kortste kop, gedempt door de langste: een korte kop
+        # die helemaal in een lange zit telt hoog, maar niet zo hoog als twee gelijke koppen.
+        s = sum(g for _, g in gedeeld) / (0.65 * min(totaal_a, totaal_b) + 0.35 * max(totaal_a, totaal_b))
+        if len(gedeeld) < 2:
+            s *= 0.5          # één gedeeld woord is te mager, hoe zeldzaam ook
+        if a['_p'] and b['_p'] and not (a['_p'] & b['_p']):
+            s *= 0.55         # allebei een plaats, maar niet dezelfde gemeente
+        return min(1.0, s)
+
+    def _zelfde_namen(self, a, b):
+        """Namen die in beide koppen staan. Plaatsnamen, wegnummers en alledaagse woorden met een
+        hoofdletter ("Festival") tellen niet als naam."""
+        return {n for n in a['_n'] & b['_n']
+                if _ruwe_stam(n) not in _GEMEENTE and not _WEGNUMMER.match(n) and stam(n) not in ALLEDAAGS}
+
+    def bewijs(self, a, b, gedeeld=None):
+        """Hoeveel de gedeelde woorden zelf waard zijn, los van de lengte van de koppen: de som
+        van hun gewichten, plus iets voor elke gedeelde naam (hooguit twee) en voor dezelfde
+        gemeente. Plaatsnamen zelf tellen niet mee als woord; die zitten in de gemeente."""
+        if gedeeld is None:
+            gedeeld = self._gedeeld(a, b)
+        som = sum(g for w, g in gedeeld if w not in _GEMEENTE)
+        som += NAAM_BONUS * min(2, len(self._zelfde_namen(a, b)))
+        if a['_p'] & b['_p']:
+            som += PLAATS_BONUS
+        elif a['_p'] and b['_p']:
+            som *= 0.6
+        return som
+
+    def _ankers(self, a, b, gedeeld):
+        """De gedeelde woorden die naar één verhaal wijzen. Geeft (aantal ankers, kern): ankers
+        zijn gedeelde niet-alledaagse woorden en gedeelde namen. Kern is waar als er een lang,
+        zeldzaam woord gedeeld wordt ("hubertustunnel", "boksschool") of twee namen ("Klaas
+        Wels"). Eén gedeelde naam is geen kern: Jade, Noord en Pro zijn ook gewoon woorden."""
+        wb = b['_w']
+        namen_ = self._zelfde_namen(a, b)
+        naamstammen = {stam(n) for n in namen_} | {_ruwe_stam(n) for n in namen_}
+        ankers = set()
+        kern = len(namen_) >= 2
+        for w, g in gedeeld:
+            if w not in wb or w in _GEMEENTE or w in ALLEDAAGS or _WEGNUMMER.match(w):
+                continue            # samenstellingen tellen wel als bewijs, niet als anker
+            if g >= ANKER_GEWICHT or w in naamstammen:
+                ankers.add(w)
+                if g >= KERN_GEWICHT and len(w) >= KERN_LENGTE:
+                    kern = True
+        # een naam waarvan de woordstam is weggevallen ("Wels" wordt "wel") telt ook
+        los = [n for n in namen_ if stam(n) not in ankers and _ruwe_stam(n) not in ankers]
+        return len(ankers) + len(los), kern
+
+    def oordeelscore(self, a, b):
+        """De score waarop het oordeel valt: de gelijkenis, bijgesteld door het bewijs.
+
+        Hebben wij ook: de koppen delen twee dingen die naar één verhaal wijzen (twee zeldzame
+        woorden, twee namen, of een lang zeldzaam woord en nog iets) en lijken ook verder
+        genoeg op elkaar. Twijfel: er is een aanwijzing, maar niet genoeg. Delen de koppen
+        alleen alledaagse woorden ("brand", "woning", "gewond"), dan is het hooguit twijfel."""
+        gedeeld = self._gedeeld(a, b)
+        if not gedeeld or not a['_w'] or not b['_w']:
+            return 0.0, 0
+        s = self._gelijkenis(a, b, gedeeld)
+        bewijs = self.bewijs(a, b, gedeeld)
+        aantal = sum(1 for w, _ in gedeeld if w not in _GEMEENTE)
+        ankers, kern = self._ankers(a, b, gedeeld)
+        zelfde_plaats = bool(a['_p'] & b['_p'])
+        andere_plaats = bool(a['_p'] and b['_p'] and not zelfde_plaats)
+
+        gehad = not andere_plaats and (
+            (ankers >= 2 and bewijs >= BEWIJS_KERN and (kern or s >= TWIJFEL))
+            or (kern and aantal >= 2 and bewijs >= BEWIJS_KERN + 0.1)
+            or (ankers >= 1 and aantal >= 2 and bewijs >= BEWIJS_KERN and s >= TWIJFEL + 0.05)
+            or (ankers >= 1 and aantal >= 3 and s >= GEHAD and bewijs >= BEWIJS_MIN)
+            or (len(gedeeld) >= 2 and s >= VRIJWEL_GELIJK))     # vrijwel dezelfde kop, woord voor woord
+        twijfel = (
+            (ankers >= 2 and bewijs >= BEWIJS_TWIJFEL)
+            or (not andere_plaats and ankers >= 1 and aantal >= 2 and bewijs >= BEWIJS_TWIJFEL + 0.10)
+            or (not andere_plaats and aantal >= 3 and bewijs >= BEWIJS_MIN)
+            or (not andere_plaats and aantal >= 2 and s >= TWIJFEL and bewijs >= BEWIJS_NIETS + 0.1)
+            or (zelfde_plaats and aantal >= 2 and bewijs >= BEWIJS_NIETS + 0.05))
+        if gehad:
+            s = max(s, GEHAD + 0.02 + min(0.3, max(0.0, bewijs - BEWIJS_GOED) * 0.25))
+        elif twijfel:
+            s = min(GEHAD - 0.01, max(s, TWIJFEL + min(0.19, max(0.0, bewijs - BEWIJS_NIETS) * 0.2)))
+        else:
+            s = min(s, TWIJFEL - 0.01)
+        return min(1.0, s), len(gedeeld)
+
+    def _kandidaten(self, a):
+        gevonden = set()
+        for w in a['_w']:
+            gevonden |= self._index.get(w, set())
+            if len(w) >= 4 and not w.isdigit():
+                for v in self._lange_woorden:
+                    if v != w and (v.startswith(w) or v.endswith(w) or w.startswith(v) or w.endswith(v)):
+                        gevonden |= self._index[v]
+        return gevonden
+
+    def beste(self, a):
+        """Het best passende eigen artikel bij een verhaal van een concurrent, of None."""
+        vroegst = a['_t'] - timedelta(days=DAGEN_ERVOOR) if a['_t'] else None
+        laatst = a['_t'] + timedelta(days=DAGEN_ERNA) if a['_t'] else None
+        top = None
+        for i in self._kandidaten(a):
+            b = self.eigen[i]
+            if a['_t'] and b['_t'] and not (vroegst <= b['_t'] <= laatst):
+                continue
+            s, treffers = self.oordeelscore(a, b)
+            if s > 0 and (top is None or s > top[0]):
+                top = (s, treffers, b)
+        return top
+
+    def koppel(self):
+        """Per verhaal van een concurrent: {'artikel_id', 'eigen_id', 'score', 'oordeel'}."""
+        uit = []
+        for a in self.concurrent:
+            top = self.beste(a)
+            if top is None or top[0] < 0.12:
+                uit.append({'artikel_id': a['id'], 'eigen_id': None, 'score': 0.0, 'oordeel': 'gemist'})
+                continue
+            s = round(top[0], 3)
+            oordeel = 'gehad' if s >= GEHAD else 'twijfel' if s >= TWIJFEL else 'gemist'
+            uit.append({'artikel_id': a['id'], 'eigen_id': top[2]['id'], 'score': s, 'oordeel': oordeel})
+        return uit
+
+
+def koppel(concurrent, eigen):
+    return Koppelaar(concurrent, eigen).koppel()
