@@ -1,0 +1,77 @@
+-- Journalytics-database (Cloudflare D1). Alle tijden staan in UTC als 'JJJJ-MM-DDTUU:MM:SSZ'.
+-- Dit bestand mag elke keer opnieuw worden uitgevoerd: bestaande tabellen blijven staan.
+
+CREATE TABLE IF NOT EXISTS sites (
+  site_id          TEXT PRIMARY KEY,
+  naam             TEXT NOT NULL,
+  regio            TEXT NOT NULL,          -- 'west' of 'rijnmond'
+  soort            TEXT NOT NULL,          -- 'ad', 'indebuurt', 'lokaal' of 'eigen'
+  ritme            TEXT NOT NULL,          -- '2u' of '6u'
+  volgorde         INTEGER NOT NULL DEFAULT 999,
+  scrape_url       TEXT,
+  laatste_poging   TEXT,                   -- ronde waarin het laatst geprobeerd is
+  laatste_tijdstip TEXT,                   -- ronde van de laatste gelukte lijst
+  laatste_aantal   INTEGER,
+  laatste_fout     TEXT                    -- leeg als de laatste poging lukte
+);
+
+CREATE TABLE IF NOT EXISTS artikelen (
+  id                  INTEGER PRIMARY KEY,
+  sleutel             TEXT NOT NULL UNIQUE,  -- uitgever + artikel-id, of anders de url
+  url                 TEXT NOT NULL,
+  titel               TEXT NOT NULL,
+  site_id             TEXT NOT NULL,         -- bron waar het artikel het eerst gezien is
+  uitgever            TEXT,
+  publisher_id        TEXT,
+  premium             INTEGER NOT NULL DEFAULT 0,
+  publicatie_tijd     TEXT,
+  sectie              TEXT,
+  eerste_gezien       TEXT NOT NULL,
+  laatste_gezien      TEXT NOT NULL,
+  aantal_keren_gezien INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS posities (
+  site_id    TEXT NOT NULL,
+  tijdstip   TEXT NOT NULL,                -- de ronde
+  positie    INTEGER NOT NULL,
+  artikel_id INTEGER NOT NULL,
+  PRIMARY KEY (site_id, tijdstip, positie)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS posities_artikel ON posities (artikel_id);
+
+CREATE TABLE IF NOT EXISTS scrape_log (
+  id            INTEGER PRIMARY KEY,
+  ronde         TEXT NOT NULL,
+  site_id       TEXT NOT NULL,
+  succes        INTEGER NOT NULL,
+  aantal        INTEGER NOT NULL DEFAULT 0,
+  duur_seconden REAL,
+  foutmelding   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS scrape_log_ronde ON scrape_log (ronde);
+
+CREATE TABLE IF NOT EXISTS rondes (
+  ronde                TEXT PRIMARY KEY,
+  klaar_om             TEXT NOT NULL,
+  bronnen_gelukt       INTEGER NOT NULL DEFAULT 0,
+  bronnen_mislukt      INTEGER NOT NULL DEFAULT 0,
+  bronnen_overgeslagen INTEGER NOT NULL DEFAULT 0,
+  artikelen            INTEGER NOT NULL DEFAULT 0,
+  duur_seconden        REAL
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  sleutel TEXT PRIMARY KEY,
+  waarde  TEXT
+);
+
+-- Mislukte inlogpogingen per (versleuteld) adres per tien minuten, tegen eindeloos raden.
+CREATE TABLE IF NOT EXISTS inlogpogingen (
+  wie     TEXT NOT NULL,
+  venster INTEGER NOT NULL,
+  n       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (wie, venster)
+) WITHOUT ROWID;
