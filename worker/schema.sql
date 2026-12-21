@@ -1,0 +1,113 @@
+-- Journalytics-database (Cloudflare D1). Alle tijden staan in UTC als 'JJJJ-MM-DDTUU:MM:SSZ'.
+-- Dit bestand mag elke keer opnieuw worden uitgevoerd: bestaande tabellen blijven staan.
+
+CREATE TABLE IF NOT EXISTS sites (
+  site_id          TEXT PRIMARY KEY,
+  naam             TEXT NOT NULL,
+  regio            TEXT NOT NULL,          -- 'west' of 'rijnmond'
+  soort            TEXT NOT NULL,          -- 'ad', 'indebuurt', 'lokaal' of 'eigen'
+  ritme            TEXT NOT NULL,          -- '2u', '8u' of '24u' (tot 9 december 2026 ook '6u')
+  volgorde         INTEGER NOT NULL DEFAULT 999,
+  scrape_url       TEXT,
+  laatste_poging   TEXT,                   -- ronde waarin het laatst geprobeerd is
+  laatste_tijdstip TEXT,                   -- ronde van de laatste gelukte lijst
+  laatste_aantal   INTEGER,
+  laatste_fout     TEXT                    -- leeg als de laatste poging lukte
+);
+
+CREATE TABLE IF NOT EXISTS artikelen (
+  id                  INTEGER PRIMARY KEY,
+  sleutel             TEXT NOT NULL UNIQUE,  -- uitgever + artikel-id, of anders de url
+  url                 TEXT NOT NULL,
+  titel               TEXT NOT NULL,
+  site_id             TEXT NOT NULL,         -- bron waar het artikel het eerst gezien is
+  uitgever            TEXT,
+  publisher_id        TEXT,
+  premium             INTEGER NOT NULL DEFAULT 0,
+  publicatie_tijd     TEXT,
+  sectie              TEXT,
+  eerste_gezien       TEXT NOT NULL,
+  laatste_gezien      TEXT NOT NULL,
+  aantal_keren_gezien INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS posities (
+  site_id    TEXT NOT NULL,
+  tijdstip   TEXT NOT NULL,                -- de ronde
+  positie    INTEGER NOT NULL,
+  artikel_id INTEGER NOT NULL,
+  PRIMARY KEY (site_id, tijdstip, positie)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS posities_artikel ON posities (artikel_id);
+-- Voor het archief (alle plekken van één ronde) en voor het opschonen op datum
+CREATE INDEX IF NOT EXISTS posities_tijdstip ON posities (tijdstip);
+
+CREATE TABLE IF NOT EXISTS scrape_log (
+  id            INTEGER PRIMARY KEY,
+  ronde         TEXT NOT NULL,
+  site_id       TEXT NOT NULL,
+  succes        INTEGER NOT NULL,
+  aantal        INTEGER NOT NULL DEFAULT 0,
+  duur_seconden REAL,
+  foutmelding   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS scrape_log_ronde ON scrape_log (ronde);
+
+CREATE TABLE IF NOT EXISTS rondes (
+  ronde                TEXT PRIMARY KEY,
+  klaar_om             TEXT NOT NULL,
+  bronnen_gelukt       INTEGER NOT NULL DEFAULT 0,
+  bronnen_mislukt      INTEGER NOT NULL DEFAULT 0,
+  bronnen_overgeslagen INTEGER NOT NULL DEFAULT 0,
+  artikelen            INTEGER NOT NULL DEFAULT 0,
+  duur_seconden        REAL
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  sleutel TEXT PRIMARY KEY,
+  waarde  TEXT
+);
+
+-- Mislukte inlogpogingen per (versleuteld) adres per tien minuten, tegen eindeloos raden.
+CREATE TABLE IF NOT EXISTS inlogpogingen (
+  wie     TEXT NOT NULL,
+  venster INTEGER NOT NULL,
+  n       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (wie, venster)
+) WITHOUT ROWID;
+
+-- Alle artikelen die op de eigen sites staan (niet alleen de meest gelezen). Hiermee wordt
+-- bepaald of wij een verhaal van een concurrent ook hebben.
+CREATE TABLE IF NOT EXISTS eigen_artikelen (
+  id              INTEGER PRIMARY KEY,
+  sleutel         TEXT NOT NULL UNIQUE,    -- site + artikel-id, of anders site + url
+  site_id         TEXT NOT NULL,
+  regio           TEXT NOT NULL,
+  url             TEXT NOT NULL,
+  titel           TEXT NOT NULL,
+  sectie          TEXT,
+  publicatie_tijd TEXT,                    -- alleen als de site die zelf geeft
+  eerste_gezien   TEXT NOT NULL,
+  laatste_gezien  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS eigen_artikelen_regio ON eigen_artikelen (regio, laatste_gezien);
+
+-- Per verhaal van een concurrent en per regio: het best passende eigen artikel en het oordeel.
+-- Per regio, omdat een bron in twee regio's op het bord kan staan (de WOS) en West en Rijnmond
+-- elk met hun eigen artikelen vergelijken. Tot 9 december 2026 heette dit "koppelingen" en was
+-- het er één per artikel; die tabel wordt weggegooid, de scraper vult de nieuwe binnen één ronde.
+DROP TABLE IF EXISTS koppelingen;
+
+CREATE TABLE IF NOT EXISTS oordelen (
+  artikel_id INTEGER NOT NULL,
+  regio      TEXT NOT NULL,
+  eigen_id   INTEGER,                      -- leeg als er niets op lijkt
+  score      REAL NOT NULL DEFAULT 0,      -- 0 tot 1
+  oordeel    TEXT NOT NULL,                -- 'gehad', 'twijfel' of 'gemist'
+  bijgewerkt TEXT NOT NULL,
+  PRIMARY KEY (artikel_id, regio)
+) WITHOUT ROWID;
+
