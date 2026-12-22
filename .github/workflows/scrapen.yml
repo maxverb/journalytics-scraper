@@ -4,9 +4,14 @@ name: Scrapen
 # worker/src/index.js), omdat GitHub geplande runs vaak overslaat. Het schema hieronder blijft
 # als reserve staan; een run daaruit slaat over zolang Cloudflare nog niet te laat is (135 minuten).
 #
-# Drie niveaus: de eigen sites en de grootste concurrenten elke ronde, de andere AD-pagina's,
-# indebuurt en lokale omroepen minstens drie keer per dag, huis-aan-huisbladen en online titels
-# minstens één keer per dag. Is er in een ronde tijd over, dan gaan er meer mee (zie bronnen.py).
+# Tien rondes per dag, op elk even uur van 06:00 tot en met 00:00 Nederlandse tijd. Tussen de
+# ronde van middernacht en 06:00 is het nachtpauze: dan start Cloudflare niets en slaat ook een
+# run uit het schema hieronder zichzelf over (klok.py).
+#
+# Drie niveaus: de eigen sites en de grootste concurrenten elke ronde, de andere dagbladpagina's
+# en de lokale omroepen minstens drie keer per dag, huis-aan-huisbladen, online titels, indebuurt
+# en rustige dagbladpagina's ongeveer twee keer per dag. Is er in een ronde tijd over, dan gaan
+# er meer mee (zie bronnen.py).
 on:
   schedule:
     - cron: '17 */2 * * *'
@@ -105,6 +110,9 @@ jobs:
           # rekent GitHub elke begonnen minuut; voor een openbare repo zijn de minuten gratis en
           # mag dit hoger.
           JL_DOEL_SECONDEN: ${{ vars.JL_DOEL_SECONDEN || '180' }}
+          # Bronnen die uit staan: een concern ('dpg'), de naam van een concern of een site_id,
+          # gescheiden door komma's. Zie HANDLEIDING.md, Bronnen van één uitgever uitzetten.
+          JL_UIT: ${{ vars.JL_UIT }}
           # Het archief: elke afgeronde dag als CSV naar de branch archief-data. Zonder instelling
           # is dat deze repo, met de toegang die GitHub de run zelf meegeeft. Met de variabele
           # JL_ARCHIEF_REPO (bijvoorbeeld maxverb/journalytics-scraper-oud) en het geheim

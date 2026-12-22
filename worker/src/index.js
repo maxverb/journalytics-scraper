@@ -43,9 +43,16 @@
  */
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { inNachtpauze, magStarten, volgendeRonde } from './klok.js';
+// De regio's, één per omroep. De scraper leest hetzelfde bestand (regios.py) en de site vraagt
+// ze hier op (/api/regios): een omroep toevoegen begint dus in regios.json.
+import REGIO_LIJST from './regios.json';
 
 const RONDE_PATROON = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-const REGIOS = new Set(['west', 'rijnmond', 'utrecht', 'gelderland', 'flevoland', 'oost']);
+const REGIOS = new Set(REGIO_LIJST.map((r) => r.id));
+// Bronnen die op het bord staan maar geen ranglijst van lezers zijn: de eigen sites, en
+// rubrieken die een redactie zelf vult ('trending'). Die tellen nergens mee als concurrent.
+const GEEN_CONCURRENT = "('eigen', 'trending')";
 // Voor foutmeldingen: "'west', 'rijnmond', ... of 'oost'"
 const GEBRUIK_BEWAAR_DAGEN = 400;      // ruim een jaar, zodat een maand met dezelfde maand vorig jaar te vergelijken is
 const REGIO_NAMEN = [...REGIOS].map((r) => `'${r}'`).join(', ').replace(/, ([^,]*)$/, ' of $1');
@@ -79,6 +86,7 @@ const LEESPADEN = {
   '/api/kansen': ['regio'],
   '/api/patronen': ['regio'],
   '/api/status': [],
+  '/api/regios': [],
   '/api/sites': [],
   '/api/posities': ['site_id', 'sinds'],
   '/api/verloop': ['id'],
@@ -200,7 +208,7 @@ export default {
   async scheduled(controller, env, ctx) {
     // Twee klokken (wrangler.toml): elke tien minuten de bewaker die rondes start, en één keer
     // per nacht het opschonen.
-    if (controller.cron === BEWAKER_CRON) ctx.waitUntil(bewaakRondes(env, ctx));
+    if (controller.cron === BEWAKER_CRON) ctx.waitUntil(bewaakRondes(env, ctx, controller.scheduledTime));
     else ctx.waitUntil(nachtwerk(env, ctx));
   },
 };
@@ -212,6 +220,7 @@ const SCHRIJFPADEN = {
   '/ingest/koppelingen': (env, ctx, data) => ontvangKoppelingen(env, data),
   '/ingest/archief': (env, ctx, data) => meldArchief(env, data),
   '/ingest/kansen': (env, ctx, data) => ontvangKansen(env, data),
+  '/ingest/uit': (env, ctx, data) => ontvangUit(env, ctx, data),
 };
 
 /** Haalt een leesantwoord op via de gecachete ingang, of rechtstreeks als die er niet is. */
@@ -248,6 +257,7 @@ async function leesAntwoord(env, url) {
       case '/api/kansen': return await kansen(env, url);
       case '/api/patronen': return await patronen(env, url);
       case '/api/status': return json(await status(env), 200, CACHE_KOPPEN);
+      case '/api/regios': return json(await regios(env), 200, CACHE_KOPPEN);
       case '/api/sites': return json(await sites(env), 200, CACHE_KOPPEN);
       case '/api/posities': return await posities(env, url);
       case '/api/verloop': return await verloop(env, url);
@@ -681,7 +691,7 @@ async function koppelstof(env, url) {
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        WHERE a.id IN (
          SELECT DISTINCT p.artikel_id FROM posities p JOIN sites s ON s.site_id = p.site_id
-         WHERE s.regio = ?1 AND s.soort != 'eigen' AND p.tijdstip >= ?2)
+         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2)
        LIMIT 3000`,
     ).bind(regio, urenGeleden(KOPPEL_UREN)),
     db.prepare(
@@ -741,7 +751,7 @@ async function kansstof(env, url) {
   const [bronnen, rijen] = await db.batch([
     db.prepare(
       `SELECT site_id, naam, soort, laatste_tijdstip, laatste_poging, laatste_fout
-       FROM sites WHERE regio = ?1 AND soort != 'eigen'`,
+       FROM sites WHERE regio = ?1 AND soort NOT IN ${GEEN_CONCURRENT}`,
     ).bind(regio),
     // Alleen wat er bij de laatste geslaagde meting van elke bron in de lijst stond
     db.prepare(
@@ -753,7 +763,7 @@ async function kansstof(env, url) {
        JOIN artikelen a ON a.id = p.artikel_id
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        LEFT JOIN eigen_artikelen e ON e.id = k.eigen_id
-       WHERE s.regio = ?1 AND s.soort != 'eigen'
+       WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT}
        LIMIT 2000`,
     ).bind(regio),
   ]);
@@ -818,28 +828,28 @@ async function kansen(env, url) {
 
 /**
  * De bewaker. GitHub slaat geplande runs geregeld over (in december 2026 negen van de tien), dus
- * de klok van Cloudflare start de rondes: elke tien minuten kijkt de Worker hoe lang de laatste
- * ronde geleden is, en na twee uur start hij de workflow Scrapen via de GitHub-API. Draait er
- * toch een ronde uit GitHubs eigen schema of een handmatige, dan telt die gewoon mee en wacht de
- * bewaker weer twee uur. Zo komen er nooit meer dan twaalf rondes per dag bij.
+ * de klok van Cloudflare start de rondes: elke tien minuten kijkt de Worker of het tijd is, en
+ * zo ja start hij de workflow Scrapen via de GitHub-API. Wanneer het tijd is staat in klok.js:
+ * op elk even uur, Nederlandse tijd, van 06:00 tot en met 00:00. Tussen de ronde van middernacht
+ * en 06:00 start er niets (de nachtpauze, sinds 22 december 2026). Dat zijn tien rondes per dag.
+ * Draait er toch een ronde uit GitHubs eigen schema of een handmatige, dan telt die gewoon mee.
  *
  * Nodig: het secret START_TOKEN (een GitHub-sleutel die alleen in deze repo Actions mag starten)
  * en de variabele START_REPO; uitrollen.yml zet beide. Zonder sleutel doet de bewaker niets.
  */
 const BEWAKER_CRON = '*/10 * * * *';
-const RONDE_MINUTEN = 120;
 
-async function bewaakRondes(env, ctx) {
+async function bewaakRondes(env, ctx, moment) {
   if (!env.START_TOKEN || !env.START_REPO) return;
-  const nu = Date.now();
+  // Het moment waarvoor de klok afging; zo is de bewaker ook voor een ander tijdstip te testen
+  const nu = Number.isFinite(moment) && moment > 0 ? moment : Date.now();
   const [laatste, start] = await Promise.all([
     env.DB.prepare('SELECT ronde FROM scrape_log ORDER BY id DESC LIMIT 1').first(),
     leesMeta(env, 'start'),
   ]);
   const minutenSinds = (tekst) => (tekst ? (nu - Date.parse(tekst)) / 60000 : Infinity);
-  // Twee minuten speling: de bewaker loopt om de tien minuten en een ronde krijgt zijn tijdstip
-  // pas een halve minuut na de start.
-  if (minutenSinds(laatste?.ronde) < RONDE_MINUTEN - 2) return;
+  const laatsteRonde = laatste?.ronde ? Date.parse(laatste.ronde) : null;
+  if (!magStarten(nu, laatsteRonde, start?.gelukt === false)) return;
   // Na een startpoging eerst afwachten of de ronde binnenkomt, ook als het starten mislukte
   const wacht = Number(env.START_WACHT_MINUTEN) || 25;
   if (minutenSinds(start?.tijd) < wacht) return;
@@ -1026,7 +1036,7 @@ async function berekenPatronen(env, regio) {
                 COUNT(*) * (CASE s.ritme WHEN '2u' THEN 2 WHEN '8u' THEN 8 WHEN '24u' THEN 24 ELSE 6 END) AS uren,
                 MIN(p.positie) AS beste, MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste
          FROM posities p JOIN sites s ON s.site_id = p.site_id
-         WHERE s.regio = ?1 AND s.soort != 'eigen' AND p.tijdstip >= ?2
+         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
          GROUP BY p.artikel_id, p.site_id)
        SELECT a.id, a.titel, a.url, a.uitgever, a.sectie, a.premium,
               MAX(b.uren) AS uren, COUNT(*) AS bronnen, MIN(b.beste) AS beste,
@@ -1039,7 +1049,7 @@ async function berekenPatronen(env, regio) {
               COUNT(*) AS plekken, COUNT(DISTINCT a.id) AS verhalen
        FROM posities p JOIN sites s ON s.site_id = p.site_id
        JOIN artikelen a ON a.id = p.artikel_id
-       WHERE s.regio = ?1 AND s.soort != 'eigen' AND p.tijdstip >= ?2
+       WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
        GROUP BY rubriek, s.soort ORDER BY plekken DESC LIMIT 60`,
     ).bind(regio, vanaf),
     db.prepare(
@@ -1086,7 +1096,7 @@ async function status(env) {
     db.prepare('SELECT COUNT(*) AS n FROM sites'),
     db.prepare(
       `SELECT sleutel, waarde FROM meta
-       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start')
+       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start', 'uit')
           OR substr(sleutel, 1, 10) = 'gekoppeld_'`,
     ),
     db.prepare(
@@ -1134,8 +1144,89 @@ async function status(env) {
       per_dag: perDag.results,
       per_regio: perRegio.results,
     },
-    // Wie de rondes start: de bewaker van Cloudflare (met sleutel) of alleen GitHubs eigen schema
-    start: { ingesteld: Boolean(env.START_TOKEN && env.START_REPO), ...(m.start ?? {}) },
+    // Wie de rondes start: de bewaker van Cloudflare (met sleutel) of alleen GitHubs eigen schema.
+    // Met de nachtpauze erbij: of het nu pauze is en wanneer de volgende ronde hoort te starten.
+    start: {
+      ingesteld: Boolean(env.START_TOKEN && env.START_REPO),
+      ...(m.start ?? {}),
+      nachtpauze: inNachtpauze(Date.now()),
+      volgende: isoZonderMillis(new Date(volgendeRonde(Date.now()))),
+    },
+    // Bronnen die met JL_UIT zijn uitgezet: hoeveel, van welke uitgever en sinds wanneer
+    uit: uitSamenvatting(m.uit),
+  };
+}
+
+function uitSamenvatting(uit) {
+  const bronnen = Array.isArray(uit?.bronnen) ? uit.bronnen : [];
+  const perConcern = new Map();
+  for (const b of bronnen) {
+    const sleutel = b.concern || b.site_id;
+    if (!perConcern.has(sleutel)) perConcern.set(sleutel, { concern: sleutel, naam: b.concern_naam || sleutel, bronnen: 0 });
+    perConcern.get(sleutel).bronnen += 1;
+  }
+  return {
+    sinds: bronnen.length > 0 ? (uit.sinds ?? null) : null,
+    bronnen: bronnen.length,
+    per_concern: [...perConcern.values()].sort((a, b) => b.bronnen - a.bronnen),
+    onbekend: Array.isArray(uit?.onbekend) ? uit.onbekend : [],
+  };
+}
+
+/**
+ * Welke bronnen uit staan. De scraper meldt dit aan het begin van elke ronde (JL_UIT), ook als
+ * het er geen zijn. Een uitgezette bron verdwijnt uit `sites`: daarmee is hij weg van het bord en
+ * uit alles wat daarvan is afgeleid. Zijn metingen blijven staan tot de bewaartermijn ze opruimt.
+ * Staat een bron niet meer in de lijst, dan zet zijn eerstvolgende meting hem vanzelf terug.
+ */
+async function ontvangUit(env, ctx, data) {
+  const bronnen = [];
+  const gezien = new Set();
+  for (const b of Array.isArray(data.bronnen) ? data.bronnen.slice(0, 3000) : []) {
+    const siteId = tekst(b?.site_id, 80);
+    if (!siteId || !/^[a-z0-9_]+$/.test(siteId) || gezien.has(siteId)) continue;
+    gezien.add(siteId);
+    bronnen.push({
+      site_id: siteId, naam: tekst(b.naam, 120) || siteId, regio: tekst(b.regio, 20),
+      soort: tekst(b.soort, 20), concern: tekst(b.concern, 40) || siteId,
+      concern_naam: tekst(b.concern_naam, 60) || tekst(b.concern, 40) || siteId,
+    });
+  }
+  const onbekend = (Array.isArray(data.onbekend) ? data.onbekend : []).slice(0, 20)
+    .map((w) => tekst(w, 80)).filter(Boolean);
+  const vorige = await leesMeta(env, 'uit');
+  const ids = bronnen.map((b) => b.site_id).sort();
+  const vorigeIds = (Array.isArray(vorige?.bronnen) ? vorige.bronnen : []).map((b) => b.site_id).sort();
+  const zelfde = JSON.stringify(ids) === JSON.stringify(vorigeIds);
+
+  let verwijderd = 0;
+  if (ids.length > 0) {
+    const uitkomst = await env.DB.prepare(
+      'DELETE FROM sites WHERE site_id IN (SELECT value FROM json_each(?1))',
+    ).bind(JSON.stringify(ids)).run();
+    verwijderd = uitkomst.meta?.changes ?? 0;
+  }
+  await zetMeta(env, 'uit', {
+    sinds: zelfde && vorige?.sinds ? vorige.sinds : isoZonderMillis(new Date()),
+    bronnen, onbekend,
+  });
+  // Het bord wordt uren bewaard. Verandert er iets, dan moet dat meteen te zien zijn.
+  if (!zelfde || verwijderd > 0) await leegCache(ctx);
+  return antwoord({ ok: true, uit: ids.length, verwijderd });
+}
+
+/** De regio's uit regios.json, met het aantal bronnen dat er nu voor is. De site toont alleen
+ *  regio's met bronnen. */
+async function regios(env) {
+  const { results } = await env.DB.prepare(
+    'SELECT regio, COUNT(*) AS bronnen FROM sites GROUP BY regio',
+  ).all();
+  const aantal = new Map(results.map((r) => [r.regio, r.bronnen]));
+  return {
+    regios: REGIO_LIJST.map((r) => ({
+      id: r.id, naam: r.naam, bezit: r.bezit, dagblad: r.dagblad,
+      eigen: r.eigen[0]?.site_id ?? null, bronnen: aantal.get(r.id) ?? 0,
+    })),
   };
 }
 
@@ -1156,8 +1247,11 @@ async function sites(env) {
     ).bind(sinds),
   ]);
   const perSite = new Map(week.results.map((r) => [r.site_id, r]));
+  const uit = await leesMeta(env, 'uit');
   return {
     sinds,
+    // Bronnen die met JL_UIT zijn uitgezet: ze worden niet opgehaald en staan niet op het bord
+    uitgezet: Array.isArray(uit?.bronnen) ? uit.bronnen : [],
     sites: bronnen.results.map((b) => {
       const w = perSite.get(b.site_id);
       return {
@@ -1186,7 +1280,7 @@ async function missen(env, url) {
                 MAX(p.tijdstip) AS laatste, GROUP_CONCAT(DISTINCT s.naam) AS namen,
                 MAX(CASE WHEN p.tijdstip = s.laatste_tijdstip THEN 1 ELSE 0 END) AS nu
          FROM posities p JOIN sites s ON s.site_id = p.site_id
-         WHERE s.regio = ?1 AND s.soort != 'eigen' AND p.tijdstip >= ?2
+         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
          GROUP BY p.artikel_id)
        SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien,
               r.bronnen, r.beste, r.laatste, r.namen, r.nu,
@@ -1379,7 +1473,8 @@ async function verloop(env, url) {
     const rondes = new Map(ids.map((s) => [s, new Set(perBron.get(s).keys())]));
     for (const m of metingen.results) rondes.get(m.site_id)?.add(m.ronde);
     const naam = new Map(namen.results.map((s) => [s.site_id, s]));
-    bronnen = ids.map((siteId) => {
+    // Een bron die niet meer in `sites` staat is uitgezet of weggehaald en doet niet mee
+    bronnen = ids.filter((siteId) => naam.has(siteId)).map((siteId) => {
       const plekken = perBron.get(siteId);
       const tijden = [...plekken.keys()].sort();
       const eerste = tijden[0];
@@ -1415,7 +1510,7 @@ async function gepubliceerd(env, url) {
               g.publicatie_tijd, g.publicatie_dag, g.eerste_gezien,
               a.id AS artikel_id, a.eerste_gezien AS in_lijst_sinds, a.laatste_gezien AS in_lijst_tot
        FROM gepubliceerd g
-       LEFT JOIN sites s ON s.site_id = g.site_id
+       JOIN sites s ON s.site_id = g.site_id
        LEFT JOIN artikelen a ON a.sleutel = g.sleutel
        WHERE g.regio = ?1 AND g.eerste_gezien >= ?2
        ORDER BY g.eerste_gezien DESC LIMIT 600`,

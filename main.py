@@ -23,6 +23,8 @@ Instellingen (omgevingsvariabelen):
   JL_RESERVE_MINUTEN=135           Cloudflare start een ronde 118 tot 128 minuten na de vorige; pas
                                    daarna mag de reserve inspringen
   JL_ZONDER_MISSEN=1               sla "wat wij missen" over (eigen artikelen en koppelen)
+  JL_UIT=dpg,ad_delft              bronnen die uit staan: een concern, de naam van een concern of
+                                   een site_id, gescheiden door komma's (zie uitgezet in bronnen.py)
   JL_ARCHIEF_REPO, JL_ARCHIEF_TOKEN  waar het archief heen gaat (zie dagarchief.py); zonder: geen archief
 """
 import os
@@ -33,12 +35,14 @@ from datetime import datetime, timezone
 
 import eigen
 import kansen
+import klok
 import koppelen
 import licht
 import netbinnen
 import opslag
 import dagarchief
-from bronnen import ALTIJD_HERKANSEN, BRONNEN, REGIOS, drang, groep_voor, kies_bronnen, plekken
+from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, concern_naam, drang, groep_voor, kies_bronnen,
+                     plekken, uitgezet)
 from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toestemming
 from sites.lijst import GeenLijst
 
@@ -246,10 +250,20 @@ def run():
     alleen = [s.strip() for s in os.environ.get('JL_ALLEEN', '').split(',') if s.strip()]
     alles = _aan('JL_ALLES')
     doel = 0 if (alles or alleen) else DOEL_SECONDEN
+    uit, uit_onbekend = uitgezet(os.environ.get('JL_UIT'))
+    uit_ids = {b['site_id'] for b in uit}
     if alleen:
-        te_doen = [b for b in BRONNEN if b['site_id'] in alleen]
+        te_doen = [b for b in BRONNEN if b['site_id'] in alleen and b['site_id'] not in uit_ids]
         keuze = 'met de hand gekozen'
     else:
+        # Een run uit GitHubs eigen schema is de reserve. In de nachtpauze (klok.py) lopen er geen
+        # rondes, dus dan heeft Cloudflare ook niets gemist.
+        if os.environ.get('JL_AANLEIDING') == 'schedule' and klok.in_nachtpauze(nu):
+            print('Nachtpauze: tussen de ronde van middernacht en 06:00 lopen er geen rondes. '
+                  'Deze geplande run slaat over.')
+            _schrijf_samenvatting('## Overgeslagen\n\nNachtpauze: tussen de ronde van middernacht en '
+                                  '06:00 lopen er geen rondes.\n')
+            return 0
         rooster = None if alles else opslag.haal_rooster()
         # De rondes worden gestart door de bewaker in de Worker, 118 tot 128 minuten na de vorige.
         # GitHubs eigen schema blijft als reserve staan en doet alleen iets als Cloudflare een
@@ -263,9 +277,9 @@ def run():
                                   f'De reserve van GitHub springt pas in na {RESERVE_MINUTEN} minuten, '
                                   'als Cloudflare een ronde gemist heeft.\n')
             return 0
-        te_doen = kies_bronnen(nu, alles=alles, laatste=rooster)
+        te_doen = kies_bronnen(nu, alles=alles, laatste=rooster, uit=uit)
         keuze = ('alle bronnen' if alles else 'wat het langst wacht' if rooster is not None
-                 else f'vaste indeling op de klok, blok {groep_voor(nu) + 1} van 12')
+                 else f'vaste indeling op de klok, ronde {groep_voor(nu) + 1} van de dag')
 
     # Welke bronnen echt aan de beurt zijn (hun acht of vierentwintig uur zijn om). De rest van de
     # rij gaat alleen mee als er tijd over is; komt zo'n bron niet aan bod, dan is er niets aan de
@@ -280,12 +294,34 @@ def run():
     print(f'Journalytics, ronde {ronde} ({keuze})')
     per_ritme = ', '.join(f"{sum(1 for b in te_doen if b['ritme'] == r)} op {r}" for r in ('2u', '8u', '24u'))
     extra = len(te_doen) - len(aan_de_beurt)
-    print(f'{len(te_doen)} van {len(BRONNEN)} bronnen in de rij ({per_ritme})'
+    print(f'{len(te_doen)} van {len(BRONNEN) - len(uit)} bronnen in de rij ({per_ritme})'
           + (f', waarvan {extra} alleen als er tijd over is' if extra else '')
           + ('' if opslag.ACTIEF else ', DROOGLOOP: er wordt niets opgeslagen'))
+    if uit:
+        per_concern = {}
+        for b in uit:
+            per_concern[b['concern']] = per_concern.get(b['concern'], 0) + 1
+        print('Uitgezet met JL_UIT: ' + ', '.join(f'{concern_naam(c)} ({n})' for c, n in per_concern.items()))
+    if uit_onbekend:
+        print(f"JL_UIT bevat iets dat geen uitgever of bron is: {', '.join(uit_onbekend)}")
     print('=' * 60)
 
+    # De Worker hoort elke ronde welke bronnen uit staan, ook als dat er geen zijn: zo verdwijnen
+    # ze van het bord en komen ze terug zodra JL_UIT weer leeg is.
+    uit_fout = None
+    try:
+        opslag.meld_uit([dict(p, concern=b['concern'], concern_naam=concern_naam(b['concern']))
+                         for b in uit for p in plekken(b)], uit_onbekend)
+    except opslag.OpslagFout as e:
+        # Een Worker van vóór 22 december 2026 kent dit pad nog niet (404). Staat er niets uit,
+        # dan is er ook niets misgegaan.
+        if uit or '404' not in str(e):
+            uit_fout = str(e)
+            print(f'✗ Doorgeven welke bronnen uit staan mislukt: {e}')
+
     resultaten, overgeslagen, opslagfouten = [], [], []
+    if uit_fout:
+        opslagfouten.append(uit_fout)
     kon_wachten = 0
     licht.begin_ronde()
 

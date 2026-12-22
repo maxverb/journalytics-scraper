@@ -4,8 +4,8 @@
 CREATE TABLE IF NOT EXISTS sites (
   site_id          TEXT PRIMARY KEY,
   naam             TEXT NOT NULL,
-  regio            TEXT NOT NULL,          -- een van de regio's uit REGIOS in de Worker
-  soort            TEXT NOT NULL,          -- 'ad', 'indebuurt', 'lokaal' of 'eigen'
+  regio            TEXT NOT NULL,          -- een van de regio's uit regios.json
+  soort            TEXT NOT NULL,          -- 'eigen', 'ad', 'indebuurt', 'krant', 'lokaal', 'online' of 'trending'
   ritme            TEXT NOT NULL,          -- '2u', '8u' of '24u' (tot 9 december 2026 ook '6u')
   volgorde         INTEGER NOT NULL DEFAULT 999,
   scrape_url       TEXT,

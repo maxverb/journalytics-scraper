@@ -19,24 +19,13 @@ from urllib.parse import unquote, urljoin, urlparse
 
 import requests
 
+import regios
 from cleaning import verwerk_titel
 
-EIGEN_SITES = [
-    {'site_id': 'omroepwest_nl', 'naam': 'Omroep West', 'regio': 'west',
-     'basis': 'https://www.omroepwest.nl'},
-    {'site_id': 'denhaagfm_nl', 'naam': 'Den Haag FM', 'regio': 'west',
-     'basis': 'https://www.denhaagfm.nl'},
-    {'site_id': 'rijnmond_nl', 'naam': 'Rijnmond', 'regio': 'rijnmond',
-     'basis': 'https://www.rijnmond.nl'},
-    {'site_id': 'rtvutrecht_nl', 'naam': 'RTV Utrecht', 'regio': 'utrecht',
-     'basis': 'https://www.rtvutrecht.nl'},
-    {'site_id': 'gld_nl', 'naam': 'Omroep Gelderland', 'regio': 'gelderland',
-     'basis': 'https://www.gld.nl'},
-    {'site_id': 'oost_nl', 'naam': 'RTV Oost', 'regio': 'oost', 'basis': 'https://www.oost.nl'},
-    # Omroep Flevoland heeft een eigen platform zonder nieuwsfeed: alleen de voorpagina telt
-    {'site_id': 'omroepflevoland_nl', 'naam': 'Omroep Flevoland', 'regio': 'flevoland',
-     'basis': 'https://www.omroepflevoland.nl'},
-]
+# De eigen sites van alle omroepen: site_id, naam, regio en basis (het adres). Ze staan in
+# regios.json. Omroep Flevoland heeft een eigen platform zonder nieuwsfeed: daar telt alleen de
+# voorpagina.
+EIGEN_SITES = regios.EIGEN_SITES
 
 FEED_PADEN = ('/rss/index.xml', '/rss', '/feed')
 
