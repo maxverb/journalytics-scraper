@@ -91,8 +91,12 @@ de pull request samenvoegt.
 
 GitHub kan een workflow zelf op een schema starten, maar slaat geplande runs geregeld over. Op
 9 december 2026 startte er van de tien geplande rondes één. Daarom start de Worker bij Cloudflare
-de rondes: elke tien minuten kijkt hij hoe lang de laatste ronde geleden is, en na twee uur start
-hij de workflow *Scrapen*. Daarvoor heeft hij één sleutel nodig.
+de rondes: elke tien minuten kijkt hij of het tijd is, en zo ja start hij de workflow *Scrapen*.
+Daarvoor heeft hij één sleutel nodig.
+
+Een ronde start op elk even uur, Nederlandse tijd: de eerste om 06:00, de laatste om 00:00. Dat
+zijn tien rondes per dag. Tussen de ronde van middernacht en 06:00 is het **nachtpauze** en start
+er niets, ook de reserve van GitHub niet. Met de hand een ronde starten kan altijd.
 
 1. **Maak een sleutel die alleen in deze repo Actions mag starten.** Klik op GitHub rechtsboven
    op je profielfoto, dan **Settings**, links onderaan **Developer settings**, **Personal access
@@ -109,14 +113,18 @@ hij de workflow *Scrapen*. Daarvoor heeft hij één sleutel nodig.
    uitrollen**, **Run workflow**. (Zet je het secret vóórdat je een wijziging aan de Worker
    merget, dan gaat dit vanzelf mee.)
 
-Binnen tien minuten start de eerste ronde. Op het statusscherm van de site staat onder *Rondes*
-wie de rondes start en of de laatste start lukte. Weigert GitHub de sleutel ooit, dan staat dat
-daar; maak dan een nieuwe sleutel en herhaal stap 2 en 3.
+Op het eerstvolgende even uur start de eerste ronde. Op het statusscherm van de site staat onder
+*Rondes* wie de rondes start en of de laatste start lukte. Weigert GitHub de sleutel ooit, dan
+staat dat daar; maak dan een nieuwe sleutel en herhaal stap 2 en 3.
+
+**Staat er "GitHub geeft 403"?** Dan mag de sleutel de workflow wel lezen maar niet starten: het
+recht *Actions* staat op *Read-only*. Open de sleutel onder *Developer settings*, zet *Actions* op
+**Read and write** en sla op. De sleutel zelf verandert daar niet van. De workflow *Worker
+uitrollen* controleert dit sinds 22 december 2026 ook zelf.
 
 Het schema van GitHub zelf blijft als reserve aan staan. Een run daaruit doet alleen iets als
-Cloudflare een ronde gemist heeft: de laatste ronde is dan meer dan 135 minuten geleden. Anders
-slaat hij zichzelf over (dat kost een enkele minuut). Er komen dus nooit meer dan twaalf rondes
-per dag.
+Cloudflare een ronde gemist heeft: de laatste ronde is dan meer dan 135 minuten geleden en het is
+geen nachtpauze. Anders slaat hij zichzelf over (dat kost een enkele minuut).
 
 ## Het archief
 
@@ -242,33 +250,69 @@ Goed om te weten:
   besloten (**Settings**, **General**, **Danger Zone**); met rondes van vier of vijf minuten past
   het binnen de 2.000 gratis minuten.
 
-## Een regio erbij (zoals RTV Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost in december 2026)
+## Bronnen van één uitgever uitzetten
 
-Een regio staat op vier plekken. In deze repo: de bronnen in `bronnen.py` (met de inwonertallen
-voor de volgorde op het bord), de eigen site in `eigen.py` en `REGIOS` in `worker/src/index.js`.
-In `journalytics-frontend`: `REGIOS` en `SITENAMEN` in `app.js` en de adresregel in `vercel.json`.
-Voor de koppelaar helpt het om de plaatsnamen van het gebied toe te voegen in `koppelen.py`.
-Voeg eerst de bronnen toe waarvoor al een scraper bestaat (eigen site, AD, indebuurt, de titels
-op Pubble) en draai dan één testrun met alle bronnen (stap 5): wat niet werkt staat daarna op het
-statusscherm.
+Elke bron heeft een *concern*: wie hem uitgeeft. Alle bronnen van één concern zet je in één keer
+uit, zonder code of pull request:
 
-De gemeentepagina's van De Gelderlander, de Stentor en Tubantia hebben dezelfde opbouw als die van het AD
-en gebruiken dezelfde scraper (`_dpg` in `bronnen.py`). Voor een andere titel van dezelfde uitgever is één
-regel met de naam en het adres van de site genoeg, nadat is nagekeken dat het blok er net zo
-uitziet.
+1. Ga naar `journalytics-scraper`, **Settings**, **Secrets and variables**, **Actions**, tabblad
+   **Variables**.
+2. Maak de variabele `JL_UIT` (of pas hem aan) met als waarde wat uit moet, gescheiden door
+   komma's. Bijvoorbeeld `dpg`, of `dpg, mediahuis`, of een losse bron zoals `ad_delft`.
 
-Een eigen site op het platform van Regiogroei (West, Rijnmond, RTV Utrecht, Gelderland, Oost) is
-één regel met `_regiogroei`. Omroep Flevoland heeft een eigen platform zonder nieuwsfeed: daar
-komt de lijst uit het blok "Meest gelezen" op de voorpagina en komen de eigen artikelen uit de
-links op diezelfde pagina (`_eigen_los`). Dat zijn er minder dan bij een feed, dus bij Flevoland
-kan "wat wij missen" een verhaal noemen dat de omroep wel had maar dat al van de voorpagina af is.
+Vanaf de eerstvolgende ronde worden die bronnen niet meer opgehaald, verdwijnen hun blokken van
+de site en staan ze op het statusscherm als uitgezet. Maak de variabele leeg en ze komen bij de
+eerstvolgende ronde terug. Wil je niet op de ronde wachten, start er dan een met de hand.
 
-**Past het in de gratis minuten?** Een regio kost in een besloten repo geen extra minuten: de
-ronde blijft even lang en de bronnen komen minder vaak langs. Met zes regio's en het doel van 180
-seconden komt het middelste niveau ongeveer 4,5 keer per dag langs. Wil je dat op ruim zes keer
-houden, maak dan onder *Settings*, *Secrets and variables*, *Actions*, tabblad *Variables* een
-variabele `JL_DOEL_SECONDEN` met de waarde `220`. Een ronde kost dan 5 minuten in plaats van 4,
-samen ongeveer 1.860 van de 2.000 gratis minuten per maand. Hoger dan 220 past niet.
+| Waarde | Wat er uit gaat |
+|---|---|
+| `dpg` | alle gemeentepagina's van het AD, De Gelderlander, de Stentor en Tubantia, en indebuurt |
+| `mediahuis` | het Leidsch Dagblad en later de andere kranten van Mediahuis |
+| `rodi`, `bdu`, `hetkontakt`, `digitaaldagblad`, `lokaal24` | de titels van die keten |
+| een `site_id`, zoals `wos_nl` | die ene bron |
+
+De naam van het concern mag ook (`DPG Media`). Staat er iets in dat geen uitgever of bron is, dan
+meldt het statusscherm dat. De `site_id` van een bron staat in `bronnen.py`.
+
+Wat al opgeslagen was blijft in de database tot de bewaartermijn van 30 dagen het opruimt, maar is
+op de site niet meer te zien. Het archief in de besloten repo bewaart wat er tot dan toe in stond.
+
+## Een regio erbij
+
+De regio's staan op één plek: `worker/src/regios.json`. De scraper leest dat bestand (`regios.py`),
+de Worker ook, en de site vraagt de Worker welke regio's er zijn. Alle dertien regionale omroepen
+staan er al in. Een regio krijgt een bord zodra er bronnen voor zijn; tot dan toont de site hem
+niet.
+
+Een omroep aansluiten gaat zo:
+
+1. **De eigen site.** Vul in `regios.json` bij de regio onder `eigen` de `site_id`, de naam en het
+   adres in. Een eigen site op het platform van Regiogroei (West, Rijnmond, RTV Utrecht,
+   Gelderland, Oost) is daarna één regel met `_regiogroei` in `bronnen.py`. Een site met een eigen
+   platform, zoals Omroep Flevoland, krijgt een regel met `_eigen_los` en een functie in
+   `sites/platforms.py` die het blok "Meest gelezen" vindt. Zo'n site heeft meestal geen
+   nieuwsfeed: de eigen artikelen komen dan van de voorpagina, en "wat wij missen" kan een verhaal
+   noemen dat de omroep wel had maar dat al van de voorpagina af is.
+2. **De bronnen** in `bronnen.py`, in `_bouw` onder de regio:
+   - gemeentepagina's van een dagblad van DPG Media: een lijst met `(slug, naam)` en één regel met
+     `_dpg`. De titels staan in `DPG_TITELS`. Bestaat een gemeentenaam twee keer in het land
+     (Bergen), geef dan een derde veld mee: `('bergen', 'Bergen', 'bergen-nh')`;
+   - de voorpagina van een krant van Mediahuis: één regel met `_mediahuis`;
+   - indebuurt: `_indebuurt`; titels op Pubble: `_pubble`, `_rodi`, `_bdu` of `_kontakt`.
+3. **De inwonertallen** van de gemeenten in `INWONERS`, in duizendtallen. Die bepalen de volgorde
+   op het bord.
+4. **Een testrun** met alle bronnen (stap 5): wat niet werkt staat daarna op het statusscherm.
+
+Voor de koppelaar helpt het om de plaatsnamen van het gebied toe te voegen in `koppelen.py`. In
+`journalytics-frontend` hoeft niets te gebeuren, behalve als je de omroep een eigen kleur of
+beeldmerk wilt geven.
+
+**Hoe lang mag een ronde duren?** Sinds de repo openbaar is rekent GitHub geen minuten. Een
+ronde blijft bronnen toevoegen tot `JL_DOEL_SECONDEN` (standaard 180) en stopt hoe dan ook na tien
+minuten. Komen er omroepen bij, zet de variabele dan hoger onder *Settings*, *Secrets and
+variables*, *Actions*, tabblad *Variables*: ongeveer 240 met de eerste bronnen van alle dertien,
+ongeveer 320 als alles erin zit. Op het statusscherm staat onder *Rondes* hoe lang een ronde duurt
+en of er bronnen blijven liggen.
 
 ## Hoe je in de gaten houdt dat het goed gaat
 
@@ -279,8 +323,8 @@ samen ongeveer 1.860 van de 2.000 gratis minuten per maand. Hoger dan 220 past n
 - **Mislukte bronnen onderzoeken**: bij elke run van *Scrapen* staat onderaan de pagina van de run
   een bestand `mislukte-bronnen`. Daarin zit de opgehaalde pagina van elke bron die niets opleverde.
   Dat bestand is wat ik nodig heb om een scraper te repareren.
-- **Gratis minuten**: GitHub, rechtsboven je profielfoto, *Settings*, dan de pagina over *Billing*.
-  Daar zie je hoeveel van de 2.000 Actions-minuten deze maand gebruikt zijn.
+- **Minuten bij GitHub**: een openbare repo kost geen Actions-minuten. Staat de scraper ooit weer
+  in een besloten repo, dan zie je het verbruik onder je profielfoto, *Settings*, *Billing*.
 
 ## Als je de API-token ooit vervangt
 

@@ -1,12 +1,13 @@
 # Journalytics
 
-Volgt de meest-gelezen-lijsten van de directe concurrenten van Omroep West, Rijnmond, RTV
-Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost: de 74 AD-gemeentepagina's in Zuid-Holland
-en Utrecht, 38 gemeentepagina's van De Gelderlander, 32 van de Stentor en 14 van Tubantia, 23
-indebuurt-steden, Leidsch Dagblad, zes lokale omroepen, 78 sites van huis-aan-huisbladen en
-weekkranten en 11 alleen-online titels, plus Omroep West, Den Haag FM, Rijnmond, RTV Utrecht,
-Omroep Gelderland, Omroep Flevoland en RTV Oost als eigen referentie. Samen 284 bronnen in zes
-regio's (west 61, rijnmond 57, utrecht 53, gelderland 68, flevoland 10, oost 35).
+Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
+Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost: de 74
+AD-gemeentepagina's in Zuid-Holland en Utrecht, 38 gemeentepagina's van De Gelderlander, 32 van de
+Stentor en 14 van Tubantia, 23 indebuurt-steden, Leidsch Dagblad, zes lokale omroepen, 78 sites
+van huis-aan-huisbladen en weekkranten en 11 alleen-online titels, plus de zeven eigen sites als
+referentie. Samen 284 bronnen in zes regio's (west 61, rijnmond 57, utrecht 53, gelderland 68,
+flevoland 10, oost 35). De andere zeven omroepen staan al in de lijst met regio's
+(`worker/src/regios.json`) en krijgen een bord zodra er bronnen voor zijn.
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
 
@@ -14,19 +15,21 @@ Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.m
 
 | Onderdeel | Waar | Wat het doet |
 |---|---|---|
-| Scraper | GitHub Actions, elke 2 uur | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
+| Scraper | GitHub Actions, tien rondes per dag | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
 | Worker | Cloudflare | Ontvangt de lijsten, levert ze aan de site, cachet de antwoorden |
 | Database | Cloudflare D1 | Bewaart 30 dagen, wordt elke nacht opgeschoond |
 | Site | Vercel, journalytics.nl | Staat in de repo `journalytics-frontend`; leest uit de Worker na inloggen |
 
-**Ritme: drie niveaus.** De scraper draait elke 2 uur. Elke ronde neemt de snelle bronnen en
-vult de rest van zijn tijd met de andere, te beginnen bij wat het langst wacht:
+**Ritme: drie niveaus.** De scraper draait op elk even uur van 06:00 tot en met 00:00,
+Nederlandse tijd: tien rondes per dag. Tussen de ronde van middernacht en 06:00 is het
+nachtpauze. Elke ronde neemt de snelle bronnen en vult de rest van zijn tijd met de andere, te
+beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 24: de zeven eigen sites, negen AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht en Amersfoort), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor, Enschede van Tubantia, indebuurt Rotterdam en Den Haag | elke ronde |
-| `8u` midden | 162: de andere gemeentepagina's van het AD, De Gelderlander, de Stentor en Tubantia, de andere indebuurt-steden, de lokale omroepen, Leidsch Dagblad | minstens drie keer per dag, vaker als er tijd over is (niet vaker dan eens per anderhalf uur; het Leidsch Dagblad hooguit om de vijfenhalf uur, zie `MIN_WACHT_BRON`) |
-| `24u` langzaam | 98: huis-aan-huisbladen, weekkranten en alleen-online titels, en negen gemeentepagina's waarvan de lijst vrijwel nooit verandert of meestal ontbreekt (`TRAAG`) | minstens één keer per dag, hooguit twee keer |
+| `2u` snel | 22: de zeven eigen sites, negen AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht en Amersfoort), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor en Enschede van Tubantia | elke ronde |
+| `8u` midden | 93: de andere gemeentepagina's van het AD, De Gelderlander, de Stentor en Tubantia, de lokale omroepen, Leidsch Dagblad | minstens drie keer per dag, vaker als er tijd over is (nu ongeveer vijf keer) |
+| `24u` langzaam | 169: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt en 57 gemeentepagina's waarvan de lijst zelden verandert of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -37,33 +40,37 @@ geprobeerd (`/ingest/rooster`). Slaat GitHub een ronde over, dan loopt er niets 
 Worker het niet zeggen, dan valt de scraper terug op een vaste indeling op de klok. Welke bron op
 welk niveau staat regel je in `bronnen.py` (`SNEL`, `TRAAG`, `_ritme` en `MIN_WACHT`).
 
-Welke AD-pagina's snel of traag zijn volgt uit het archief van 10 en 11 december 2026: Delft en
-Gouda kregen ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam;
-Noordwijk, Hillegom, Teylingen, Oegstgeest en Voorschoten hooguit één per twee dagen. Geen twee
-gemeenten toonden dezelfde lijst, dus elke pagina moet apart worden opgehaald.
+Welke AD-pagina's snel of traag zijn volgt uit het archief. Op 10 en 11 december 2026 kregen
+Delft en Gouda ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam;
+Noordwijk, Hillegom, Teylingen, Oegstgeest en Voorschoten hooguit één per twee dagen. In de week
+van 14 tot en met 20 december toonde indebuurt in vier van de vijf metingen dezelfde verhalen en
+kregen 48 gemeentepagina's minder dan anderhalf nieuw verhaal per dag; die staan sinds 22 december
+op langzaam. Nagespeeld op die week had dat 14 van de 782 verhalen in die lijsten gekost. Geen
+twee gemeenten toonden dezelfde lijst, dus elke pagina moet apart worden opgehaald.
 
 **Wie de rondes start.** Niet GitHubs eigen schema (dat slaat geplande runs geregeld over) maar
-de Worker: elke tien minuten kijkt `bewaakRondes` hoe lang de laatste ronde geleden is, en na
-twee uur start hij de workflow via de GitHub-API. Daarvoor is het secret `START_TOKEN` nodig; zie
-`HANDLEIDING.md`. Het schema in `scrapen.yml` blijft als reserve staan; een run daaruit slaat
-over zolang de laatste ronde minder dan 135 minuten geleden is (`JL_RESERVE_MINUTEN`). Cloudflare
-start 118 tot 128 minuten na de vorige ronde, dus de reserve doet alleen iets als Cloudflare een
-ronde gemist heeft.
+de Worker: elke tien minuten kijkt `bewaakRondes` of het tijd is, en zo ja start hij de workflow
+via de GitHub-API. Wanneer het tijd is staat in `worker/src/klok.js`: op elk even uur buiten de
+nachtpauze, later in dat uur als de ronde gemist is, en altijd als de vorige ronde 190 minuten of
+langer geleden is. Daarvoor is het secret `START_TOKEN` nodig; zie `HANDLEIDING.md`. Het schema in
+`scrapen.yml` blijft als reserve staan; een run daaruit slaat over zolang de laatste ronde minder
+dan 135 minuten geleden is (`JL_RESERVE_MINUTEN`) en in de nachtpauze (`klok.py`).
 
-**Tijdsdoel.** GitHub rekent per run in hele minuten, en een ronde mag er 4 kosten. Opstarten
-duurt ongeveer 15 seconden en het werk na de bronnen (eigen artikelen, vergelijken, kansenlijst,
-archief) ongeveer 20 tot 35. Daarom begint de ronde na 180 seconden niet meer aan nieuwe bronnen,
-op de snelle na (`JL_DOEL_SECONDEN`; in te stellen als variabele van de repo, zonder de code aan
-te raken). Tot 13 december 2026 was dat 120 seconden en 3 minuten; met Utrecht erbij (163 bronnen
-in plaats van 113) hield 180 seconden het middelste niveau op ongeveer tien keer per dag. Met
-Gelderland erbij (234 bronnen) is dat bij hetzelfde doel ruim zes keer per dag. Met Flevoland
-en Oost erbij (284 bronnen) is het bij 180 seconden ongeveer 4,5 keer per dag, met in een slechte
-week tot tien uur tussen twee metingen; met 220 seconden is het weer ruim zes keer per dag en
-hooguit ruim acht uur, maar dan rekent GitHub 5 minuten per ronde (ongeveer 1.860 van de 2.000
-gratis minuten in een maand van 31 dagen). In een
-openbare repo zijn de minuten gratis en mag het doel hoger. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en zo
-blijft liggen telt als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon
-wachten telt nergens mee. Een testrun met alle bronnen heeft dat doel niet.
+**Uitzetten per uitgever.** Elke bron heeft een `concern` (DPG Media, Mediahuis, de keten van een
+weekblad, of de bron zelf). De variabele `JL_UIT` van de repo zet alle bronnen van een concern in
+één keer uit: de scraper haalt ze niet meer op en meldt de lijst elke ronde aan de Worker
+(`POST /ingest/uit`), die ze uit `sites` haalt. Daarmee zijn ze weg van het bord en uit alles wat
+daarvan is afgeleid. Zie `uitgezet` in `bronnen.py` en `HANDLEIDING.md`.
+
+**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 180) niet meer aan nieuwe
+bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Het
+getal komt uit de tijd dat de repo besloten was en GitHub elke begonnen minuut rekende: met 180
+seconden bleef een ronde onder de vier minuten. In een openbare repo zijn de minuten gratis en mag
+het doel hoger; met meer omroepen moet dat ook (zie `HANDLEIDING.md`). Met 284 bronnen, tien
+rondes en 180 seconden komt het middelste niveau ongeveer vijf keer per dag langs en het langzame
+bijna twee keer. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
+mee. Een testrun met alle bronnen heeft dat doel niet.
 
 **Zo licht mogelijk ophalen.** Een pagina wordt opgehaald op de lichtste manier die werkt:
 
@@ -135,6 +142,8 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 ## Bestanden
 
 - `bronnen.py`: de lijst met bronnen. Een bron toevoegen of weghalen doe je alleen hier.
+- `regios.py`: de regio's, één per omroep. De lijst zelf staat in `worker/src/regios.json`.
+- `klok.py`: de nachtpauze, voor de reserve van GitHub. De Worker heeft dezelfde regel in `klok.js`.
 - `main.py`: draait één ronde en schrijft een samenvatting in GitHub Actions.
 - `browser.py`: de gedeelde browser, cookiemeldingen, wachten tot de lijst er staat. De browser
   zegt wie hij is (`Journalytics/1.0` in de user-agent) en verbergt niet dat hij geautomatiseerd is.
@@ -145,9 +154,11 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit.
-- `sites/`: AD-gemeente, indebuurt, regiogroei-omroep en Leidsch Dagblad hebben een eigen bestand.
+- `sites/`: AD-gemeente, indebuurt, regiogroei-omroep en de kranten van Mediahuis (nu alleen het
+  Leidsch Dagblad) hebben een eigen bestand.
   Alle andere lokale sites delen `lijst.py`; waar het blok per platform staat, staat in `platforms.py`.
-- `worker/`: de Cloudflare Worker (`src/index.js`), de tabellen (`schema.sql`) en de instellingen.
+- `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), de
+  regio's (`src/regios.json`), de tabellen (`schema.sql`) en de instellingen.
 - `.github/workflows/`: `scrapen.yml` (het schema) en `uitrollen.yml` (zet Worker en database klaar).
 
 ## Wat de Worker teruggeeft
@@ -161,16 +172,17 @@ inloggen tien minuten geblokkeerd.
 | `/api/nu?regio=west` | De actuele lijst van elke bron in de regio, plus de vorige meting per bron |
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
 | `/api/patronen?regio=west` | Patronen over de bewaartermijn; wordt elke nacht berekend |
-| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
-| `/api/sites` | Alle bronnen met hun laatste resultaat en hoe vaak het de afgelopen 7 dagen lukte |
+| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
+| `/api/regios` | De regio's uit `regios.json` met het aantal bronnen; de site toont alleen regio's met bronnen |
+| `/api/sites` | Alle bronnen met hun laatste resultaat en hoe vaak het de afgelopen 7 dagen lukte, en apart de bronnen die uit staan |
 | `/api/posities?site_id=ad_rotterdam&sinds=2026-12-01T00:00:00Z` | Het verloop van één bron |
 | `/api/artikelen?id=1,2,3` | Artikelgegevens op id |
 | `/api/verloop?id=123` | Het verloop van één verhaal: per lijst elke meting met de plek, tot en met de meting waarin het eruit was |
 | `/api/gepubliceerd?regio=west` | Net binnen: wat de dagbladen in de regio de afgelopen twee dagen als nieuw toonden, en of het daarna in een lijst kwam |
 
 Schrijven kan alleen de scraper, met zijn eigen wachtwoord: `POST /ingest`, `POST /ingest/klaar`,
-`POST /ingest/eigen`, `GET /ingest/koppelstof`, `POST /ingest/koppelingen` en, voor het archief,
-`GET` en `POST /ingest/archief`.
+`POST /ingest/eigen`, `GET /ingest/koppelstof`, `POST /ingest/koppelingen`, `POST /ingest/uit` en,
+voor het archief, `GET` en `POST /ingest/archief`.
 
 **Gebruik van de site.** De site meldt één keer per dag per apparaat dat hij gebruikt is
 (`POST /api/gebruik`, alleen met een inlog). De browser maakt daarvoor zelf een willekeurig nummer
@@ -252,10 +264,9 @@ en geprint, maar er wordt niets opgeslagen.
 
 ## Grenzen van de gratis diensten
 
-- GitHub Actions: 2.000 minuten per maand voor privé-repo's. Met 12 rondes per dag van 4 minuten
-  is dat ongeveer 1.500 minuten per maand. Voor een openbare repo zijn de minuten gratis en
-  onbeperkt. Een ronde heeft een harde bovengrens van 15 minuten en stopt zelf na 10 minuten met
-  nieuwe bronnen.
+- GitHub Actions: voor een openbare repo zijn de minuten gratis en onbeperkt. Voor een besloten
+  repo zijn het er 2.000 per maand; tien rondes per dag van 4 minuten is ongeveer 1.300. Een ronde
+  heeft een harde bovengrens van 15 minuten en stopt zelf na 10 minuten met nieuwe bronnen.
 - Cloudflare D1: 500 MB per database en 100.000 geschreven rijen per dag. Met 30 dagen bewaren
   blijft de database naar schatting onder de 30 MB.
 - Cloudflare Workers: 100.000 aanvragen per dag.

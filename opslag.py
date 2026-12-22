@@ -111,6 +111,19 @@ def meld_archief(laatste_dag, repo, fout=None):
     return _post('/ingest/archief', {'laatste_dag': laatste_dag, 'repo': repo, 'fout': fout})
 
 
+def meld_uit(bronnen, onbekend=()):
+    """Vertelt de Worker welke bronnen uit staan (JL_UIT), ook als dat er geen zijn. De Worker
+    haalt ze van het bord en zet ze op het statusscherm; een bron die niet meer in de lijst staat
+    komt bij zijn eerstvolgende meting vanzelf terug."""
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/uit', {
+        'bronnen': [{k: b[k] for k in ('site_id', 'naam', 'regio', 'soort', 'concern', 'concern_naam')}
+                    for b in bronnen],
+        'onbekend': [str(w)[:80] for w in onbekend][:20],
+    })
+
+
 def haal_rooster():
     """Per bron wanneer hij voor het laatst geprobeerd is, om te kiezen wat aan de beurt is.
     Geeft None terug als de Worker het niet kan zeggen; de scraper valt dan terug op de klok."""

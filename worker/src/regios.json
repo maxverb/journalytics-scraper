@@ -1,0 +1,22 @@
+[
+  {"id": "west", "naam": "Omroep West", "bezit": "Omroep West en Den Haag FM", "dagblad": "AD", "eigen": [
+    {"site_id": "omroepwest_nl", "naam": "Omroep West", "basis": "https://www.omroepwest.nl"},
+    {"site_id": "denhaagfm_nl", "naam": "Den Haag FM", "basis": "https://www.denhaagfm.nl"}]},
+  {"id": "rijnmond", "naam": "Rijnmond", "bezit": "Rijnmond", "dagblad": "AD", "eigen": [
+    {"site_id": "rijnmond_nl", "naam": "Rijnmond", "basis": "https://www.rijnmond.nl"}]},
+  {"id": "utrecht", "naam": "RTV Utrecht", "bezit": "RTV Utrecht", "dagblad": "AD", "eigen": [
+    {"site_id": "rtvutrecht_nl", "naam": "RTV Utrecht", "basis": "https://www.rtvutrecht.nl"}]},
+  {"id": "gelderland", "naam": "Omroep Gelderland", "bezit": "Omroep Gelderland", "dagblad": "Dagblad", "eigen": [
+    {"site_id": "gld_nl", "naam": "Omroep Gelderland", "basis": "https://www.gld.nl"}]},
+  {"id": "flevoland", "naam": "Omroep Flevoland", "bezit": "Omroep Flevoland", "dagblad": "de Stentor", "eigen": [
+    {"site_id": "omroepflevoland_nl", "naam": "Omroep Flevoland", "basis": "https://www.omroepflevoland.nl"}]},
+  {"id": "oost", "naam": "RTV Oost", "bezit": "RTV Oost", "dagblad": "Dagblad", "eigen": [
+    {"site_id": "oost_nl", "naam": "RTV Oost", "basis": "https://www.oost.nl"}]},
+  {"id": "brabant", "naam": "Omroep Brabant", "bezit": "Omroep Brabant", "dagblad": "Dagblad", "eigen": []},
+  {"id": "zeeland", "naam": "Omroep Zeeland", "bezit": "Omroep Zeeland", "dagblad": "Dagblad", "eigen": []},
+  {"id": "nh", "naam": "NH", "bezit": "NH", "dagblad": "Dagblad", "eigen": []},
+  {"id": "fryslan", "naam": "Omrop Fryslân", "bezit": "Omrop Fryslân", "dagblad": "Dagblad", "eigen": []},
+  {"id": "noord", "naam": "RTV Noord", "bezit": "RTV Noord", "dagblad": "Dagblad", "eigen": []},
+  {"id": "drenthe", "naam": "RTV Drenthe", "bezit": "RTV Drenthe", "dagblad": "Dagblad", "eigen": []},
+  {"id": "l1", "naam": "L1", "bezit": "L1", "dagblad": "Dagblad", "eigen": []}
+]

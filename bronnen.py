@@ -1,15 +1,19 @@
-"""Alle bronnen die Journalytics volgt: de directe concurrenten van Omroep West, Rijnmond,
-RTV Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost.
+"""Alle bronnen die Journalytics volgt: de directe concurrenten van de regionale omroepen.
+Welke omroepen er zijn staat in regios.py; een omroep heeft een bord zodra hij hier bronnen heeft.
 
 Een bron is één pagina met een meest-gelezen-lijst. Elke bron heeft:
   site_id    unieke sleutel, wordt ook in de database gebruikt
   naam       leesbare naam
-  regio      'west', 'rijnmond', 'utrecht', 'gelderland', 'flevoland' of 'oost' (zie REGIOS)
-  soort      'eigen', 'ad' (gemeentepagina van het AD, De Gelderlander, de Stentor of Tubantia),
-             'indebuurt', 'krant',
-             'lokaal' (lokale omroep) of 'online'
-  ritme      '2u' (elke ronde), '8u' (minstens drie keer per dag) of '24u' (minstens één keer per dag);
-             zie SNEL hieronder
+  regio      het bord waar de bron op staat, een van de regio's uit regios.py
+  soort      'eigen', 'ad' (gemeentepagina van een dagblad van DPG Media), 'indebuurt', 'krant',
+             'lokaal' (lokale omroep), 'online', of 'trending': een rubriek die de redactie van
+             de bron zelf vult. Die staat op het bord onder zijn eigen kopje en telt nergens mee
+             als ranglijst van lezers.
+  concern    wie de bron uitgeeft: 'dpg', 'mediahuis', de keten van een weekblad, of de site_id
+             van de bron zelf. Met JL_UIT zet je alle bronnen van één concern in één keer uit
+             (zie uitgezet hieronder).
+  ritme      '2u' (elke ronde), '8u' (minstens drie keer per dag) of '24u' (ongeveer twee keer per
+             dag); zie SNEL hieronder
   volgorde   plek op het bord: eigen sites eerst, daarna op geschat bereik (zie BEREIK hieronder)
   scrape_url de pagina die wordt opgehaald
   scrape     functie die de lijst ophaalt
@@ -39,7 +43,9 @@ Niet opgenomen, met reden:
 from datetime import datetime, timezone
 
 import eigen
-from sites import ad_gemeente, indebuurt_stad, leidschdagblad_nl, platforms, regiogroei_omroep
+import klok
+import regios
+from sites import ad_gemeente, indebuurt_stad, mediahuis, platforms, regiogroei_omroep
 from sites.lijst import maak_scraper
 
 # ─────────────────────────── bereik: de volgorde op het bord ───────────────────────────
@@ -108,10 +114,11 @@ def _bereik(gewicht, *gebied):
     return round(inwoners * GEWICHT[gewicht], 1)
 
 
-def _bron(site_id, naam, regio, soort, scrape_url, scrape, bereik):
+def _bron(site_id, naam, regio, soort, scrape_url, scrape, bereik, concern=None):
     bron = {
         'site_id': site_id, 'naam': naam, 'regio': regio, 'soort': soort,
         'scrape_url': scrape_url, 'scrape': scrape, 'bereik': bereik,
+        'concern': concern or site_id,
     }
     bron['ritme'] = _ritme(bron)
     return bron
@@ -120,13 +127,18 @@ def _bron(site_id, naam, regio, soort, scrape_url, scrape, bereik):
 # ─────────────────────────── ritme: hoe vaak een bron wordt opgehaald ───────────────────────────
 #
 # Drie niveaus. Hoe vaker een lijst verandert en hoe groter het bereik, hoe vaker hij langskomt.
-#   2u   elke ronde: de eigen sites, de AD-pagina's waarvan de lijst het vaakst verandert en
-#        indebuurt in Den Haag en Rotterdam
-#   8u   minstens drie keer per dag: de andere AD-gemeentepagina's, de andere indebuurt-steden,
-#        de lokale omroepen en het Leidsch Dagblad
-#   24u  minstens één keer per dag: huis-aan-huisbladen, weekkranten en alleen-online titels; hun
-#        lijsten veranderen traag. Ook de AD-pagina's van gemeenten waar de lijst vrijwel nooit
-#        verandert of meestal ontbreekt (TRAAG)
+#   2u   elke ronde: de eigen sites en de dagbladpagina's waarvan de lijst het vaakst verandert
+#   8u   minstens drie keer per dag: de andere dagbladpagina's, de lokale omroepen en het
+#        Leidsch Dagblad
+#   24u  ongeveer twee keer per dag: huis-aan-huisbladen, weekkranten, alleen-online titels en
+#        indebuurt; hun lijsten veranderen traag. Ook de dagbladpagina's van gemeenten waar de
+#        lijst zelden verandert of meestal ontbreekt (TRAAG)
+#
+# Het archief van 14 tot en met 20 december 2026 liet zien dat indebuurt in vier van de vijf
+# metingen dezelfde verhalen toonde (minder dan één nieuw verhaal per dag, ook in Den Haag en
+# Rotterdam) en dat 48 gemeentepagina's minder dan anderhalf nieuw verhaal per dag kregen. Die
+# gaan sinds 22 december 2026 twee keer per dag mee. Nagespeeld op die week had dat 14 van de 782
+# verhalen in die lijsten gekost.
 #
 # Welke AD-pagina's snel of traag zijn komt uit het archief van 10 en 11 december 2026. Delft en
 # Gouda kregen ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam.
@@ -147,7 +159,6 @@ SNEL = {
     'omroepflevoland_nl', 'stentor_almere', 'oost_nl', 'stentor_zwolle', 'tubantia_enschede',
     'ad_rotterdam', 'ad_den_haag', 'ad_zoetermeer', 'ad_leiden', 'ad_dordrecht',
     'ad_delft', 'ad_gouda', 'ad_utrecht', 'ad_amersfoort',
-    'indebuurt_rotterdam', 'indebuurt_den_haag',
 }
 # Bronnen die naar hun soort op het langzaamste niveau zouden komen maar op het middelste horen
 MIDDEN = {'leidschdagblad_nl'}
@@ -157,6 +168,20 @@ TRAAG = {
     'ad_renswoude', 'ad_rhenen',
     # De pagina's van De Gelderlander voor dezelfde twee gemeenten: een lijst van één of twee verhalen
     'gelderlander_renswoude', 'gelderlander_rhenen',
+    # Minder dan anderhalf nieuw verhaal per dag in de week van 14 tot en met 20 december 2026
+    'ad_alblasserdam', 'ad_bunnik', 'ad_eemnes', 'ad_hardinxveld_giessendam',
+    'ad_hendrik_ido_ambacht', 'ad_ijsselstein', 'ad_katwijk', 'ad_krimpen_aan_den_ijssel',
+    'ad_lansingerland', 'ad_leiderdorp', 'ad_lisse', 'ad_lopik', 'ad_oudewater', 'ad_rijswijk',
+    'ad_woudenberg', 'ad_zeist', 'ad_zwijndrecht',
+    'gelderlander_buren', 'gelderlander_culemborg', 'gelderlander_druten', 'gelderlander_duiven',
+    'gelderlander_heumen', 'gelderlander_montferland', 'gelderlander_oost_gelre',
+    'gelderlander_scherpenzeel', 'gelderlander_west_maas_en_waal', 'gelderlander_westervoort',
+    'gelderlander_wijchen',
+    'stentor_brummen', 'stentor_dronten', 'stentor_elburg', 'stentor_epe', 'stentor_ermelo',
+    'stentor_hattem', 'stentor_heerde', 'stentor_nunspeet', 'stentor_oldebroek',
+    'stentor_olst_wijhe', 'stentor_ommen', 'stentor_staphorst', 'stentor_steenwijkerland',
+    'stentor_urk', 'stentor_voorst', 'stentor_zeewolde', 'stentor_zwartewaterland',
+    'tubantia_borne', 'tubantia_tubbergen', 'tubantia_wierden',
 }
 UREN = {'2u': 2, '8u': 8, '24u': 24}
 # Ook als er tijd over is hoeft een bron niet elke ronde mee: zoveel uur zit er minstens tussen
@@ -165,9 +190,10 @@ MIN_WACHT = {'8u': 1.5, '24u': 11}
 # Het Leidsch Dagblad zet in een verse browser vaak eerst een wachtpagina voor (in de eerste dag
 # 8 van de 12 rondes). Het eerste bezoek kost dan 38 seconden en de lijst komt pas bij de
 # herkansing. Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
-# vier keer per dag, en mag het altijd herkansen. Tot 11 december 2026 stond het op '2u'.
-MIN_WACHT_BRON = {'leidschdagblad_nl': 5.5}
-ALTIJD_HERKANSEN = {'leidschdagblad_nl'}
+# vier keer per dag, en mag het altijd herkansen. Tot 11 december 2026 stond het op '2u'. De
+# andere kranten van Mediahuis hebben dezelfde voorpagina en krijgen dezelfde regel: zie
+# MIN_WACHT_BRON en ALTIJD_HERKANSEN onderaan, die uit het concern van de bron volgen.
+MEDIAHUIS_WACHT = 5.5
 
 
 def _ritme(bron):
@@ -175,7 +201,7 @@ def _ritme(bron):
         return '2u'
     if bron['site_id'] in MIDDEN:
         return '8u'
-    if bron['site_id'] in TRAAG or bron['soort'] in ('krant', 'online'):
+    if bron['site_id'] in TRAAG or bron['soort'] in ('krant', 'online', 'indebuurt'):
         return '24u'
     return '8u'
 
@@ -303,55 +329,97 @@ INDEBUURT_GELDERLAND = [('nijmegen', 'Nijmegen'), ('apeldoorn', 'Apeldoorn'), ('
                         ('ede', 'Ede'), ('doetinchem', 'Doetinchem')]
 
 
-def _dpg(regio, lijst, voorvoegsel, titel, domein, uitgever):
-    """De gemeentepagina's van een DPG-titel. Ze tellen als soort 'ad': zelfde opbouw, zelfde
-    gewicht, zelfde ritme."""
-    for slug, naam in lijst:
-        site_id = f"{voorvoegsel}_{slug.replace('-', '_')}"
+# De dagbladen van DPG Media met gemeentepagina's: voorvoegsel van de site_id, korte naam in de
+# kop van een blok ('AD Delft', 'DG Nijmegen'; 'De Gelderlander Nijmegen' past daar niet) en het
+# domein. De onderste vijf staan klaar voor Brabant, Zeeland en Noord-Holland; ze hebben hetzelfde
+# blok (gezien op 22 december 2026) maar zijn nog niet met de scraper opgehaald.
+DPG_TITELS = {
+    'ad': ('AD', 'ad.nl'),
+    'gelderlander': ('DG', 'gelderlander.nl'),
+    'stentor': ('Stentor', 'destentor.nl'),
+    'tubantia': ('Tubantia', 'tubantia.nl'),
+    'ed': ('ED', 'ed.nl'),
+    'bd': ('BD', 'bd.nl'),
+    'bndestem': ('BN DeStem', 'bndestem.nl'),
+    'pzc': ('PZC', 'pzc.nl'),
+    'parool': ('Parool', 'parool.nl'),
+}
+
+# Onder welke uitgever een verhaal ontdubbeld wordt. Titels die kopij en artikelnummers delen en
+# samen op één bord staan krijgen dezelfde: een verhaal dat bij allebei in een lijst staat telt
+# dan als één verhaal, met het adres van de site waar het het laatst gezien is. Eén groep per
+# bord. Het AD houdt op de borden van West, Rijnmond en Utrecht zijn eigen uitgever: zo verwijst
+# een verhaal daar altijd naar ad.nl.
+AD_NL = 'ad_nl'
+DPG_OOST = 'dpg_oost'                  # De Gelderlander, de Stentor en Tubantia
+DPG_ZUID = 'dpg_zuid'                  # ED, BD en BN DeStem, voor het bord van Brabant
+DPG_ZEELAND = 'dpg_zeeland'            # PZC en de AD-pagina's op het bord van Zeeland
+DPG_NOORDHOLLAND = 'dpg_noordholland'  # Het Parool en de AD-pagina's op het bord van NH
+
+
+def _gemeente(regel):
+    """Een regel uit een lijst met gemeentepagina's: (slug, naam) of (slug, naam, sleutel).
+
+    De slug is het stuk in het adres van de site. De sleutel bepaalt de site_id en het
+    inwonertal (INWONERS) en is alleen nodig als de slug niet uniek is: Bergen bestaat in
+    Noord-Holland en in Limburg, dus ('bergen', 'Bergen', 'bergen-nh') en ('bergen', 'Bergen',
+    'bergen-l')."""
+    slug, naam, *rest = regel
+    return slug, naam, (rest[0] if rest else slug)
+
+
+def _dpg(regio, lijst, titel, uitgever):
+    """De gemeentepagina's van een DPG-titel (zie DPG_TITELS). Ze tellen als soort 'ad': zelfde
+    opbouw, zelfde gewicht, zelfde ritme."""
+    kort, domein = DPG_TITELS[titel]
+    for slug, naam, sleutel in map(_gemeente, lijst):
+        site_id = f"{titel}_{sleutel.replace('-', '_')}"
         url = f'https://www.{domein}/{slug}'
-        yield _bron(site_id, f'{titel} {naam}', regio, 'ad', url,
-                    ad_gemeente.maak_scraper(site_id, f'{titel} {naam}', url, uitgever=uitgever),
-                    _bereik('ad', slug))
+        yield _bron(site_id, f'{kort} {naam}', regio, 'ad', url,
+                    ad_gemeente.maak_scraper(site_id, f'{kort} {naam}', url, uitgever=uitgever),
+                    _bereik('ad', sleutel), concern='dpg')
 
 
 def _ad(regio, lijst):
-    return _dpg(regio, lijst, 'ad', 'AD', 'ad.nl', 'ad_nl')
-
-
-# De Gelderlander, de Stentor en Tubantia delen kopij en artikelnummers. Met één uitgever telt een verhaal
-# dat bij allebei in een lijst staat als één verhaal; het adres is dan dat van de site waar het
-# het laatst gezien is. Het AD houdt zijn eigen uitgever: zo verwijst een verhaal op de borden
-# van West en Rijnmond altijd naar ad.nl.
-DPG_OOST = 'dpg_oost'
+    return _dpg(regio, lijst, 'ad', AD_NL)
 
 
 def _stentor(regio, lijst):
-    return _dpg(regio, lijst, 'stentor', 'Stentor', 'destentor.nl', DPG_OOST)
+    return _dpg(regio, lijst, 'stentor', DPG_OOST)
 
 
 def _tubantia(regio, lijst):
-    return _dpg(regio, lijst, 'tubantia', 'Tubantia', 'tubantia.nl', DPG_OOST)
+    return _dpg(regio, lijst, 'tubantia', DPG_OOST)
 
 
 def _gelderlander(regio, lijst):
-    # De naam is kort ('DG Nijmegen', zoals 'AD Delft'): in de kop van een blok op het bord past
-    # 'De Gelderlander Nijmegen' niet en zou van elke pagina alleen 'De Gelderlander ...' overblijven.
-    return _dpg(regio, lijst, 'gelderlander', 'DG', 'gelderlander.nl', DPG_OOST)
+    return _dpg(regio, lijst, 'gelderlander', DPG_OOST)
 
 
 def _indebuurt(regio, lijst):
-    for slug, naam in lijst:
-        site_id = 'indebuurt_' + slug.replace('-', '_')
+    # indebuurt is van DPG Media
+    for slug, naam, sleutel in map(_gemeente, lijst):
+        site_id = 'indebuurt_' + sleutel.replace('-', '_')
         yield _bron(site_id, f'indebuurt {naam}', regio, 'indebuurt',
                     f'https://indebuurt.nl/{slug}',
                     indebuurt_stad.maak_scraper(site_id, f'indebuurt {naam}', slug),
-                    _bereik('indebuurt', slug))
+                    _bereik('indebuurt', sleutel), concern='dpg')
 
 
-def _regiogroei(site_id, naam, regio, basis_url, scrape_url=None):
-    # Eigen sites staan altijd vooraan; hun bereik doet voor de volgorde niet mee.
-    return _bron(site_id, naam, regio, 'eigen', scrape_url or basis_url,
-                 regiogroei_omroep.maak_scraper(site_id, naam, basis_url, scrape_url=scrape_url), 0)
+def _mediahuis(site_id, naam, regio, domein, *gebied):
+    """De voorpagina van een regionale krant van Mediahuis (sites/mediahuis.py)."""
+    url = f'https://www.{domein}'
+    return _bron(site_id, naam, regio, 'krant', url, mediahuis.maak_scraper(site_id, naam, url),
+                 _bereik('dagblad', *gebied), concern='mediahuis')
+
+
+def _regiogroei(site_id, regio, scrape_url=None):
+    """Een eigen site op het platform van Regiogroei. Naam en adres komen uit regios.py. Eigen
+    sites staan altijd vooraan; hun bereik doet voor de volgorde niet mee."""
+    site = regios.eigen_site(site_id)
+    return _bron(site_id, site['naam'], regio, 'eigen', scrape_url or site['basis'],
+                 regiogroei_omroep.maak_scraper(site_id, site['naam'], site['basis'],
+                                                scrape_url=scrape_url), 0)
 
 
 # ─────────────────────────── lokale titels ───────────────────────────
@@ -362,7 +430,7 @@ def _pubble(site_id, naam, regio, url, *gebied, uitgever=None, via_artikel=False
         site_id, naam, url, platforms.pubble, uitgever=uitgever,
         id_patroon=platforms.PUBBLE_ID, sectie=platforms.pubble_sectie,
         via_artikel=platforms.pubble_artikelen if via_artikel else None,
-    ), _bereik('huisaanhuis', *gebied))
+    ), _bereik('huisaanhuis', *gebied), concern=uitgever)
 
 
 def _rodi(editie, naam, regio, *gebied):
@@ -389,26 +457,26 @@ def _dagblad(site_id, naam, regio, domein, *gebied):
     url = f'https://{domein}/'
     return _bron(site_id, naam, regio, 'online', url, maak_scraper(
         site_id, naam, url, platforms.digitaal_dagblad, sectie=platforms.eerste_padstuk,
-    ), _bereik('online', *gebied))
+    ), _bereik('online', *gebied), concern='digitaaldagblad')
 
 
 def _lokaal24(site_id, naam, domein, gemeente):
     url = f'https://{domein}/'
     return _bron(site_id, naam, 'rijnmond', 'online', url,
                  maak_scraper(site_id, naam, url, platforms.lokaal24),
-                 _bereik('online', gemeente))
+                 _bereik('online', gemeente), concern='lokaal24')
 
 
 def _los(site_id, naam, regio, soort, url, vind, gewicht, *gebied, **opties):
     return _bron(site_id, naam, regio, soort, url,
-                 maak_scraper(site_id, naam, url, vind, **opties), _bereik(gewicht, *gebied))
+                 maak_scraper(site_id, naam, url, vind, **opties), _bereik(gewicht, *gebied),
+                 concern=opties.get('uitgever'))
 
 
 def _lokaal_west():
     return [
-        _bron('leidschdagblad_nl', 'Leidsch Dagblad', 'west', 'krant',
-              leidschdagblad_nl.SCRAPE_URL, leidschdagblad_nl.scrape,
-              _bereik('dagblad', 'leiden', 'leiderdorp', 'oegstgeest', 'voorschoten', 'katwijk')),
+        _mediahuis('leidschdagblad_nl', 'Leidsch Dagblad', 'west', 'leidschdagblad.nl',
+                   'leiden', 'leiderdorp', 'oegstgeest', 'voorschoten', 'katwijk'),
         # De lijst van de WOS komt er pas door JavaScript bij, dus die gaat met de browser
         _los('wos_nl', 'WOS', 'west', 'lokaal', 'https://wos.nl/meest-gelezen', platforms.wos,
              'omroep', 'westland', 'midden-delfland', 'maassluis',
@@ -588,12 +656,14 @@ def _lokaal_gelderland():
     ]
 
 
-def _eigen_los(site_id, naam, regio, url, vind, **opties):
-    """Een eigen site die niet op het platform van de andere omroepen draait. De voorpagina gaat
-    door naar eigen.py, voor "wat wij missen"."""
-    return _bron(site_id, naam, regio, 'eigen', url, maak_scraper(
-        site_id, naam, url, vind, na_lezen=lambda soup, adres: eigen.onthoud_pagina(site_id, soup, adres),
-        **opties), 0)
+def _eigen_los(site_id, regio, vind, **opties):
+    """Een eigen site die niet op het platform van de andere omroepen draait. Naam en adres komen
+    uit regios.py. De voorpagina gaat door naar eigen.py, voor "wat wij missen"."""
+    site = regios.eigen_site(site_id)
+    url = site['basis'] + '/'
+    return _bron(site_id, site['naam'], regio, 'eigen', url, maak_scraper(
+        site_id, site['naam'], url, vind,
+        na_lezen=lambda soup, adres: eigen.onthoud_pagina(site_id, soup, adres), **opties), 0)
 
 
 def _lokaal_flevoland():
@@ -638,83 +708,155 @@ def plekken(bron):
 
 
 def _bouw():
-    west = [
-        _regiogroei('omroepwest_nl', 'Omroep West', 'west',
-                    'https://www.omroepwest.nl', scrape_url=OMROEPWEST_ARTIKEL),
-        _regiogroei('denhaagfm_nl', 'Den Haag FM', 'west', 'https://www.denhaagfm.nl'),
-        *_ad('west', AD_WEST),
-        *_indebuurt('west', INDEBUURT_WEST),
-        *_lokaal_west(),
-    ]
-    rijnmond = [
-        _regiogroei('rijnmond_nl', 'Rijnmond', 'rijnmond', 'https://www.rijnmond.nl'),
-        *_ad('rijnmond', AD_RIJNMOND),
-        *_indebuurt('rijnmond', INDEBUURT_RIJNMOND),
-        *_lokaal_rijnmond(),
-    ]
-    utrecht = [
-        _regiogroei('rtvutrecht_nl', 'RTV Utrecht', 'utrecht', 'https://www.rtvutrecht.nl'),
-        *_ad('utrecht', AD_UTRECHT),
-        *_gelderlander('utrecht', GELDERLANDER_UTRECHT),
-        *_indebuurt('utrecht', INDEBUURT_UTRECHT),
-        *_lokaal_utrecht(),
-    ]
-    gelderland = [
-        _regiogroei('gld_nl', 'Omroep Gelderland', 'gelderland', 'https://www.gld.nl'),
-        *_gelderlander('gelderland', GELDERLANDER),
-        *_stentor('gelderland', STENTOR_GELDERLAND),
-        *_indebuurt('gelderland', INDEBUURT_GELDERLAND),
-        *_lokaal_gelderland(),
-    ]
-    flevoland = [
-        _eigen_los('omroepflevoland_nl', 'Omroep Flevoland', 'flevoland',
-                   'https://www.omroepflevoland.nl/', platforms.omroep_flevoland,
-                   id_patroon=r'/nieuws/(\d+)/'),
-        *_stentor('flevoland', STENTOR_FLEVOLAND),
-        *_lokaal_flevoland(),
-    ]
-    oost = [
-        _regiogroei('oost_nl', 'RTV Oost', 'oost', 'https://www.oost.nl'),
-        *_stentor('oost', STENTOR_OOST),
-        *_tubantia('oost', TUBANTIA),
-        *_indebuurt('oost', INDEBUURT_OOST),
-        *_lokaal_oost(),
-    ]
-    # De plek op het bord: eigen sites eerst, daarna op geschat bereik. Bij gelijk bereik
-    # blijft de volgorde van dit bestand staan.
-    #
+    """Alle bronnen, per regio. Een regio uit regios.py die hier niet voorkomt heeft nog geen bord."""
+    per_regio = {
+        'west': [
+            _regiogroei('omroepwest_nl', 'west', scrape_url=OMROEPWEST_ARTIKEL),
+            _regiogroei('denhaagfm_nl', 'west'),
+            *_ad('west', AD_WEST),
+            *_indebuurt('west', INDEBUURT_WEST),
+            *_lokaal_west(),
+        ],
+        'rijnmond': [
+            _regiogroei('rijnmond_nl', 'rijnmond'),
+            *_ad('rijnmond', AD_RIJNMOND),
+            *_indebuurt('rijnmond', INDEBUURT_RIJNMOND),
+            *_lokaal_rijnmond(),
+        ],
+        'utrecht': [
+            _regiogroei('rtvutrecht_nl', 'utrecht'),
+            *_ad('utrecht', AD_UTRECHT),
+            *_gelderlander('utrecht', GELDERLANDER_UTRECHT),
+            *_indebuurt('utrecht', INDEBUURT_UTRECHT),
+            *_lokaal_utrecht(),
+        ],
+        'gelderland': [
+            _regiogroei('gld_nl', 'gelderland'),
+            *_gelderlander('gelderland', GELDERLANDER),
+            *_stentor('gelderland', STENTOR_GELDERLAND),
+            *_indebuurt('gelderland', INDEBUURT_GELDERLAND),
+            *_lokaal_gelderland(),
+        ],
+        'flevoland': [
+            # Omroep Flevoland heeft een eigen platform zonder nieuwsfeed
+            _eigen_los('omroepflevoland_nl', 'flevoland', platforms.omroep_flevoland,
+                       id_patroon=r'/nieuws/(\d+)/'),
+            *_stentor('flevoland', STENTOR_FLEVOLAND),
+            *_lokaal_flevoland(),
+        ],
+        'oost': [
+            _regiogroei('oost_nl', 'oost'),
+            *_stentor('oost', STENTOR_OOST),
+            *_tubantia('oost', TUBANTIA),
+            *_indebuurt('oost', INDEBUURT_OOST),
+            *_lokaal_oost(),
+        ],
+    }
+    onbekend = set(per_regio) - set(regios.ALLE_REGIOS)
+    if onbekend:
+        raise ValueError(f'Regio niet in regios.json: {sorted(onbekend)}')
+
     # De WOS schrijft over het Westland (West) én over Maassluis en Hoek van Holland (Rijnmond)
     # en staat daarom op beide borden. Hij wordt één keer opgehaald; de tweede plek telt mee in
     # de volgorde van Rijnmond maar is geen eigen bron in BRONNEN.
-    extra = {'west': [], 'rijnmond': [], 'utrecht': [], 'gelderland': [], 'flevoland': [], 'oost': []}
-    wos = next(b for b in west if b['site_id'] == 'wos_nl')
+    extra = {regio: [] for regio in per_regio}
+    wos = next(b for b in per_regio['west'] if b['site_id'] == 'wos_nl')
     extra['rijnmond'].append(_ook_in(wos, 'rijnmond', _bereik('omroep', 'maassluis', 10)))
 
-    for regio, lijst in (('west', west), ('rijnmond', rijnmond), ('utrecht', utrecht),
-                         ('gelderland', gelderland), ('flevoland', flevoland), ('oost', oost)):
-        lijst = lijst + extra[regio]
-        op_bereik = sorted(lijst, key=lambda b: (b['soort'] != 'eigen', -b['bereik']))
+    # De plek op het bord: eigen sites eerst, daarna op geschat bereik. Bij gelijk bereik
+    # blijft de volgorde van dit bestand staan.
+    alles = []
+    for regio in regios.ALLE_REGIOS:        # de volgorde van regios.json
+        lijst = per_regio.get(regio, [])
+        op_bereik = sorted(lijst + extra.get(regio, []),
+                           key=lambda b: (b['soort'] != 'eigen', -b['bereik']))
         for volgorde, bron in enumerate(op_bereik, start=1):
             bron['volgorde'] = volgorde
-    return west + rijnmond + utrecht + gelderland + flevoland + oost
+        alles += lijst
+
+    ids = [p['site_id'] for b in alles for p in plekken(b)]
+    dubbel = sorted({i for i in ids if ids.count(i) > 1})
+    if dubbel:
+        raise ValueError(f'Dubbele site_id: {dubbel}. Geef de gemeente een eigen sleutel (zie _gemeente).')
+    return alles
 
 
 BRONNEN = _bouw()
-# De regio's, in de volgorde waarin ze in BRONNEN staan
+# De regio's met een bord: die waar bronnen voor zijn, in de volgorde van regios.json
 REGIOS = tuple(dict.fromkeys(b['regio'] for b in BRONNEN))
 
+# De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans
+MIN_WACHT_BRON = {b['site_id']: MEDIAHUIS_WACHT for b in BRONNEN if b['concern'] == 'mediahuis'}
+ALTIJD_HERKANSEN = set(MIN_WACHT_BRON)
+
+
+# ─────────────────────────── uitzetten per uitgever ───────────────────────────
+#
+# Met de variabele JL_UIT (GitHub, Settings, Secrets and variables, Actions, tabblad Variables)
+# zet je bronnen uit zonder de code aan te raken: een concern ('dpg'), een naam ('DPG Media') of
+# een losse site_id ('ad_delft'), gescheiden door komma's. Vanaf de eerstvolgende ronde worden ze
+# niet meer opgehaald en verdwijnen hun blokken van de site. Maak de variabele leeg en ze komen
+# terug. Wat al opgeslagen was verloopt vanzelf met de bewaartermijn.
+
+CONCERN_NAMEN = {
+    'dpg': 'DPG Media', 'mediahuis': 'Mediahuis', 'rodi': 'Rodi Media', 'bdu': 'BDU',
+    'hetkontakt': 'Kontakt Mediapartners', 'digitaaldagblad': 'Digitaal Dagblad',
+    'lokaal24': 'Lokaal24', 'schakel': 'De Schakel', 'koerier': 'De Koerier',
+    'brugmedia': 'Brugmedia', 'huisaanhuis_twente': 'Huis aan Huis Twente',
+}
+
+
+def _plat(tekst):
+    return ''.join(c for c in tekst.lower() if c.isalnum() or c == '_')
+
+
+def uitgezet(tekst):
+    """Leest JL_UIT. Geeft de bronnen die uit staan en de woorden die niets betekenden.
+
+    Een woord is een concern ('dpg'), de naam van een concern ('DPG Media', hoofdletters en
+    spaties maken niet uit) of een site_id. Eigen sites kun je alleen op hun site_id uitzetten."""
+    woorden = [w.strip() for w in (tekst or '').replace(';', ',').split(',') if w.strip()]
+    op_naam = {_plat(naam): sleutel for sleutel, naam in CONCERN_NAMEN.items()}
+    concerns, losse, onbekend = set(), set(), []
+    alle_concerns = {b['concern'] for b in BRONNEN if b['soort'] != 'eigen'}
+    alle_ids = {b['site_id'] for b in BRONNEN}
+    for woord in woorden:
+        plat = _plat(woord)
+        if plat in alle_concerns:
+            concerns.add(plat)
+        elif op_naam.get(plat) in alle_concerns:
+            concerns.add(op_naam[plat])
+        elif plat in alle_ids:
+            losse.add(plat)
+        else:
+            onbekend.append(woord)
+    uit = [b for b in BRONNEN
+           if b['site_id'] in losse or (b['concern'] in concerns and b['soort'] != 'eigen')]
+    return uit, onbekend
+
+
+def concern_naam(sleutel):
+    return CONCERN_NAMEN.get(sleutel, sleutel)
+
+
 def groep_voor(tijd_utc):
-    """Het hoeveelste tweeuursblok van de dag dit is (0 tot en met 11)."""
-    return tijd_utc.hour // 2
+    """De hoeveelste ronde van de dag dit is, Nederlandse tijd: 0 om 06:00 tot en met 9 om 00:00.
+    Een ronde die met de hand in de nachtpauze start krijgt 10 of 11."""
+    lokaal = tijd_utc.astimezone(klok.NEDERLAND)
+    return ((lokaal.hour - klok.PAUZE_TOT_UUR) % 24) // 2
 
 
-def _vaste_groepen(tijd_utc):
+# Voor de vaste indeling: in hoeveel groepen een niveau verdeeld is. Met tien rondes per dag komt
+# het middenniveau zo drie of vier keer per dag langs en het langzame twee keer.
+GROEPEN = {'2u': 1, '8u': 3, '24u': 5}
+
+
+def _vaste_groepen(tijd_utc, bronnen):
     """De indeling op de klok: voor als de Worker niet kan zeggen wat het langst geleden is."""
     blok = groep_voor(tijd_utc)
     gekozen = []
-    for ritme, uren in UREN.items():
-        groepen = uren // 2
-        van_dit_ritme = [b for b in BRONNEN if b['ritme'] == ritme]
+    for ritme, groepen in GROEPEN.items():
+        van_dit_ritme = [b for b in bronnen if b['ritme'] == ritme]
         gekozen += [b for i, b in enumerate(van_dit_ritme) if i % groepen == blok % groepen]
     return gekozen
 
@@ -735,8 +877,8 @@ def drang(bron, tijd_utc, laatste):
     return wachttijd(bron, tijd_utc, laatste) / UREN[bron['ritme']]
 
 
-def kies_bronnen(tijd_utc, alles=False, laatste=None):
-    """De bronnen voor deze ronde, op volgorde.
+def kies_bronnen(tijd_utc, alles=False, laatste=None, uit=()):
+    """De bronnen voor deze ronde, op volgorde. Bronnen in `uit` (zie uitgezet) gaan nooit mee.
 
     Met `laatste` (per site_id het tijdstip van de laatste poging, uit de Worker) staan de snelle
     bronnen voorop. Daarna volgen alle andere bronnen die lang genoeg geleden zijn opgehaald
@@ -746,13 +888,15 @@ def kies_bronnen(tijd_utc, alles=False, laatste=None):
     de bronnen sneller gaan. Slaat GitHub een ronde over of start hij te laat, dan schuift er
     niets scheef. Zonder `laatste` valt de keuze terug op een vaste indeling op de klok.
     """
+    weg = {b['site_id'] for b in uit}
+    bronnen = [b for b in BRONNEN if b['site_id'] not in weg]
     if alles:
-        return list(BRONNEN)
+        return bronnen
     if laatste is None:
-        return _vaste_groepen(tijd_utc)
+        return _vaste_groepen(tijd_utc, bronnen)
 
-    gekozen = [b for b in BRONNEN if b['ritme'] == '2u']
-    rest = [b for b in BRONNEN if b['ritme'] != '2u'
+    gekozen = [b for b in bronnen if b['ritme'] == '2u']
+    rest = [b for b in bronnen if b['ritme'] != '2u'
             and wachttijd(b, tijd_utc, laatste) >= MIN_WACHT_BRON.get(b['site_id'], MIN_WACHT[b['ritme']])]
     # stabiel: bij gelijke stand de volgorde van BRONNEN
     rest.sort(key=lambda b: drang(b, tijd_utc, laatste), reverse=True)
