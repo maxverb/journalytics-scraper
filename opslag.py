@@ -22,6 +22,27 @@ class OpslagFout(Exception):
     pass
 
 
+# Hoeveel rijen de Worker in deze ronde las en schreef. De Worker meldt het per antwoord in de
+# koppen X-Gelezen en X-Geschreven; aan het eind van de ronde gaan de totalen mee met
+# /ingest/klaar. Zo staat op het statusscherm hoeveel er gebruikt is van wat Cloudflare gratis
+# per dag toelaat (5 miljoen gelezen en 100.000 geschreven rijen).
+gelezen = 0
+geschreven = 0
+
+
+def _tel(antwoord):
+    global gelezen, geschreven
+    for kop in ('X-Gelezen', 'X-Geschreven'):
+        try:
+            n = int(antwoord.headers.get(kop) or 0)
+        except ValueError:
+            n = 0
+        if kop == 'X-Gelezen':
+            gelezen += n
+        else:
+            geschreven += n
+
+
 def _post(pad, data, pogingen=3, methode='POST'):
     laatste = None
     for poging in range(1, pogingen + 1):
@@ -41,6 +62,7 @@ def _post(pad, data, pogingen=3, methode='POST'):
             if r.status_code < 500:
                 if not r.ok:
                     raise OpslagFout(f'Worker gaf {r.status_code}: {r.text[:300]}')
+                _tel(r)
                 return r.json()
             laatste = f'Worker gaf {r.status_code}: {r.text[:300]}'
         except requests.RequestException as e:
@@ -70,7 +92,11 @@ def rond_af(ronde, samenvatting):
     """Meldt dat de ronde klaar is. De Worker leegt dan zijn cache."""
     if not ACTIEF:
         return {'droogloop': True}
-    return _post('/ingest/klaar', {'ronde': ronde, **samenvatting})
+    global gelezen, geschreven
+    uit = _post('/ingest/klaar', {'ronde': ronde, **samenvatting,
+                                  'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
+    gelezen = geschreven = 0
+    return uit
 
 
 def stuur_eigen(ronde, site, artikelen):

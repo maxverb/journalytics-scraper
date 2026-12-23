@@ -69,8 +69,24 @@ jobs:
           echo "Database-id: $id"
           sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.toml
 
+      # Is de gratis daggrens van de database bereikt (gelezen of geschreven rijen), dan weigert
+      # Cloudflare ook deze stap, tot 01:00 Nederlandse tijd. De tabellen bestaan dan al; de
+      # Worker moet juist dan uitgerold kunnen worden, want een reparatie voor te veel lezen komt
+      # anders pas een dag later aan. Elke andere fout houdt de uitrol wel tegen.
       - name: Tabellen aanmaken
-        run: npx wrangler d1 execute journalytics --remote --file=schema.sql --yes
+        run: |
+          set +e
+          npx wrangler d1 execute journalytics --remote --file=schema.sql --yes > "$RUNNER_TEMP/tabellen.log" 2>&1
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/tabellen.log"
+          if [ "$code" != "0" ]; then
+            if grep -qiE "exceeded.*(daily|free tier)|daily.*limit" "$RUNNER_TEMP/tabellen.log"; then
+              echo "::warning::De daggrens van de database is bereikt, dus de tabellen zijn nu niet nagelopen. De Worker wordt wel uitgerold. Is er in deze wijziging een tabel bijgekomen (worker/schema.sql), start deze workflow dan na 01:00 opnieuw."
+            else
+              exit "$code"
+            fi
+          fi
 
       # START_REPO vertelt de Worker in welke repo hij de rondes moet starten (zie bewaakRondes)
       - name: Worker uitrollen
