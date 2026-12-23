@@ -145,6 +145,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `regios.py`: de regio's, één per omroep. De lijst zelf staat in `worker/src/regios.json`.
 - `klok.py`: de nachtpauze, voor de reserve van GitHub. De Worker heeft dezelfde regel in `klok.js`.
 - `main.py`: draait één ronde en schrijft een samenvatting in GitHub Actions.
+- `proefronde.py`: leest een stel bronnen één keer zonder iets op te slaan, voor nieuwe bronnen.
 - `browser.py`: de gedeelde browser, cookiemeldingen, wachten tot de lijst er staat. De browser
   zegt wie hij is (`Journalytics/1.0` in de user-agent) en verbergt niet dat hij geautomatiseerd is.
 - `licht.py`: haalt een pagina op zonder browser.
@@ -157,9 +158,12 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `sites/`: AD-gemeente, indebuurt, regiogroei-omroep en de kranten van Mediahuis (nu alleen het
   Leidsch Dagblad) hebben een eigen bestand.
   Alle andere lokale sites delen `lijst.py`; waar het blok per platform staat, staat in `platforms.py`.
-- `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), de
-  regio's (`src/regios.json`), de tabellen (`schema.sql`) en de instellingen.
-- `.github/workflows/`: `scrapen.yml` (het schema) en `uitrollen.yml` (zet Worker en database klaar).
+- `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), het
+  alarm (`src/alarm.js`), de regio's (`src/regios.json`), de tabellen (`schema.sql`) en de
+  instellingen.
+- `.github/workflows/`: `scrapen.yml` (het schema), `uitrollen.yml` (zet Worker en database klaar),
+  `bewaking.yml` (het alarm: mislukt met opzet als er iets te melden is, zodat GitHub mailt) en
+  `proefronde.yml` (probeert nieuwe bronnen bij een pull request, zonder iets op te slaan).
 
 ## Wat de Worker teruggeeft
 
@@ -172,7 +176,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/nu?regio=west` | De actuele lijst van elke bron in de regio, plus de vorige meting per bron |
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
 | `/api/patronen?regio=west` | Patronen over de bewaartermijn; wordt elke nacht berekend |
-| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
+| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
 | `/api/regios` | De regio's uit `regios.json` met het aantal bronnen; de site toont alleen regio's met bronnen |
 | `/api/sites` | Alle bronnen met hun laatste resultaat en hoe vaak het de afgelopen 7 dagen lukte, en apart de bronnen die uit staan |
 | `/api/posities?site_id=ad_rotterdam&sinds=2026-12-01T00:00:00Z` | Het verloop van één bron |
@@ -261,6 +265,11 @@ gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
 
 Zonder `JL_WORKER_URL` en `JL_INGEST_TOKEN` is dat een droogloop: de lijsten worden opgehaald
 en geprint, maar er wordt niets opgeslagen.
+
+Voor een hele regio of voor alles wat nieuw is tegenover een andere map met de code is er de
+proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
+
+    JL_PROEF_REGIO=flevoland python proefronde.py
 
 ## Grenzen van de gratis diensten
 
