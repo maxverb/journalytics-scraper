@@ -105,11 +105,11 @@ jobs:
           JL_ALLES: ${{ inputs.alles && '1' || '' }}
           # Een gewone ronde stopt na 10 minuten met nieuwe bronnen, een testrun met alles na 12
           JL_MAX_SECONDEN: ${{ inputs.alles && '720' || '600' }}
-          # Hoe lang een ronde bronnen blijft toevoegen (seconden). Zonder variabele 180: met de
-          # opstart erbij blijft een ronde dan onder de vier minuten. Voor een besloten repo
-          # rekent GitHub elke begonnen minuut; voor een openbare repo zijn de minuten gratis en
-          # mag dit hoger.
-          JL_DOEL_SECONDEN: ${{ vars.JL_DOEL_SECONDEN || '180' }}
+          # Hoe lang een ronde bronnen blijft toevoegen (seconden). Zonder variabele 300, genoeg
+          # voor de tien omroepen van 23 december 2026; met de opstart erbij duurt een ronde dan
+          # een minuut of zes. Deze repo is openbaar, dus GitHub rekent geen minuten. De harde
+          # grens staat hierboven (tien minuten) en bij timeout-minutes (vijftien).
+          JL_DOEL_SECONDEN: ${{ vars.JL_DOEL_SECONDEN || '300' }}
           # Bronnen die uit staan: een concern ('dpg'), de naam van een concern of een site_id,
           # gescheiden door komma's. Zie HANDLEIDING.md, Bronnen van één uitgever uitzetten.
           JL_UIT: ${{ vars.JL_UIT }}

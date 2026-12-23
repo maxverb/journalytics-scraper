@@ -22,7 +22,14 @@ class OpslagFout(Exception):
     pass
 
 
+# Hoeveel rijen de Worker in deze ronde naar de database schreef. De Worker meldt het per antwoord
+# in de kop X-Geschreven; aan het eind van de ronde gaat het totaal mee met /ingest/klaar. Zo
+# staat op het statusscherm hoeveel van de gratis 100.000 rijen per dag gebruikt zijn.
+geschreven = 0
+
+
 def _post(pad, data, pogingen=3, methode='POST'):
+    global geschreven
     laatste = None
     for poging in range(1, pogingen + 1):
         try:
@@ -41,6 +48,10 @@ def _post(pad, data, pogingen=3, methode='POST'):
             if r.status_code < 500:
                 if not r.ok:
                     raise OpslagFout(f'Worker gaf {r.status_code}: {r.text[:300]}')
+                try:
+                    geschreven += int(r.headers.get('X-Geschreven') or 0)
+                except ValueError:
+                    pass
                 return r.json()
             laatste = f'Worker gaf {r.status_code}: {r.text[:300]}'
         except requests.RequestException as e:
@@ -70,7 +81,10 @@ def rond_af(ronde, samenvatting):
     """Meldt dat de ronde klaar is. De Worker leegt dan zijn cache."""
     if not ACTIEF:
         return {'droogloop': True}
-    return _post('/ingest/klaar', {'ronde': ronde, **samenvatting})
+    global geschreven
+    uit = _post('/ingest/klaar', {'ronde': ronde, **samenvatting, 'rijen_geschreven': geschreven})
+    geschreven = 0
+    return uit
 
 
 def stuur_eigen(ronde, site, artikelen):

@@ -1,13 +1,16 @@
 # Journalytics
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
-Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost: de 74
-AD-gemeentepagina's in Zuid-Holland en Utrecht, 38 gemeentepagina's van De Gelderlander, 32 van de
-Stentor en 14 van Tubantia, 23 indebuurt-steden, Leidsch Dagblad, zes lokale omroepen, 78 sites
-van huis-aan-huisbladen en weekkranten en 11 alleen-online titels, plus de zeven eigen sites als
-referentie. Samen 284 bronnen in zes regio's (west 61, rijnmond 57, utrecht 53, gelderland 68,
-flevoland 10, oost 35). De andere zeven omroepen staan al in de lijst met regio's
-(`worker/src/regios.json`) en krijgen een bord zodra er bronnen voor zijn.
+Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
+23 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe en L1: 123 gemeentepagina's van het AD
+(Zuid-Holland, Utrecht, Groningen, Drenthe en Limburg), 38 van De Gelderlander, 32 van de
+Stentor, 14 van Tubantia en 13 van de PZC, 26 indebuurt-steden, vier titels van Mediahuis (Leidsch
+Dagblad, Dagblad van het Noorden, De Limburger en Sikkom), zeven lokale omroepen, 80 sites van
+huis-aan-huisbladen en weekkranten en 11 alleen-online titels, plus de elf eigen sites als
+referentie. Samen 359 bronnen in tien regio's (west 61, rijnmond 57, utrecht 53, gelderland 68,
+flevoland 10, oost 35, zeeland 18, noord 12, drenthe 12, l1 33). Omroep Brabant, Omrop Fryslân en
+NH staan al in de lijst met regio's (`worker/src/regios.json`) en krijgen een bord zodra er
+bronnen voor zijn.
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
 
@@ -27,9 +30,9 @@ beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 22: de zeven eigen sites, negen AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht en Amersfoort), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor en Enschede van Tubantia | elke ronde |
-| `8u` midden | 93: de andere gemeentepagina's van het AD, De Gelderlander, de Stentor en Tubantia, de lokale omroepen, Leidsch Dagblad | minstens drie keer per dag, vaker als er tijd over is (nu ongeveer vijf keer) |
-| `24u` langzaam | 169: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt en 57 gemeentepagina's waarvan de lijst zelden verandert of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 28: de elf eigen sites, elf AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor en Enschede van Tubantia | elke ronde |
+| `8u` midden | 120: de andere gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia en de PZC, de lokale omroepen, en drie kranten van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden, De Limburger) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
+| `24u` langzaam | 211: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 93 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -62,13 +65,13 @@ weekblad, of de bron zelf). De variabele `JL_UIT` van de repo zet alle bronnen v
 (`POST /ingest/uit`), die ze uit `sites` haalt. Daarmee zijn ze weg van het bord en uit alles wat
 daarvan is afgeleid. Zie `uitgezet` in `bronnen.py` en `HANDLEIDING.md`.
 
-**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 180) niet meer aan nieuwe
-bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Het
-getal komt uit de tijd dat de repo besloten was en GitHub elke begonnen minuut rekende: met 180
-seconden bleef een ronde onder de vier minuten. In een openbare repo zijn de minuten gratis en mag
-het doel hoger; met meer omroepen moet dat ook (zie `HANDLEIDING.md`). Met 284 bronnen, tien
-rondes en 180 seconden komt het middelste niveau ongeveer vijf keer per dag langs en het langzame
-bijna twee keer. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 300) niet meer aan nieuwe
+bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Tot
+23 december 2026 was het 180: dat kwam uit de tijd dat de repo besloten was en GitHub elke
+begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Met 359 bronnen, tien
+rondes en 300 seconden komt het middelste niveau nagerekend ongeveer zes keer per dag langs en
+het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
+bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 
@@ -155,8 +158,9 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit.
-- `sites/`: AD-gemeente, indebuurt, regiogroei-omroep en de kranten van Mediahuis (nu alleen het
-  Leidsch Dagblad) hebben een eigen bestand.
+- `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
+  regiogroei-omroep en de titels van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden,
+  De Limburger, Sikkom) hebben een eigen bestand.
   Alle andere lokale sites delen `lijst.py`; waar het blok per platform staat, staat in `platforms.py`.
 - `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), het
   alarm (`src/alarm.js`), de regio's (`src/regios.json`), de tabellen (`schema.sql`) en de
@@ -176,7 +180,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/nu?regio=west` | De actuele lijst van elke bron in de regio, plus de vorige meting per bron |
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
 | `/api/patronen?regio=west` | Patronen over de bewaartermijn; wordt elke nacht berekend |
-| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
+| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag geschreven zijn, wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
 | `/api/regios` | De regio's uit `regios.json` met het aantal bronnen; de site toont alleen regio's met bronnen |
 | `/api/sites` | Alle bronnen met hun laatste resultaat en hoe vaak het de afgelopen 7 dagen lukte, en apart de bronnen die uit staan |
 | `/api/posities?site_id=ad_rotterdam&sinds=2026-12-01T00:00:00Z` | Het verloop van één bron |
@@ -218,8 +222,44 @@ toont op de dag zelf een tijd en daarna alleen de datum.
 De voorpagina van het Leidsch Dagblad heeft twee genummerde lijsten met dezelfde opbouw: eerst
 "Net binnen" en daarna "Meest gelezen". De scraper leest ze elk onder hun eigen kopje; "Net
 binnen" gaat ook naar deze tabel, zonder tijdstip van de uitgever. De andere regionale titels van
-Mediahuis (Leeuwarder Courant, Dagblad van het Noorden, Noordhollands Dagblad, De Limburger)
-hebben dezelfde opbouw.
+Mediahuis hebben dezelfde opbouw; het Dagblad van het Noorden en De Limburger worden zo gelezen,
+de Leeuwarder Courant en het Noordhollands Dagblad nog niet. Sikkom heeft op hetzelfde platform
+maar één lijst en levert dus geen "net binnen".
+
+## Geschreven rijen: de krapste grens
+
+Cloudflare telt bij D1 elke geschreven rij, en een index op een geschreven kolom telt als een
+extra rij. Gratis zijn er 100.000 per dag, en de dag loopt van 00:00 tot 00:00 UTC. Is de grens
+bereikt, dan weigert D1 de rest van die dag alle opdrachten, ook het lezen: de site is dan leeg
+tot 01:00 Nederlandse tijd (in de zomer 02:00). Bron: developers.cloudflare.com/d1/platform/pricing,
+nagelezen op 23 december 2026.
+
+D1 meldt bij elke opdracht hoeveel rijen hij schreef. De Worker telt dat per verzoek op en zet
+het in de kop `X-Geschreven` van elk schrijvend antwoord; de scraper telt de koppen van een ronde
+op en geeft het totaal mee met `/ingest/klaar`, dat het bij de dag zet. Het nachtelijke opschonen
+telt zichzelf erbij. Het statusscherm toont de laatste hele dag en de stand van vandaag (*Rondes*,
+*Geschreven rijen*), en het alarm waarschuwt vanaf 80.000. Niet meegeteld: wat de bewaker elke
+tien minuten en de gebruiksmeting schrijven (samen enkele honderden rijen per dag), en een ronde
+die halverwege afbreekt. Het getal van Cloudflare zelf staat in het dashboard, bij de database
+onder *Metrics*.
+
+Wat een opdracht kost, gemeten op de lokale Worker op 23 december 2026:
+
+| Opdracht | Geschreven rijen |
+|---|---|
+| een bron met dezelfde lijst als de vorige keer | 3 + 4 per verhaal |
+| een bron met nieuwe verhalen | 3 + 5 per nieuw verhaal |
+| een bron zonder lijst of met een storing | 3 |
+| een nieuw verhaal onder "net binnen" | 2 |
+| een eigen artikel dat al bekend is (elke ronde opnieuw) | 2, een nieuw 3 |
+| een verwijderde rij bij het opschonen | 1 |
+
+Een ronde van 157 lijsten met samen 713 verhalen, 356 eigen artikelen en 476 koppelingen (de
+ronde van 23 december 06:00) komt daarmee op ruim 5.000 rijen. Dat is geschat en niet gemeten: de
+teller op het statusscherm geeft vanaf de eerste ronde het echte getal. De schatting voor tien
+omroepen is 50.000 tot 60.000 rijen per dag, dus de laatste drie omroepen passen er niet zomaar
+bij. Wat dan helpt: een lijst die niet veranderd is niet opnieuw opslaan, eigen artikelen alleen
+schrijven als ze nieuw zijn, en een index op `posities` minder.
 
 ## Wat wij missen
 
@@ -277,5 +317,6 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
   repo zijn het er 2.000 per maand; tien rondes per dag van 4 minuten is ongeveer 1.300. Een ronde
   heeft een harde bovengrens van 15 minuten en stopt zelf na 10 minuten met nieuwe bronnen.
 - Cloudflare D1: 500 MB per database en 100.000 geschreven rijen per dag. Met 30 dagen bewaren
-  blijft de database naar schatting onder de 30 MB.
+  blijft de database naar schatting onder de 30 MB. De geschreven rijen zijn de krapste grens:
+  zie hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.

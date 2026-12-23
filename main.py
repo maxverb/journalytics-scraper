@@ -12,7 +12,7 @@ Instellingen (omgevingsvariabelen):
   JL_ALLES=1                       alle bronnen in één ronde (voor een testrun)
   JL_ALLEEN=ad_delft,wos_nl        alleen deze bronnen (dan geen "wat wij missen")
   JL_MAX_SECONDEN=600              stop met nieuwe bronnen na zoveel seconden (harde grens)
-  JL_DOEL_SECONDEN=180             na zoveel seconden gaan alleen de snelle bronnen nog mee; de rest
+  JL_DOEL_SECONDEN=300             na zoveel seconden gaan alleen de snelle bronnen nog mee; de rest
                                    wacht op de volgende ronde. Houdt een gewone ronde onder de vier
                                    minuten die GitHub voor een besloten repo in rekening brengt:
                                    opstarten kost ongeveer 15 seconden en het werk na de bronnen
@@ -47,7 +47,7 @@ from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toest
 from sites.lijst import GeenLijst
 
 MAX_SECONDEN = int(os.environ.get('JL_MAX_SECONDEN', '600'))
-DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '180'))
+DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '300'))
 RESERVE_MINUTEN = int(os.environ.get('JL_RESERVE_MINUTEN', '135'))
 
 
@@ -392,14 +392,15 @@ def run():
     geen_lijst = [r for r in resultaten if r['fout'] and r['definitief']]
     mislukt = [r for r in resultaten if r['fout'] and not r['definitief']]
 
+    rijen = None
     try:
-        opslag.rond_af(ronde, {
+        rijen = opslag.rond_af(ronde, {
             'bronnen_gelukt': len(gelukt),
             'bronnen_mislukt': len(mislukt) + len(geen_lijst),
             'bronnen_overgeslagen': len(overgeslagen),
             'artikelen': sum(r['aantal'] for r in gelukt),
             'duur_seconden': round(totaal_duur, 1),
-        })
+        }).get('rijen_geschreven')
     except opslag.OpslagFout as e:
         opslagfouten.append(str(e))
         print(f'✗ Afronden mislukt: {e}')
@@ -413,6 +414,9 @@ def run():
     print(f"\nKlaar: {len(gelukt)} gelukt, {len(geen_lijst)} zonder lijst, {len(mislukt)} mislukt, "
           f"{len(overgeslagen)} overgeslagen, {totaal_duur:.0f}s"
           + (f" ({kon_wachten} bronnen die nog konden wachten zijn niet aan bod gekomen)" if kon_wachten else ''))
+    if rijen is not None:
+        # Cloudflare geeft gratis 100.000 geschreven rijen per dag; het statusscherm telt ze op
+        print(f'Naar de database geschreven in deze ronde: {rijen} rijen')
 
     # De run telt als mislukt (GitHub mailt je dan) als opslaan niet lukte
     # of als meer dan de helft van de bronnen niets opleverde.

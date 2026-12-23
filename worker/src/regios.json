@@ -13,10 +13,14 @@
   {"id": "oost", "naam": "RTV Oost", "bezit": "RTV Oost", "dagblad": "Dagblad", "eigen": [
     {"site_id": "oost_nl", "naam": "RTV Oost", "basis": "https://www.oost.nl"}]},
   {"id": "brabant", "naam": "Omroep Brabant", "bezit": "Omroep Brabant", "dagblad": "Dagblad", "eigen": []},
-  {"id": "zeeland", "naam": "Omroep Zeeland", "bezit": "Omroep Zeeland", "dagblad": "Dagblad", "eigen": []},
+  {"id": "zeeland", "naam": "Omroep Zeeland", "bezit": "Omroep Zeeland", "dagblad": "PZC", "eigen": [
+    {"site_id": "omroepzeeland_nl", "naam": "Omroep Zeeland", "basis": "https://www.omroepzeeland.nl"}]},
   {"id": "nh", "naam": "NH", "bezit": "NH", "dagblad": "Dagblad", "eigen": []},
   {"id": "fryslan", "naam": "Omrop Fryslân", "bezit": "Omrop Fryslân", "dagblad": "Dagblad", "eigen": []},
-  {"id": "noord", "naam": "RTV Noord", "bezit": "RTV Noord", "dagblad": "Dagblad", "eigen": []},
-  {"id": "drenthe", "naam": "RTV Drenthe", "bezit": "RTV Drenthe", "dagblad": "Dagblad", "eigen": []},
-  {"id": "l1", "naam": "L1", "bezit": "L1", "dagblad": "Dagblad", "eigen": []}
+  {"id": "noord", "naam": "RTV Noord", "bezit": "RTV Noord", "dagblad": "AD", "eigen": [
+    {"site_id": "rtvnoord_nl", "naam": "RTV Noord", "basis": "https://www.rtvnoord.nl"}]},
+  {"id": "drenthe", "naam": "RTV Drenthe", "bezit": "RTV Drenthe", "dagblad": "AD", "eigen": [
+    {"site_id": "rtvdrenthe_nl", "naam": "RTV Drenthe", "basis": "https://www.rtvdrenthe.nl"}]},
+  {"id": "l1", "naam": "L1", "bezit": "L1", "dagblad": "AD", "eigen": [
+    {"site_id": "l1_nl", "naam": "L1", "basis": "https://www.l1.nl"}]}
 ]

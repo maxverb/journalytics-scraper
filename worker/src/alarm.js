@@ -23,10 +23,14 @@ const VERS_UREN = 6;
 // Een ronde stopt hard bij 600 seconden; vanaf hier slaat hij bijna bronnen over
 const DUUR_GRENS_SECONDEN = 540;
 const DATABASE_GRENS_PROCENT = 80;
+// Cloudflare geeft gratis 100.000 geschreven rijen per dag (UTC). Daarboven weigert de database
+// de rest van die dag alles, ook het lezen: de site is dan leeg. Vanaf hier waarschuwen.
+const RIJEN_GRENS_PROCENT = 80;
 
 // Hoe vaak een probleem dat blijft opnieuw wordt gemeld, in uren
 const HERHAAL_UREN = {
   stil: 6, start: 6, bronnen: 12, uitgever: 12, groot: 24, archief: 24, duur: 24, database: 24,
+  rijen: 12,
 };
 // Zo lang onthoudt het alarm dat een opgelost probleem al gemeld was. Komt het binnen die tijd
 // terug, dan komt er niet meteen weer een mail.
@@ -80,6 +84,7 @@ const opsomming = (namen, max = 5) => {
  *   startIngesteld  of de bewaker rondes kan starten (START_TOKEN gezet)
  *   archief         wat de scraper over het archief meldde, of null
  *   databaseProcent hoe vol de gratis database is, of null
+ *   rijen           geschreven rijen: { vandaag, vorige, grens } (dagen in UTC), of null
  *   bewaarDagen     hoeveel dagen de database bewaart
  */
 export function problemen(stand, nu) {
@@ -209,6 +214,24 @@ export function problemen(stand, nu) {
       kop: `De database is voor ${Math.round(Number(stand.databaseProcent))} procent vol`,
       tekst: 'Boven de gratis grens van Cloudflare slaat de Worker niets meer op. Bewaar minder dagen (de variabele BEWAAR_DAGEN) of neem een betaald abonnement.',
     });
+  }
+
+  // 9. Het aantal geschreven rijen komt in de buurt van wat Cloudflare gratis per dag toelaat.
+  //    Vandaag telt zodra de grens in zicht is; gisteren telt mee zolang vandaag nog loopt, want
+  //    een dag die bijna vol was wordt dat morgen weer.
+  const rijen = stand.rijen ?? null;
+  if (rijen && Number(rijen.grens) > 0) {
+    const hoogste = Math.max(Number(rijen.vandaag) || 0, Number(rijen.vorige) || 0);
+    const procent = (hoogste / Number(rijen.grens)) * 100;
+    if (procent >= RIJEN_GRENS_PROCENT) {
+      const getal = (n) => Math.round(n).toLocaleString('nl-NL');
+      const welke = (Number(rijen.vandaag) || 0) >= (Number(rijen.vorige) || 0) ? 'Vandaag' : 'Gisteren';
+      lijst.push({
+        sleutel: 'rijen',
+        kop: `${welke} ${getal(hoogste)} van de ${getal(Number(rijen.grens))} gratis rijen geschreven`,
+        tekst: 'Boven de grens weigert de database van Cloudflare de rest van de dag alles en is de site leeg tot 01:00. Zet met JL_UIT een deel van de bronnen uit, bewaar minder dagen of neem het betaalde abonnement van Cloudflare (5 dollar per maand).',
+      });
+    }
   }
 
   return lijst;

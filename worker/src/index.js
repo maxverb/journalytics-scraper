@@ -163,7 +163,14 @@ export default {
         if (geweigerd) return geweigerd;
         const data = await leesJson(request);
         if (!data) return fout(400, 'Ongeldige JSON.');
-        return await SCHRIJFPADEN[pad](env, ctx, data);
+        // Elke schrijvende functie telt wat D1 als geschreven rijen meldt (zie tel). De scraper
+        // telt de koppen van één ronde op en geeft het totaal mee met /ingest/klaar.
+        const geteld = metTeller(env);
+        const uit = await SCHRIJFPADEN[pad](geteld, ctx, data);
+        try {
+          uit.headers.set(GESCHREVEN_KOP, String(geteld.teller.n));
+        } catch (e) { /* de telling mag het opslaan nooit breken */ }
+        return uit;
       }
 
       if (pad === '/api/login') {
@@ -218,7 +225,7 @@ export default {
         try { await bewaakRondes(env, ctx, controller.scheduledTime); } catch (e) { console.error(e); }
         try { await bewaakAlarm(env, ctx, controller.scheduledTime); } catch (e) { console.error(e); }
       })());
-    } else ctx.waitUntil(nachtwerk(env, ctx));
+    } else ctx.waitUntil(nachtwerk(metTeller(env), ctx));
   },
 };
 
@@ -371,10 +378,78 @@ function bewaarDagen(env) {
 }
 
 async function zetMeta(env, sleutel, waarde) {
-  await env.DB.prepare(
+  tel(env, await env.DB.prepare(
     'INSERT INTO meta (sleutel, waarde) VALUES (?1, ?2) ' +
     'ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde',
-  ).bind(sleutel, JSON.stringify(waarde)).run();
+  ).bind(sleutel, JSON.stringify(waarde)).run());
+}
+
+/* ───────────────────────── geschreven rijen tellen ─────────────────────────
+ *
+ * Cloudflare rekent bij D1 in geschreven rijen: elke INSERT, UPDATE en DELETE telt, en een index
+ * op een geschreven kolom telt als een extra rij. Gratis zijn er 100.000 per dag; de dag loopt van
+ * 00:00 tot 00:00 UTC. Is de grens bereikt, dan weigert D1 de rest van die dag alle opdrachten,
+ * ook het lezen: de site is dan leeg tot 01:00 (in de zomer 02:00) Nederlandse tijd.
+ * (developers.cloudflare.com/d1/platform/pricing, nagelezen op 23 december 2026.)
+ *
+ * D1 meldt bij elke opdracht hoeveel rijen hij schreef (meta.rows_written). Dat tellen we hier op:
+ * per verzoek in een teller, per ronde door de scraper, per dag in de tabel meta. Zelf bijhouden
+ * kost bijna niets: één keer schrijven per ronde. Niet meegeteld is wat de bewaker elke tien
+ * minuten en de gebruiksmeting schrijven (samen enkele honderden rijen per dag) en een ronde die
+ * halverwege afbreekt. Het getal van Cloudflare zelf staat in het dashboard bij de database,
+ * onder Metrics.
+ */
+const D1_GRATIS_RIJEN_PER_DAG = 100000;
+const GESCHREVEN_KOP = 'X-Geschreven';
+const GESCHREVEN_DAGEN = 10;
+
+/** Dezelfde omgeving met een eigen teller voor dit verzoek. */
+function metTeller(env) {
+  return Object.create(env, { teller: { value: { n: 0 } } });
+}
+
+/** Telt wat D1 bij deze uitkomsten als geschreven meldt bij de teller van het verzoek op. */
+function tel(env, ...uitkomsten) {
+  let n = 0;
+  for (const u of uitkomsten.flat()) n += Number(u?.meta?.rows_written) || 0;
+  if (env.teller) env.teller.n += n;
+  return n;
+}
+
+const utcDag = (moment = new Date()) => new Date(moment).toISOString().slice(0, 10);
+
+/** Zet rijen bij de telling van vandaag (UTC), onder 'rondes' of 'opschonen'. */
+async function telDag(env, soort, rijen) {
+  const vorig = await leesMeta(env, 'geschreven');
+  const dagen = vorig?.dagen ?? {};
+  // Sinds wanneer er geteld wordt: de eerste dag is dus niet compleet
+  const sinds = typeof vorig?.sinds === 'string' ? vorig.sinds : isoZonderMillis(new Date());
+  const dag = utcDag();
+  const vandaag = dagen[dag] ?? {};
+  vandaag[soort] = (Number(vandaag[soort]) || 0) + Math.max(0, Math.round(Number(rijen) || 0));
+  if (soort === 'rondes') vandaag.aantal_rondes = (Number(vandaag.aantal_rondes) || 0) + 1;
+  dagen[dag] = vandaag;
+  const bewaard = Object.fromEntries(Object.entries(dagen).sort().slice(-GESCHREVEN_DAGEN));
+  await zetMeta(env, 'geschreven', { sinds, dagen: bewaard });
+  return bewaard;
+}
+
+/** De telling voor het statusscherm en het alarm: vandaag en de dagen ervoor, tegen de grens. */
+function geschrevenSamenvatting(meta, moment = Date.now()) {
+  const dagen = meta?.dagen && typeof meta.dagen === 'object' ? meta.dagen : {};
+  const rij = (dag) => {
+    const d = dagen[dag] ?? {};
+    const rondes = Number(d.rondes) || 0;
+    const opschonen = Number(d.opschonen) || 0;
+    return { dag, rondes, opschonen, totaal: rondes + opschonen, aantal_rondes: Number(d.aantal_rondes) || 0 };
+  };
+  const vandaag = rij(utcDag(moment));
+  return {
+    grens: D1_GRATIS_RIJEN_PER_DAG,
+    sinds: typeof meta?.sinds === 'string' ? meta.sinds : null,
+    vandaag: { ...vandaag, procent: Math.round((vandaag.totaal / D1_GRATIS_RIJEN_PER_DAG) * 1000) / 10 },
+    dagen: Object.keys(dagen).sort().map(rij),
+  };
 }
 
 async function leesMeta(env, sleutel) {
@@ -611,6 +686,7 @@ async function ontvangBron(env, data) {
   }
 
   const uitkomsten = await db.batch(opdrachten);
+  tel(env, uitkomsten);
   const grootte = uitkomsten.at(-1)?.meta?.size_after ?? null;
   return antwoord({ ok: true, site_id: siteId, opgeslagen: gelukt ? rijen.length : 0,
     net_binnen: nieuw.length, database_bytes: grootte });
@@ -635,10 +711,19 @@ async function rondAf(env, ctx, data) {
     ronde, isoZonderMillis(new Date()), getal(data.bronnen_gelukt), getal(data.bronnen_mislukt),
     getal(data.bronnen_overgeslagen), getal(data.artikelen), getal(data.duur_seconden),
   ).run();
+  tel(env, uitkomst);
 
   await zetMeta(env, 'database_bytes', uitkomst.meta?.size_after ?? null);
+  // Wat deze ronde schreef: wat de scraper optelde uit de antwoorden, plus dit afronden zelf
+  // (en twee rijen voor het bijschrijven van de telling)
+  const geschreven = Math.round(getal(data.rijen_geschreven)) + (env.teller?.n ?? 0) + 2;
+  try {
+    await telDag(env, 'rondes', geschreven);
+  } catch (e) {
+    console.error('Telling van de geschreven rijen mislukt:', e);     // de ronde zelf is wel af
+  }
   const cacheGeleegd = await leegCache(ctx);
-  return antwoord({ ok: true, ronde, cache_geleegd: cacheGeleegd });
+  return antwoord({ ok: true, ronde, cache_geleegd: cacheGeleegd, rijen_geschreven: geschreven });
 }
 
 /* ───────────────────────── wat wij missen: eigen artikelen en koppelingen ───────────────────────── */
@@ -671,7 +756,7 @@ async function ontvangEigen(env, data) {
   }
   if (rijen.length === 0) return antwoord({ ok: true, site_id: siteId, opgeslagen: 0 });
 
-  await env.DB.prepare(
+  tel(env, await env.DB.prepare(
     `INSERT INTO eigen_artikelen (sleutel, site_id, regio, url, titel, sectie, publicatie_tijd,
                                   eerste_gezien, laatste_gezien)
      SELECT json_extract(j.value, '$.sleutel'), ?2, ?3, json_extract(j.value, '$.url'),
@@ -684,7 +769,7 @@ async function ontvangEigen(env, data) {
        sectie = COALESCE(excluded.sectie, eigen_artikelen.sectie),
        publicatie_tijd = COALESCE(excluded.publicatie_tijd, eigen_artikelen.publicatie_tijd),
        laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)`,
-  ).bind(JSON.stringify(rijen), siteId, regio, ronde).run();
+  ).bind(JSON.stringify(rijen), siteId, regio, ronde).run());
   return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length });
 }
 
@@ -731,7 +816,7 @@ async function ontvangKoppelingen(env, data) {
   }
   const nu = isoZonderMillis(new Date());
   if (rijen.length > 0) {
-    await env.DB.prepare(
+    tel(env, await env.DB.prepare(
       `INSERT INTO oordelen (artikel_id, regio, eigen_id, score, oordeel, bijgewerkt)
        SELECT json_extract(j.value, '$.artikel_id'), ?3, json_extract(j.value, '$.eigen_id'),
               json_extract(j.value, '$.score'), json_extract(j.value, '$.oordeel'), ?2
@@ -740,7 +825,7 @@ async function ontvangKoppelingen(env, data) {
        ON CONFLICT(artikel_id, regio) DO UPDATE SET
          eigen_id = excluded.eigen_id, score = excluded.score, oordeel = excluded.oordeel,
          bijgewerkt = excluded.bijgewerkt`,
-    ).bind(JSON.stringify(rijen), nu, regio).run();
+    ).bind(JSON.stringify(rijen), nu, regio).run());
   }
   await zetMeta(env, `gekoppeld_${regio}`, nu);
   return antwoord({ ok: true, opgeslagen: rijen.length });
@@ -922,7 +1007,7 @@ async function alarmStand(env, nu) {
     db.prepare('SELECT ronde FROM scrape_log ORDER BY id DESC LIMIT 1'),
     db.prepare('SELECT ronde, duur_seconden FROM rondes ORDER BY ronde DESC LIMIT 2'),
     db.prepare("SELECT naam, laatste_poging, laatste_tijdstip FROM sites WHERE ritme = '2u'"),
-    db.prepare("SELECT sleutel, waarde FROM meta WHERE sleutel IN ('start', 'archief', 'database_bytes', 'alarm')"),
+    db.prepare("SELECT sleutel, waarde FROM meta WHERE sleutel IN ('start', 'archief', 'database_bytes', 'alarm', 'geschreven')"),
   ]);
   const m = {};
   for (const r of meta.results) {
@@ -944,6 +1029,12 @@ async function alarmStand(env, nu) {
     archief: m.archief ?? null,
     databaseProcent: Number.isFinite(bytes) && bytes > 0 ? (bytes / D1_GRATIS_MAX_BYTES) * 100 : null,
     bewaarDagen: bewaarDagen(env),
+    // Geschreven rijen vandaag (UTC) en gisteren, tegen de gratis grens per dag
+    rijen: (() => {
+      const g = geschrevenSamenvatting(m.geschreven, nu);
+      const heel = g.dagen.filter((d) => d.dag < g.vandaag.dag && (!g.sinds || d.dag > g.sinds.slice(0, 10)));
+      return { vandaag: g.vandaag.totaal, vorige: heel.at(-1)?.totaal ?? null, grens: g.grens };
+    })(),
   };
   const vorig = m.alarm && typeof m.alarm === 'object' ? m.alarm : {};
   return { vorig, ...alarmWerkBij(vorig, alarmProblemen(stand, nu), nu) };
@@ -1115,6 +1206,12 @@ async function nachtwerk(env, ctx) {
       console.error(`Patronen voor ${regio} mislukt:`, e);
     }
   }
+  // Alles wat deze nacht schreef (het verwijderen, de verslagen en de patronen per regio)
+  try {
+    await telDag(env, 'opschonen', (env.teller?.n ?? verslag.rijen_geschreven) + 2);
+  } catch (e) {
+    console.error('Telling van het opschonen mislukt:', e);
+  }
   await leegCache(ctx);
   console.log('Nachtwerk klaar:', JSON.stringify(verslag));
   return verslag;
@@ -1124,7 +1221,7 @@ async function schoonOp(env) {
   const dagen = bewaarDagen(env);
   const grens = dagenGeleden(dagen);
   const db = env.DB;
-  const [pos, art, log, rondes, , eigen, koppel] = await db.batch([
+  const verwijderen = await db.batch([
     db.prepare('DELETE FROM posities WHERE tijdstip < ?1').bind(grens),
     db.prepare('DELETE FROM artikelen WHERE laatste_gezien < ?1').bind(grens),
     db.prepare('DELETE FROM scrape_log WHERE ronde < ?1').bind(grens),
@@ -1136,6 +1233,9 @@ async function schoonOp(env) {
     db.prepare('DELETE FROM oordelen WHERE artikel_id NOT IN (SELECT id FROM artikelen)'),
     db.prepare('DELETE FROM gebruik WHERE dag < ?1').bind(dagTerug(GEBRUIK_BEWAAR_DAGEN)),
   ]);
+  const [pos, art, log, rondes, , eigen, koppel] = verwijderen;
+  // Verwijderen telt bij Cloudflare ook als schrijven, met de indexen erbij
+  const geschreven = tel(env, verwijderen);
   const tellingen = await db.batch([
     db.prepare('SELECT COUNT(*) AS n FROM posities'),
     db.prepare('SELECT COUNT(*) AS n FROM artikelen'),
@@ -1157,6 +1257,7 @@ async function schoonOp(env) {
       artikelen: tellingen[1].results?.[0]?.n ?? null,
     },
     database_bytes: koppel.meta?.size_after ?? rondes.meta?.size_after ?? null,
+    rijen_geschreven: geschreven,
   };
   await zetMeta(env, 'laatste_opschoning', verslag);
   await zetMeta(env, 'database_bytes', verslag.database_bytes);
@@ -1237,7 +1338,8 @@ async function status(env) {
     db.prepare('SELECT COUNT(*) AS n FROM sites'),
     db.prepare(
       `SELECT sleutel, waarde FROM meta
-       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start', 'uit', 'alarm')
+       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start', 'uit', 'alarm',
+                         'geschreven')
           OR substr(sleutel, 1, 10) = 'gekoppeld_'`,
     ),
     db.prepare(
@@ -1297,6 +1399,8 @@ async function status(env) {
     uit: uitSamenvatting(m.uit),
     // Het alarm: welke problemen open staan, of ze gemeld zijn en wanneer er is gekeken
     alarm: alarmSamenvatting(m.alarm),
+    // Hoeveel rijen er per dag (UTC) naar de database zijn geschreven, tegen de gratis grens
+    geschreven: geschrevenSamenvatting(m.geschreven),
   };
 }
 
@@ -1347,6 +1451,7 @@ async function ontvangUit(env, ctx, data) {
     const uitkomst = await env.DB.prepare(
       'DELETE FROM sites WHERE site_id IN (SELECT value FROM json_each(?1))',
     ).bind(JSON.stringify(ids)).run();
+    tel(env, uitkomst);
     verwijderd = uitkomst.meta?.changes ?? 0;
   }
   await zetMeta(env, 'uit', {

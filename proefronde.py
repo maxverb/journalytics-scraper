@@ -42,6 +42,13 @@ GEREEDSCHAP = ('browser.py', 'licht.py', 'eigen.py', 'netbinnen.py', 'proefronde
 # Welk deel van de rondes een bron meegaat en hoe vaak per dag, per ritme (zie bronnen.py)
 AANDEEL = {'2u': 1, '8u': 1 / 3, '24u': 1 / 5}
 PER_DAG = {'2u': 10, '8u': 5, '24u': 2}
+# Wat een meting aan geschreven rijen kost bij Cloudflare (gratis: 100.000 per dag), gemeten op
+# de lokale Worker op 23 december 2026: drie rijen vast, vier per verhaal dat er al stond en
+# vijf per nieuw verhaal. Een omroep met een eigen site schrijft daarnaast elke ronde zijn eigen
+# artikelen (zo'n zestig, twee rijen elk) en de koppelingen voor "wat wij missen".
+RIJEN_VAST = 3
+RIJEN_PER_VERHAAL = 4.5
+RIJEN_PER_OMROEP = 2200
 
 _STAND_VAN_BASIS = '''
 import json, bronnen
@@ -170,8 +177,10 @@ def _kosten(uitkomsten, regios_met_eigen_site):
     """Wat deze bronnen een gewone ronde kosten, uit de gemeten duur. Een bron die mislukte telt
     mee met de tijd die hij kostte."""
     seconden = sum(u['duur'] * AANDEEL[u['ritme']] for u in uitkomsten) + 8 * regios_met_eigen_site
-    rijen = sum(PER_DAG[u['ritme']] * (2 + 2 * u['aantal']) for u in uitkomsten if u['status'] == 'gelukt')
-    return {'seconden_per_ronde': round(seconden), 'rijen_per_dag': round(rijen + 1200 * regios_met_eigen_site)}
+    rijen = sum(PER_DAG[u['ritme']] * (RIJEN_VAST + (RIJEN_PER_VERHAAL * u['aantal'] if u['status'] == 'gelukt' else 0))
+                for u in uitkomsten)
+    return {'seconden_per_ronde': round(seconden),
+            'rijen_per_dag': round(rijen + RIJEN_PER_OMROEP * regios_met_eigen_site)}
 
 
 def _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt):
@@ -182,8 +191,9 @@ def _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt)
                    f'{MAX_BRONNEN} bronnen leest.', '']
     regels += [f"**{n['gelukt']} gelukt, {n['geen lijst']} zonder lijst, {n['mislukt']} mislukt.**", '']
     regels += [f"Deze bronnen kosten in een gewone ronde ongeveer **{kosten['seconden_per_ronde']} seconden** "
-               f"en schrijven ongeveer **{kosten['rijen_per_dag']} rijen per dag**. Gerekend met de duur van "
-               'deze ene meting, dus een schatting.', '']
+               f"en schrijven ongeveer **{kosten['rijen_per_dag']} rijen per dag** (gratis zijn er 100.000 per dag "
+               'voor alle omroepen samen; het echte getal staat op het statusscherm). Gerekend met de duur '
+               'en de lijsten van deze ene meting, dus een schatting.', '']
     if eigen_uitkomsten:
         regels += ['### Eigen artikelen', '', '| Omroep | Artikelen gevonden |', '|---|---|']
         regels += [f"| {e['naam']} | {e['aantal'] if e['aantal'] is not None else 'mislukt: ' + (e['melding'] or '')} |"

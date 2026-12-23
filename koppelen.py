@@ -232,6 +232,55 @@ _PLAATSEN = {
     'wierden': 'wierden', 'haaksbergen': 'haaksbergen', 'losser': 'overdinkel',
     'zwartewaterland': 'zwartsluis genemuiden', 'tubbergen': 'tubbergen', 'olst-wijhe': 'olst wijhe',
     'staphorst': 'staphorst rouveen',
+    # Zeeland, Groningen, Drenthe en Limburg (23 december 2026). Elke naam is getoetst aan twaalf
+    # dagen koppen uit de andere regio's. Niet opgenomen omdat het ook gewone woorden of
+    # achternamen zijn, of omdat hun stam daarmee samenvalt: Sluis, Veere (veer), Kapelle (kapel),
+    # Hoek, Axel, Leek (lek), Haren, Roden (rode), Gieten, Rolde, Annen, Dalen, Sleen, Vries,
+    # Borger, Diever (dief), Ruinen, Ter Apel (appel), Erica, Echt, Weert, Horst, Helden, Heel,
+    # Herten, Tegelen (tegel), Klimmen, Stein, Vaals (val) en Mook (mok). Koudekerke, Afferden,
+    # Mechelen en Sint-Maartensdijk liggen ook ergens anders; Valkenburg stond al bij Katwijk.
+    # De stad Groningen staat er net als Utrecht alleen met wijken in: 'Groningen' en 'Groningse'
+    # betekenen in een kop net zo vaak de provincie.
+    'terneuzen': 'terneuzen terneuzense zaamslag sluiskil koewacht',
+    'middelburg': 'middelburg middelburgs middelburgse arnemuiden',
+    'vlissingen': 'vlissingen vlissings vlissingse souburg ritthem',
+    'goes': 'goes goese kloetinge wolphaartsdijk',
+    'schouwen-duiveland': 'duiveland zierikzee renesse haamstede bruinisse brouwershaven',
+    'hulst': 'hulst hulster kloosterzande',
+    'tholen': 'tholen thoolse annaland poortvliet scherpenisse stavenisse',
+    'borsele': 'borsele borssele heinkenszand',
+    'reimerswaal': 'reimerswaal yerseke kruiningen krabbendijke rilland',
+    'sluis': 'oostburg breskens cadzand aardenburg',
+    'veere': 'domburg westkapelle zoutelande oostkapelle', 'kapelle': 'wemeldinge biezelinge',
+    'noord-beveland': 'kamperland kortgene colijnsplaat wissenkerke',
+    'groningen': 'paddepoel vinkhuizen beijum lewenborg zernike',
+    'westerkwartier': 'westerkwartier zuidhorn marum grootegast aduard',
+    'midden-groningen': 'hoogezand sappemeer slochteren muntendam',
+    'het-hogeland': 'winsum uithuizen bedum warffum',
+    'eemsdelta': 'eemsdelta delfzijl appingedam loppersum eemshaven',
+    'oldambt': 'oldambt winschoten scheemda finsterwolde',
+    'stadskanaal': 'stadskanaal musselkanaal', 'veendam': 'veendam wildervank',
+    'westerwolde': 'westerwolde vlagtwedde bellingwolde', 'pekela': 'pekela',
+    'emmen': 'emmen klazienaveen', 'assen': 'assen asser',
+    'hoogeveen': 'hoogeveen hoogeveense hollandscheveld', 'meppel': 'meppel meppeler nijeveen',
+    'coevorden': 'coevorden schoonebeek', 'tynaarlo': 'tynaarlo eelde paterswolde zuidlaren',
+    'midden-drenthe': 'beilen westerbork smilde', 'noordenveld': 'noordenveld norg peize',
+    'aa-en-hunze': 'hunze gasselte', 'borger-odoorn': 'odoorn exloo valthermond',
+    'de-wolden': 'wolden zuidwolde ruinerwold', 'westerveld': 'westerveld havelte dwingeloo vledder',
+    'maastricht': 'maastricht maastrichts maastrichtse', 'venlo': 'venlo venlose blerick belfeld',
+    'sittard-geleen': 'sittard sittardse geleen', 'heerlen': 'heerlen heerlense hoensbroek',
+    'roermond': 'roermond roermondse swalmen', 'weert': 'weerter stramproy',
+    'kerkrade': 'kerkrade kerkraadse eygelshoven',
+    'peel-en-maas': 'panningen maasbree baarlo meijel kessel',
+    'horst-aan-de-maas': 'sevenum grubbenvorst', 'venray': 'venray venrayse oostrum ysselsteyn',
+    'landgraaf': 'landgraaf schaesberg nieuwenhagen', 'beekdaelen': 'beekdaelen schinnen nuth schinveld',
+    'leudal': 'leudal heythuysen haelen roggel', 'echt-susteren': 'susteren',
+    'brunssum': 'brunssum', 'eijsden-margraten': 'eijsden margraten', 'stein-l': 'elsloo urmond',
+    'maasgouw': 'maasgouw maasbracht thorn', 'roerdalen': 'roerdalen melick posterholt herkenbosch',
+    'gennep': 'gennep ottersum', 'meerssen': 'meerssen bunde', 'nederweert': 'nederweert ospel',
+    'beek-l': 'spaubeek', 'valkenburg-aan-de-geul': 'houthem', 'beesel': 'beesel reuver',
+    'gulpen-wittem': 'gulpen wittem', 'bergen-l': 'siebengewald', 'voerendaal': 'voerendaal',
+    'simpelveld': 'simpelveld bocholtz', 'vaals': 'vijlen', 'mook-en-middelaar': 'molenhoek',
 }
 
 _NIET_WOORD = re.compile(r'[^a-z0-9]+')
@@ -263,7 +312,11 @@ def _ruwe_stam(woord):
 
 
 _ZELFDE = {w: vorm for vorm, rij in _SYNONIEMEN.items() for w in rij.split()}
-_GEMEENTE = {_ruwe_stam(w): gemeente for gemeente, rij in _PLAATSEN.items() for w in rij.split()}
+# Plaatsnamen waarvan de ruwe stam te kort wordt om mee te tellen (Emmen wordt 'em', Assen 'as'):
+# die houden hun eigen vorm, anders verdwijnen ze uit elke kop.
+_ZELFDE.update({'emmen': 'emmen', 'assen': 'assen'})
+_GEMEENTE = {(_ZELFDE.get(w) or _ruwe_stam(w)): gemeente
+             for gemeente, rij in _PLAATSEN.items() for w in rij.split()}
 # De gewone woorden waar synoniemen naartoe gaan (dood, brand, ongeluk) zijn ook alledaags
 ALLEDAAGS = (frozenset(_ZELFDE.get(w) or _ruwe_stam(w) for w in _ALLEDAAGS.split())
              | frozenset(v for v in _SYNONIEMEN if not v.isdigit()))
