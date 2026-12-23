@@ -62,6 +62,9 @@ const REGIOS = new Set(REGIO_LIJST.map((r) => r.id));
 const GEEN_CONCURRENT = "('eigen', 'trending')";
 // Voor foutmeldingen: "'west', 'rijnmond', ... of 'oost'"
 const GEBRUIK_BEWAAR_DAGEN = 400;      // ruim een jaar, zodat een maand met dezelfde maand vorig jaar te vergelijken is
+const TELLING_BEWAAR_DAGEN = 100;      // wat er gebruikt wordt (gebruik_tel): ruim drie maanden is genoeg om een lijn te zien
+const TELLING_MAX_SOORTEN = 80;        // zoveel verschillende tellingen neemt de Worker per apparaat per dag aan
+const ONDERWERPEN_MAX = 400;           // zoveel onderwerpen per regio bewaart de Worker (kansen.py stuurt er niet meer)
 const REGIO_NAMEN = [...REGIOS].map((r) => `'${r}'`).join(', ').replace(/, ([^,]*)$/, ' of $1');
 const D1_GRATIS_MAX_BYTES = 500 * 1024 * 1024;
 const SESSIE_DAGEN = 30;
@@ -91,6 +94,8 @@ const LEESPADEN = {
   '/api/nu': ['regio'],
   '/api/missen': ['regio'],
   '/api/kansen': ['regio'],
+  '/api/onderwerpen': ['regio'],
+  '/api/gebruikscijfers': [],
   '/api/patronen': ['regio'],
   '/api/status': [],
   '/api/regios': [],
@@ -294,6 +299,8 @@ async function leesAntwoord(env, url) {
       case '/api/nu': return await nu(env, url);
       case '/api/missen': return await missen(env, url);
       case '/api/kansen': return await kansen(env, url);
+      case '/api/onderwerpen': return await onderwerpen(env, url);
+      case '/api/gebruikscijfers': return json(await gebruikscijfers(env), 200, CACHE_KOPPEN);
       case '/api/patronen': return await patronen(env, url);
       case '/api/status': return json(await status(env), 200, CACHE_KOPPEN);
       case '/api/regios': return json(await regios(env), 200, CACHE_KOPPEN);
@@ -651,17 +658,95 @@ function dagTerug(dagen) {
   return nederlandseDag(new Date(Date.now() - dagen * 86400000));
 }
 
+/** Wat de site meestuurt als telling: een plat lijstje 'wat' → 'hoe vaak vandaag'. Alles wat er
+    niet uitziet als een telling valt weg, zodat er nooit iets anders in de database komt dan
+    korte vaste namen en getallen: geen kop, geen zoekwoord, geen adres. */
+function schoneTellingen(ruw) {
+  if (!ruw || typeof ruw !== 'object' || Array.isArray(ruw)) return null;
+  const uit = {};
+  let n = 0;
+  for (const [wat, keer] of Object.entries(ruw)) {
+    if (n >= TELLING_MAX_SOORTEN) break;
+    if (!/^[a-z0-9]+(?:[:_-][a-z0-9]+){0,4}$/.test(wat) || wat.length > 40) continue;
+    const getal = Math.floor(Number(keer));
+    if (!Number.isFinite(getal) || getal < 1) continue;
+    uit[wat] = Math.min(getal, 100000);
+    n += 1;
+  }
+  return n > 0 ? uit : null;
+}
+
 async function meldGebruik(request, env) {
   const data = await leesJson(request);
   const apparaat = typeof data?.apparaat === 'string' ? data.apparaat : '';
   if (!/^[A-Za-z0-9-]{16,64}$/.test(apparaat)) return fout(400, 'Onbekend apparaat.');
   const regio = REGIOS.has(data?.regio) ? data.regio : 'onbekend';
   const sleutel = (await sha256(`${apparaat}:${env.INGEST_TOKEN || ''}`)).slice(0, 24);
+  // Met tellingen erbij: wat dit apparaat vandaag in deze regio gebruikte. De site stuurt telkens
+  // de stand van de hele dag, dus de rij wordt vervangen en niet opgeteld: één rij per apparaat
+  // per dag per regio, hoe vaak de site ook meldt.
+  const tellingen = schoneTellingen(data?.tellingen);
+  if (tellingen) {
+    await env.DB.prepare(
+      `INSERT INTO gebruik_tel (dag, apparaat, regio, tellingen) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(dag, apparaat, regio) DO UPDATE SET tellingen = excluded.tellingen`,
+    ).bind(nederlandseDag(), sleutel, regio, JSON.stringify(tellingen)).run();
+    return antwoord(null, 204);
+  }
   await env.DB.prepare(
     `INSERT INTO gebruik (dag, apparaat, regio, tv) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT(dag, apparaat) DO NOTHING`,
   ).bind(nederlandseDag(), sleutel, regio, data?.tv ? 1 : 0).run();
   return antwoord(null, 204);
+}
+
+/**
+ * Wat er gebruikt wordt, per regio en voor alle regio's samen, over de laatste 7 en 30 dagen.
+ * Per telling: hoeveel verschillende apparaten hem hadden en hoe vaak in totaal. Daarnaast hoe
+ * vaak een apparaat op een dag terugkwam (uit de tellingen 'bezoek:...'). Dit leest één rij per
+ * apparaat per dag per regio; het antwoord wordt bewaard tot de volgende ronde.
+ */
+async function gebruikscijfers(env) {
+  const rijen = await env.DB.prepare(
+    'SELECT dag, apparaat, regio, tellingen FROM gebruik_tel WHERE dag >= ?1',
+  ).bind(dagTerug(29)).all();
+  const weekGrens = dagTerug(6);
+  const leeg = () => ({ apparaten: new Set(), per: new Map(), bezoekdagen: { een: 0, paar: 0, veel: 0 } });
+  const vensters = { 7: new Map(), 30: new Map() };
+  const tel = (venster, regio, rij, tellingen) => {
+    for (const naam of [regio, 'alle']) {
+      let v = vensters[venster].get(naam);
+      if (!v) { v = leeg(); vensters[venster].set(naam, v); }
+      v.apparaten.add(rij.apparaat);
+      let bezoeken = 0;
+      for (const [wat, keer] of Object.entries(tellingen)) {
+        let t = v.per.get(wat);
+        if (!t) { t = { apparaten: new Set(), keer: 0 }; v.per.set(wat, t); }
+        t.apparaten.add(rij.apparaat);
+        t.keer += keer;
+        if (wat.startsWith('bezoek:')) bezoeken += keer;
+      }
+      // Een apparaat-dag: hoe vaak kwam dit apparaat die dag in deze regio langs
+      if (bezoeken === 1) v.bezoekdagen.een += 1;
+      else if (bezoeken >= 2 && bezoeken <= 5) v.bezoekdagen.paar += 1;
+      else if (bezoeken > 5) v.bezoekdagen.veel += 1;
+    }
+  };
+  let eerste = null;
+  for (const rij of rijen.results) {
+    const tellingen = schoneTellingen((() => { try { return JSON.parse(rij.tellingen); } catch { return null; } })());
+    if (!tellingen) continue;
+    if (!eerste || rij.dag < eerste) eerste = rij.dag;
+    tel(30, rij.regio, rij, tellingen);
+    if (rij.dag >= weekGrens) tel(7, rij.regio, rij, tellingen);
+  }
+  const plat = (venster) => Object.fromEntries([...vensters[venster]].map(([naam, v]) => [naam, {
+    apparaten: v.apparaten.size,
+    bezoekdagen: v.bezoekdagen,
+    tellingen: Object.fromEntries([...v.per].sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([wat, t]) => [wat, { apparaten: t.apparaten.size, keer: t.keer }])),
+  }]));
+  return { berekend: isoZonderMillis(new Date()), eerste_dag: eerste, week: plat(7), maand: plat(30) };
 }
 
 /* ───────────────────────── schrijven ───────────────────────── */
@@ -994,18 +1079,18 @@ async function ontvangKansen(env, data) {
     const n = Number(waarde);
     return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
   };
-  const lijst = [];
-  for (const k of Array.isArray(data.kansen) ? data.kansen.slice(0, 40) : []) {
+  // Eén kans of onderwerp nalopen. Bij een onderwerp kan het oordeel ook 'gehad' zijn.
+  const schoon = (k, oordelen) => {
     const titel = tekst(k?.titel, 300);
     const url = alleenWeb(k?.url);
-    if (!titel || !url) continue;
-    lijst.push({
+    if (!titel || !url) return null;
+    return {
       punten: Math.round(getal(k.punten, 100000) * 10) / 10,
       titel,
       url,
       premium: Boolean(k.premium),
       bron: tekst(k.bron, 120),
-      oordeel: k.oordeel === 'twijfel' ? 'twijfel' : 'gemist',
+      oordeel: oordelen.includes(k.oordeel) ? k.oordeel : 'gemist',
       eigen: k.eigen && tekst(k.eigen.titel, 300) && alleenWeb(k.eigen.url)
         ? { titel: tekst(k.eigen.titel, 300), url: alleenWeb(k.eigen.url) } : null,
       sinds: RONDE_PATROON.test(k.sinds || '') ? k.sinds : null,
@@ -1018,14 +1103,26 @@ async function ontvangKansen(env, data) {
       ook: (Array.isArray(k.ook) ? k.ook : []).slice(0, 6).map((o) => ({
         titel: tekst(o?.titel, 300), url: alleenWeb(o?.url), bron: tekst(o?.bron, 120),
       })).filter((o) => o.titel && o.url),
-    });
-  }
+    };
+  };
+  const lijst = (Array.isArray(data.kansen) ? data.kansen.slice(0, 40) : [])
+    .map((k) => schoon(k, ['twijfel', 'gemist'])).filter(Boolean);
+  const berekend = isoZonderMillis(new Date());
   await zetMeta(env, `kansen_${regio}`, {
-    berekend: isoZonderMillis(new Date()),
+    berekend,
     verhalen: Math.round(getal(data.verhalen, 100000)),
     kansen: lijst,
   });
-  return antwoord({ ok: true, bewaard: lijst.length });
+  // Alle onderwerpen die nu in de lijsten staan, ook wat wij al hebben: voor het Nu-scherm en het
+  // bord per verhaal. Een scraper van voor deze uitbreiding stuurt ze niet mee; dan blijft staan
+  // wat er stond.
+  let alle = null;
+  if (Array.isArray(data.onderwerpen)) {
+    alle = data.onderwerpen.slice(0, ONDERWERPEN_MAX)
+      .map((k) => schoon(k, ['gehad', 'twijfel', 'gemist'])).filter(Boolean);
+    await zetMeta(env, `onderwerpen_${regio}`, { berekend, onderwerpen: alle });
+  }
+  return antwoord({ ok: true, bewaard: lijst.length, onderwerpen: alle ? alle.length : null });
 }
 
 async function kansen(env, url) {
@@ -1033,6 +1130,15 @@ async function kansen(env, url) {
   if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
   const bewaard = await leesMeta(env, `kansen_${regio}`);
   return json({ regio, berekend: null, verhalen: 0, kansen: [], ...(bewaard ?? {}) }, 200, CACHE_KOPPEN);
+}
+
+/** Elk onderwerp dat nu in de lijsten van een regio staat, één keer, op volgorde van hoe breed het
+    gelezen wordt. Berekend door de scraper aan het eind van elke ronde (kansen.py). */
+async function onderwerpen(env, url) {
+  const regio = url.searchParams.get('regio') || '';
+  if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const bewaard = await leesMeta(env, `onderwerpen_${regio}`);
+  return json({ regio, berekend: null, onderwerpen: [], ...(bewaard ?? {}) }, 200, CACHE_KOPPEN);
 }
 
 /* ───────────────────────── rondes starten ───────────────────────── */
@@ -1384,6 +1490,7 @@ async function schoonOp(env) {
     db.prepare('DELETE FROM gepubliceerd WHERE eerste_gezien < ?1').bind(grens),
     db.prepare('DELETE FROM oordelen WHERE artikel_id NOT IN (SELECT id FROM artikelen)'),
     db.prepare('DELETE FROM gebruik WHERE dag < ?1').bind(dagTerug(GEBRUIK_BEWAAR_DAGEN)),
+    db.prepare('DELETE FROM gebruik_tel WHERE dag < ?1').bind(dagTerug(TELLING_BEWAAR_DAGEN)),
   ]);
   const [pos, art, log, rondes, , eigen, koppel] = verwijderen;
   // Verwijderen telt bij Cloudflare ook als schrijven

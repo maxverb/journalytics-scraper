@@ -169,9 +169,10 @@ def _kansen():
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
     for regio in REGIOS:
         try:
-            lijst, onderwerpen = kansen.bereken(opslag.haal_kansstof(regio), bereik,
-                                                gewichten_uit=_recent.get(regio))
-            opslag.stuur_kansen(regio, lijst, onderwerpen)
+            uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik,
+                                       gewichten_uit=_recent.get(regio))
+            lijst, onderwerpen = uit['kansen'], uit['onderwerpen']
+            opslag.stuur_kansen(regio, lijst, onderwerpen, uit['alle'])
             # Alleen aantallen: het logboek van een ronde is in een openbare repo voor iedereen te
             # lezen, en welk verhaal een redactie mist hoort daar niet in.
             print(f'  {regio}: {onderwerpen} onderwerpen in de lijsten, {len(lijst)} kansen')

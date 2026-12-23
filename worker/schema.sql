@@ -89,6 +89,18 @@ CREATE TABLE IF NOT EXISTS gebruik (
   PRIMARY KEY (dag, apparaat)
 ) WITHOUT ROWID;
 
+-- Wat er gebruikt wordt: per apparaat per dag per regio één rij met tellingen, als JSON
+-- ('scherm:start' → 3, 'knop:zoek' → 1, 'klik:concurrent:start' → 2, 'bezoek:ochtend' → 1). Het
+-- apparaat is dezelfde afdruk als in `gebruik`. Geen naam, geen kop, geen zoekwoord. De site
+-- stuurt telkens de stand van de hele dag; de rij wordt dan vervangen.
+CREATE TABLE IF NOT EXISTS gebruik_tel (
+  dag       TEXT NOT NULL,                 -- Nederlandse datum, JJJJ-MM-DD
+  apparaat  TEXT NOT NULL,
+  regio     TEXT NOT NULL,
+  tellingen TEXT NOT NULL,                 -- JSON: wat → hoe vaak die dag
+  PRIMARY KEY (dag, apparaat, regio)
+) WITHOUT ROWID;
+
 -- Net binnen: wat een uitgever op zijn pagina als nieuw toont (het blok "Net binnen" op de
 -- gemeentepagina's van de dagbladen). Eén rij per verhaal per regio, met het moment waarop het
 -- voor het eerst gezien is. Komt het verhaal later in een meest-gelezen-lijst, dan heeft het in
