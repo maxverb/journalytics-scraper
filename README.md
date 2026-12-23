@@ -175,8 +175,8 @@ inloggen tien minuten geblokkeerd.
 |---|---|
 | `/api/nu?regio=west` | De actuele lijst van elke bron in de regio, plus de vorige meting per bron |
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
-| `/api/patronen?regio=west` | Patronen over de bewaartermijn; wordt elke nacht berekend |
-| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
+| `/api/patronen?regio=west` | Patronen over de bewaartermijn. Wordt uitgerekend als iemand het scherm opent en de vorige uitkomst ouder is dan 26 uur; tot 23 december 2026 gebeurde dat elke nacht voor elke regio |
+| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag gelezen en geschreven zijn (`rijen`), wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
 | `/api/regios` | De regio's uit `regios.json` met het aantal bronnen; de site toont alleen regio's met bronnen |
 | `/api/sites` | Alle bronnen met hun laatste resultaat en hoe vaak het de afgelopen 7 dagen lukte, en apart de bronnen die uit staan |
 | `/api/posities?site_id=ad_rotterdam&sinds=2026-12-01T00:00:00Z` | Het verloop van één bron |
@@ -257,6 +257,60 @@ hetzelfde soort nieuws in verschillende plaatsen als onze kop de plaats niet noe
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
 
+## Gelezen en geschreven rijen: de krapste grens
+
+Cloudflare rekent bij D1 in rijen. Gratis zijn er per dag 5 miljoen gelezen en 100.000 geschreven
+rijen, en de dag loopt van 00:00 tot 00:00 UTC. Is een van de twee op, dan weigert D1 de rest van
+die dag alle opdrachten: de site is leeg en elke ronde mislukt, tot 01:00 Nederlandse tijd (in de
+zomer 02:00). Gelezen telt elke rij die een opdracht langsloopt, ook als hij niet in het antwoord
+komt. Geschreven telt elke INSERT, UPDATE en DELETE, met een extra rij per index. Bron:
+developers.cloudflare.com/d1/platform/pricing, nagelezen op 23 december 2026.
+
+**Wat er op 23 december 2026 gebeurde.** Om 18:00 waren de 5 miljoen gelezen rijen op. Twee
+opdrachten lazen bijna alles:
+
+- het bord (`/api/nu`) liep voor elke regio alle metingen van de hele bewaartermijn langs om de
+  laatste lijsten te vinden: 134.000 rijen per keer, voor elke regio opnieuw na elke ronde;
+- de patronen werden elke nacht voor alle dertien regio's uit de lijst vooruit berekend, ook voor
+  regio's zonder bronnen: ruim 300.000 rijen per regio.
+
+Het was de eerste dag waarop alle tien de rondes liepen. Nu begint elke opdracht bij de bronnen
+van de regio en leest hij alleen hun eigen metingen (`CROSS JOIN` legt die volgorde vast); het
+bord kost ruim 2.000 rijen. De patronen worden pas uitgerekend als iemand het scherm opent. Het
+alarm loopt niet meer elke tien minuten alles na, maar alleen als er iets veranderd kan zijn. De
+antwoorden zijn dezelfde gebleven: op een database met twaalf dagen echte metingen gaven de oude
+en de nieuwe Worker op 53 adressen hetzelfde antwoord.
+
+**De telling.** D1 meldt bij elke opdracht hoeveel rijen hij las en schreef. In de Worker loopt
+elke opdracht via een omhulsel dat dat optelt (`telDb`), en elk antwoord zegt het in de koppen
+`X-Gelezen` en `X-Geschreven`. Per dag staat het in één rij van de tabel `meta`, uitgesplitst naar
+wie het deed: de scraper (hij telt de koppen van een ronde op en geeft het totaal mee met
+`/ingest/klaar`), de site (wat het uitrekenen van een antwoord kostte; daarna komt het uit de
+cache), de bewaker en het nachtelijke opschonen. Het statusscherm toont de laatste hele dag en de
+stand van vandaag (*Rondes*, *Gelezen rijen* en *Geschreven rijen*) en het alarm waarschuwt vanaf
+80 procent. Niet meegeteld: een ronde die halverwege afbreekt en verzoeken die bijna niets
+kosten. Het getal van Cloudflare zelf staat in het dashboard, bij de database onder *Metrics*.
+
+Wat een verzoek kost, gemeten op de lokale Worker met twaalf dagen echte metingen (58.000
+plekken) op 23 december 2026:
+
+| Verzoek | Gelezen | Geschreven |
+|---|---|---|
+| een bron opslaan (gemiddeld 4,7 verhalen) | 21 | 24 |
+| de eigen artikelen van één site opslaan (60 stuks) | 109 | 119 |
+| grondstof voor de koppelaar, per regio | 1.200 tot 5.200 | 0 |
+| grondstof voor de kansenlijst, per regio | 700 tot 1.300 | 0 |
+| het bord van één regio (`/api/nu`) | 1.100 tot 2.100 (was 134.000) | 0 |
+| wat wij missen, per regio | 1.600 tot 6.300 | 0 |
+| patronen van één regio, als iemand het scherm opent | 12.000 tot 131.000 (was 240.000 tot 338.000) | 2 |
+| het statusscherm (`/api/status` en `/api/sites`) | 26.000 | 0 |
+| de rondes van één dag opzoeken voor het archief | 39 (was 6.100) | 0 |
+| het alarm, een volledige controle | 680 | 3 |
+
+Een gewone dag met zes omroepen komt daarmee naar schatting op 0,7 tot 1,2 miljoen gelezen en
+35.000 tot 40.000 geschreven rijen. Dat is een schatting; het echte getal staat vanaf de eerste
+ronde op het statusscherm.
+
 ## Lokaal een scraper testen
 
     pip install -r requirements.txt
@@ -276,6 +330,7 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
 - GitHub Actions: voor een openbare repo zijn de minuten gratis en onbeperkt. Voor een besloten
   repo zijn het er 2.000 per maand; tien rondes per dag van 4 minuten is ongeveer 1.300. Een ronde
   heeft een harde bovengrens van 15 minuten en stopt zelf na 10 minuten met nieuwe bronnen.
-- Cloudflare D1: 500 MB per database en 100.000 geschreven rijen per dag. Met 30 dagen bewaren
-  blijft de database naar schatting onder de 30 MB.
+- Cloudflare D1: 500 MB per database, en per dag 5 miljoen gelezen en 100.000 geschreven rijen.
+  Met 30 dagen bewaren blijft de database naar schatting onder de 30 MB. De rijen per dag zijn de
+  krapste grens: zie het hoofdstuk hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.

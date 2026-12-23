@@ -392,8 +392,9 @@ def run():
     geen_lijst = [r for r in resultaten if r['fout'] and r['definitief']]
     mislukt = [r for r in resultaten if r['fout'] and not r['definitief']]
 
+    rijen = {}
     try:
-        opslag.rond_af(ronde, {
+        rijen = opslag.rond_af(ronde, {
             'bronnen_gelukt': len(gelukt),
             'bronnen_mislukt': len(mislukt) + len(geen_lijst),
             'bronnen_overgeslagen': len(overgeslagen),
@@ -413,6 +414,11 @@ def run():
     print(f"\nKlaar: {len(gelukt)} gelukt, {len(geen_lijst)} zonder lijst, {len(mislukt)} mislukt, "
           f"{len(overgeslagen)} overgeslagen, {totaal_duur:.0f}s"
           + (f" ({kon_wachten} bronnen die nog konden wachten zijn niet aan bod gekomen)" if kon_wachten else ''))
+    if rijen.get('rijen_gelezen') is not None:
+        # Cloudflare geeft gratis 5 miljoen gelezen en 100.000 geschreven rijen per dag; het
+        # statusscherm telt ze op
+        print(f"In de database deze ronde: {rijen['rijen_gelezen']} rijen gelezen, "
+              f"{rijen.get('rijen_geschreven')} geschreven")
 
     # De run telt als mislukt (GitHub mailt je dan) als opslaan niet lukte
     # of als meer dan de helft van de bronnen niets opleverde.

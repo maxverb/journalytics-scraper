@@ -347,7 +347,10 @@ Je krijgt een melding als:
   weigert de scraper);
 - een eigen site of de pagina van een grote stad al een dag geen lijst geeft;
 - het archief twee dagen of langer niet is weggeschreven;
-- een ronde langer dan negen minuten duurt, of de database voor 80 procent vol is.
+- een ronde langer dan negen minuten duurt, of de database voor 80 procent vol is;
+- er op één dag 80 procent of meer is gebruikt van wat Cloudflare gratis laat lezen (5 miljoen
+  rijen per dag) of schrijven (100.000 per dag). Boven de grens is de site de rest van de dag
+  leeg en mislukt elke ronde, tot 01:00.
 
 Een probleem dat blijft wordt herhaald: stilstand elke zes uur, de rest één of twee keer per dag.
 Op het statusscherm van de site staat onder *Rondes* wat er open staat en wanneer het gemeld is.
