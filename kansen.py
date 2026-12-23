@@ -50,6 +50,10 @@ BUNDEL_UREN = 72
 LIJST_MAX_UREN = 30
 AANTAL = 30                 # zoveel onderwerpen gaan naar de Worker; de site toont er tien
 TWIJFEL_FACTOR = 0.5
+# Alle onderwerpen van een regio, ook die wij al hebben: voor het Nu-scherm ("wat de regio nu
+# leest") en het bord per verhaal. Meer dan dit gaat niet naar de Worker; een regio met zestig
+# bronnen heeft er rond de tweehonderd.
+ALLE_MAX = 400
 
 
 def tijdfactor(uren):
@@ -138,6 +142,22 @@ def bereken(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
     bereik  per site_id het geschatte bereik (bronnen.py)
     Geeft (lijst van kansen, aantal onderwerpen in de lijsten) terug.
     """
+    uit = bereken_alles(stof, bereik, nu=nu, gewichten_uit=gewichten_uit, aantal=aantal)
+    return uit['kansen'], uit['onderwerpen']
+
+
+def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
+    """Als bereken, met daarnaast álle onderwerpen die nu in de lijsten staan.
+
+    Geeft een dict terug:
+      kansen       de kansenlijst (wat wij niet of misschien hebben), op kanspunten
+      onderwerpen  het aantal onderwerpen in de lijsten
+      alle         elk onderwerp één keer, ook wat wij al hebben, op volgorde van hoe breed het
+                   nu gelezen wordt. Zelfde velden als een kans; `oordeel` is hier 'gehad',
+                   'twijfel' of 'gemist' en `eigen` is ons eigen verhaal als wij het (misschien)
+                   hebben. De punten zijn hier zonder tijdfactor en zonder korting bij twijfel:
+                   het gaat om wat de regio nu leest, niet om of er nog iets mee te doen valt.
+    """
     nu = nu or datetime.now(timezone.utc)
 
     # Welke bronnen tellen mee: niet de sites die nu geen lijst tonen, en geen verouderde lijsten
@@ -169,35 +189,56 @@ def bereken(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
 
     for a in artikelen.values():
         a['factor'] = tijdfactor(_uren(_tijd(a['eerste_gezien']), nu))
-        a['punten'] = sum(l['punten'] for l in a['lijsten']) * a['factor']
+        a['ruw'] = sum(l['punten'] for l in a['lijsten'])
+        a['punten'] = a['ruw'] * a['factor']
 
     kansen = []
+    alle = []
     onderwerpen = bundel(list(artikelen.values()), gewichten_uit)
     for ids in onderwerpen:
         leden = sorted((artikelen[i] for i in ids), key=lambda a: -a['punten'])
-        if any(a['oordeel'] == 'gehad' for a in leden):
-            continue                                    # dit onderwerp hebben wij
+        gehad = max((a for a in leden if a['oordeel'] == 'gehad' and a['eigen_url']),
+                    key=lambda a: a['score'], default=None)
+        hebben_wij = any(a['oordeel'] == 'gehad' for a in leden)
         twijfel = max((a for a in leden if a['oordeel'] == 'twijfel' and a['eigen_url']),
                       key=lambda a: a['score'], default=None)
-        punten = sum(a['punten'] for a in leden) * (TWIJFEL_FACTOR if twijfel else 1.0)
         kop = leden[0]
         lijsten = sorted((l for a in leden for l in a['lijsten']), key=lambda l: -l['punten'])
         sinds = min((a['eerste_gezien'] for a in leden if a['eerste_gezien']), default=None)
-        kansen.append({
-            'punten': round(punten, 1),
+        vast = {
             'titel': kop['titel'], 'url': kop['url'], 'premium': kop['premium'],
             'bron': max(kop['lijsten'], key=lambda l: l['punten'])['naam'],
-            'oordeel': 'twijfel' if twijfel else 'gemist',
-            'eigen': {'titel': twijfel['eigen_titel'], 'url': twijfel['eigen_url']} if twijfel else None,
             'sinds': sinds,
             'titels': len({l['site_id'] for l in lijsten}),
             'ids': [a['id'] for a in leden][:20],
+        }
+        eigen_van = gehad if hebben_wij else twijfel
+        alle.append({
+            'punten': round(sum(a['ruw'] for a in leden), 1),
+            **vast,
+            'oordeel': 'gehad' if hebben_wij else ('twijfel' if twijfel else 'gemist'),
+            'eigen': ({'titel': eigen_van['eigen_titel'], 'url': eigen_van['eigen_url']}
+                      if eigen_van and eigen_van.get('eigen_titel') else None),
+            # Korter dan bij een kans: deze lijst is lang en gaat elke ronde over de lijn
+            'lijsten': [{'site_id': l['site_id'], 'naam': l['naam'], 'plek': l['plek']} for l in lijsten[:8]],
+            'ook': [{'titel': a['titel'], 'url': a['url'],
+                     'bron': max(a['lijsten'], key=lambda l: l['punten'])['naam']} for a in leden[1:4]],
+        })
+        if hebben_wij:
+            continue                                    # dit onderwerp hebben wij: geen kans
+        punten = sum(a['punten'] for a in leden) * (TWIJFEL_FACTOR if twijfel else 1.0)
+        kansen.append({
+            'punten': round(punten, 1),
+            **vast,
+            'oordeel': 'twijfel' if twijfel else 'gemist',
+            'eigen': {'titel': twijfel['eigen_titel'], 'url': twijfel['eigen_url']} if twijfel else None,
             'lijsten': [{'site_id': l['site_id'], 'naam': l['naam'], 'plek': l['plek']} for l in lijsten[:12]],
             'ook': [{'titel': a['titel'], 'url': a['url'],
                      'bron': max(a['lijsten'], key=lambda l: l['punten'])['naam']} for a in leden[1:6]],
         })
     # Op punten; bij gelijke punten het nieuwste eerst en dan op titel, zodat de volgorde vaststaat
-    kansen.sort(key=lambda k: k['titel'])
-    kansen.sort(key=lambda k: k['sinds'] or '', reverse=True)
-    kansen.sort(key=lambda k: -k['punten'])
-    return kansen[:aantal], len(onderwerpen)
+    for lijst in (kansen, alle):
+        lijst.sort(key=lambda k: k['titel'])
+        lijst.sort(key=lambda k: k['sinds'] or '', reverse=True)
+        lijst.sort(key=lambda k: -k['punten'])
+    return {'kansen': kansen[:aantal], 'onderwerpen': len(onderwerpen), 'alle': alle[:ALLE_MAX]}

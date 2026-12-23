@@ -122,6 +122,13 @@ Zie `HANDLEIDING.md`.
 de lijsten van concurrenten staan en die wij nog niet hebben. De scraper rekent hem aan het eind
 van elke ronde uit (`kansen.py`) en stuurt hem naar de Worker (`/api/kansen`).
 
+In dezelfde stap gaan ook **alle onderwerpen** mee die nu in de lijsten van de regio staan, dus ook
+wat wij al hebben (`/api/onderwerpen`). Elk verhaal staat daar één keer in, met de lijsten waarin
+het staat, of wij het hebben en zo ja welk verhaal van ons. De site maakt er het Nu-scherm ("wat
+de regio nu leest") en het bord per verhaal van. De volgorde is hoe breed het nu gelezen wordt: de
+punten van hieronder, maar zonder tijdfactor en zonder korting bij twijfel. Het zijn er per regio
+hooguit 400; een regio met zestig bronnen heeft er rond de tweehonderd.
+
 - *Bundelen.* Hetzelfde nieuws bij verschillende titels wordt één onderwerp, met dezelfde
   woordvergelijking als bij "wat wij missen". De drempel is streng: liever een onderwerp te
   weinig gebundeld dan twee verschillende op één hoop.
@@ -154,7 +161,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
-- `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit.
+- `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
 - `sites/`: AD-gemeente, indebuurt, regiogroei-omroep en de kranten van Mediahuis (nu alleen het
   Leidsch Dagblad) hebben een eigen bestand.
   Alle andere lokale sites delen `lijst.py`; waar het blok per platform staat, staat in `platforms.py`.
@@ -175,6 +182,9 @@ inloggen tien minuten geblokkeerd.
 |---|---|
 | `/api/nu?regio=west` | De actuele lijst van elke bron in de regio, plus de vorige meting per bron |
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
+| `/api/kansen?regio=west` | De kansenlijst: hooguit 30 onderwerpen die zwaar in de lijsten staan en die wij niet of misschien hebben |
+| `/api/onderwerpen?regio=west` | Elk onderwerp dat nu in de lijsten staat, één keer, ook wat wij al hebben; op volgorde van hoe breed het gelezen wordt |
+| `/api/gebruikscijfers` | Wat er gebruikt wordt: per omroep en voor alles samen, over 7 en 30 dagen, per telling het aantal apparaten en hoe vaak |
 | `/api/patronen?regio=west` | Patronen over de bewaartermijn. Wordt uitgerekend als iemand het scherm opent en de vorige uitkomst ouder is dan 26 uur; tot 23 december 2026 gebeurde dat elke nacht voor elke regio |
 | `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag gelezen en geschreven zijn (`rijen`), wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
 | `/api/regios` | De regio's uit `regios.json` met het aantal bronnen; de site toont alleen regio's met bronnen |
@@ -195,6 +205,17 @@ en de gekozen omroep, en verder niets: geen naam, geen adres, geen pagina's. Het
 toont hoeveel apparaten er vandaag, in zeven dagen en in dertig dagen waren. De rijen worden na
 400 dagen weggegooid. Wie de site op twee apparaten gebruikt telt twee keer; wie zijn browser
 leegmaakt telt daarna als een nieuw apparaat.
+
+**Wat er gebruikt wordt.** Sinds 24 december 2026 telt de site ook welke schermen geopend worden,
+welke knoppen gebruikt worden, hoe vaak er wordt doorgeklikt naar een verhaal en hoe vaak een
+apparaat op een dag terugkomt. De site stuurt daarvoor af en toe de stand van de dag mee met
+`POST /api/gebruik`, als een lijstje van korte vaste namen met een getal (`scherm:start` 3,
+`knop:zoek` 1, `klik:concurrent:start` 2, `bezoek:ochtend` 1). De Worker neemt alleen zulke namen
+en hele getallen aan en bewaart ze in de tabel `gebruik_tel`: één rij per apparaat per dag per
+omroep, die bij elke melding wordt vervangen. Er komt dus nooit een kop, een zoekwoord of een
+adres in, en het apparaat is dezelfde versleutelde afdruk als hierboven. `/api/gebruikscijfers`
+telt het op per omroep en voor alle omroepen samen; iedereen die kan inloggen ziet dat op het
+statusscherm. De rijen worden na 100 dagen weggegooid.
 
 De cache zit achter de inlog: de buitenkant van de Worker controleert wachtwoorden en wordt nooit
 gecachet, de antwoorden komen uit een aparte ingang (`Data`) die alleen van binnenuit bereikbaar is.
@@ -300,6 +321,10 @@ plekken) op 23 december 2026:
 | de eigen artikelen van één site opslaan (60 stuks) | 109 | 119 |
 | grondstof voor de koppelaar, per regio | 1.200 tot 5.200 | 0 |
 | grondstof voor de kansenlijst, per regio | 700 tot 1.300 | 0 |
+| de kansenlijst en alle onderwerpen van één regio opslaan | 0 | 2 |
+| alle onderwerpen van één regio (`/api/onderwerpen`) | 1 | 0 |
+| een melding van wat er gebruikt is (`/api/gebruik` met tellingen) | 0 | 1 |
+| wat er gebruikt wordt (`/api/gebruikscijfers`) | 1 per apparaat per dag per omroep, over 30 dagen | 0 |
 | het bord van één regio (`/api/nu`) | 1.100 tot 2.100 (was 134.000) | 0 |
 | wat wij missen, per regio | 1.600 tot 6.300 | 0 |
 | patronen van één regio, als iemand het scherm opent | 12.000 tot 131.000 (was 240.000 tot 338.000) | 2 |
