@@ -301,7 +301,7 @@ Een omroep aansluiten gaat zo:
    - indebuurt: `_indebuurt`; titels op Pubble: `_pubble`, `_rodi`, `_bdu` of `_kontakt`.
 3. **De inwonertallen** van de gemeenten in `INWONERS`, in duizendtallen. Die bepalen de volgorde
    op het bord.
-4. **Een testrun** met alle bronnen (stap 5): wat niet werkt staat daarna op het statusscherm.
+4. **Een proefronde**, vóór de bronnen op het bord komen. Zie het hoofdstuk hieronder.
 
 Voor de koppelaar helpt het om de plaatsnamen van het gebied toe te voegen in `koppelen.py`. In
 `journalytics-frontend` hoeft niets te gebeuren, behalve als je de omroep een eigen kleur of
@@ -314,10 +314,63 @@ variables*, *Actions*, tabblad *Variables*: ongeveer 240 met de eerste bronnen v
 ongeveer 320 als alles erin zit. Op het statusscherm staat onder *Rondes* hoe lang een ronde duurt
 en of er bronnen blijven liggen.
 
+## Proefronde: nieuwe bronnen proberen zonder iets op te slaan
+
+Een proefronde leest een stel bronnen één keer en slaat niets op. Je ziet per bron of de lijst
+gevonden wordt, hoeveel verhalen erin staan en hoe lang het duurde. Onderaan staat wat de bronnen
+een gewone ronde kosten, in seconden en in rijen per dag. De uitkomst staat op de pagina van de
+run, onder *Summary*.
+
+- **Vanzelf bij een pull request.** Komt een pull request aan `bronnen.py`, `regios.json` of de
+  scrapers, dan start de workflow *Proefronde* en leest hij de nieuwe en veranderde bronnen. Is
+  er aan de scrapers zelf gewerkt, dan gaat er een steekproef van bestaande bronnen mee. Een rood
+  kruis bij het pull request betekent dat een nieuwe bron een storing geeft: nog niet samenvoegen.
+  "Geen lijst op de pagina" is geen storing.
+- **Met de hand.** *Actions*, *Proefronde*, *Run workflow*. Kies bij *Use workflow from* de branch
+  waarop de bronnen staan en vul een regio in (`brabant`) of losse bronnen (`ad_delft,wos_nl`).
+  Bij een regio worden ook de eigen artikelen van de omroep geprobeerd.
+
+Een proefronde gebruikt geen sleutels en kost niets. Hij leest hooguit 250 bronnen per keer.
+
+## Alarm: een e-mail als er iets stilvalt
+
+De Worker bij Cloudflare kijkt elke tien minuten of er iets mis is. Is dat zo, dan krijg je een
+e-mail van GitHub: de workflow *Bewaking* mislukt dan met opzet, en GitHub mailt een mislukte run
+naar de eigenaar van de repo. De melding staat in de mail als de naam van de mislukte stap.
+
+Je krijgt een melding als:
+
+- er overdag ruim drie en een half uur geen ronde is binnengekomen (de nachtpauze telt niet mee);
+- GitHub de sleutel weigert waarmee Cloudflare rondes start;
+- in één ronde tien of meer bronnen een storing geven en dat een vijfde of meer van de ronde is;
+- één site twee rondes achter elkaar bijna niets meer levert (de opmaak is veranderd of de site
+  weigert de scraper);
+- een eigen site of de pagina van een grote stad al een dag geen lijst geeft;
+- het archief twee dagen of langer niet is weggeschreven;
+- een ronde langer dan negen minuten duurt, of de database voor 80 procent vol is.
+
+Een probleem dat blijft wordt herhaald: stilstand elke zes uur, de rest één of twee keer per dag.
+Op het statusscherm van de site staat onder *Rondes* wat er open staat en wanneer het gemeld is.
+
+De workflow start op twee manieren. De Worker start hem zodra er iets te melden is. Daarnaast
+start GitHub hem elk uur zelf: dat is de tweede weg, voor als GitHub de sleutel van Cloudflare
+weigert. GitHub slaat geplande runs geregeld over, dus langs die weg kan een melding een paar uur
+later komen. Liggen Cloudflare en GitHub Actions er allebei uit, dan komt er geen mail.
+
+**Eenmalig controleren dat de mail aankomt.**
+
+1. Kijk bij GitHub onder je profielfoto, *Settings*, *Notifications*, helemaal onderaan bij
+   *System*, *Actions*: daar moet *Email* aan staan. *Only notify for failed workflows* mag aan
+   blijven.
+2. Ga in de repo naar *Actions*, *Bewaking*, *Run workflow*, zet het vinkje *Proefmelding* aan en
+   klik op *Run workflow*. De run wordt rood en binnen een paar minuten hoor je een e-mail te
+   krijgen met de regel "Proefmelding: het alarm van Journalytics werkt".
+
 ## Hoe je in de gaten houdt dat het goed gaat
 
-- **Mislukt een ronde**, dan krijg je een e-mail van GitHub. Dat gebeurt als opslaan niet lukt of
-  als meer dan de helft van de bronnen niets oplevert.
+- **Valt er iets stil**, dan krijg je een e-mail. Zie het hoofdstuk Alarm hierboven.
+- **Mislukt een ronde**, dan krijg je ook een e-mail van GitHub. Dat gebeurt als opslaan niet lukt
+  of als meer dan de helft van de bronnen niets oplevert.
 - **Op de site** zie je per bron wanneer de lijst gemeten is. Een bron waarvan de laatste meting
   mislukte krijgt het label "Laatste meting mislukt" en toont zijn laatste goede lijst.
 - **Mislukte bronnen onderzoeken**: bij elke run van *Scrapen* staat onderaan de pagina van de run

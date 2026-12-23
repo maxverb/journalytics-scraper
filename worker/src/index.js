@@ -12,6 +12,8 @@
  *   GET  /ingest/rooster                 per bron de laatste poging, om te kiezen wat aan de beurt is
  *   GET  /ingest/archief                 wat er te archiveren valt; met ?ronde= of ?eigen=1 de rijen
  *   POST /ingest/archief                 tot welke dag het archief is bijgewerkt
+ *   POST /ingest/uit                     welke bronnen met JL_UIT zijn uitgezet
+ *   POST /ingest/alarm                   wat er te melden is; de workflow bewaking.yml vraagt dit op
  *
  * Inloggen (de site):
  *   POST /api/login       { wachtwoord } → { token, geldig_tot }
@@ -39,11 +41,13 @@
  * binnen; het oordeel van de koppelaar is daarom per artikel én per regio.
  *
  * Elke nacht (cron) worden rijen ouder dan BEWAAR_DAGEN weggegooid en de patronen herberekend.
- * Elke tien minuten (cron) kijkt de bewaker of het tijd is voor een nieuwe ronde (bewaakRondes).
+ * Elke tien minuten (cron) kijkt de bewaker of het tijd is voor een nieuwe ronde (bewaakRondes)
+ * en of er iets mis is dat gemeld moet worden (bewaakAlarm, alarm.js).
  */
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { inNachtpauze, magStarten, volgendeRonde } from './klok.js';
+import { opmaak as alarmOpmaak, plat, problemen as alarmProblemen, werkBij as alarmWerkBij } from './alarm.js';
 // De regio's, één per omroep. De scraper leest hetzelfde bestand (regios.py) en de site vraagt
 // ze hier op (/api/regios): een omroep toevoegen begint dus in regios.json.
 import REGIO_LIJST from './regios.json';
@@ -208,8 +212,13 @@ export default {
   async scheduled(controller, env, ctx) {
     // Twee klokken (wrangler.toml): elke tien minuten de bewaker die rondes start, en één keer
     // per nacht het opschonen.
-    if (controller.cron === BEWAKER_CRON) ctx.waitUntil(bewaakRondes(env, ctx, controller.scheduledTime));
-    else ctx.waitUntil(nachtwerk(env, ctx));
+    if (controller.cron === BEWAKER_CRON) {
+      // Eerst rondes starten, dan kijken of er iets te melden is. Het een mag het ander niet breken.
+      ctx.waitUntil((async () => {
+        try { await bewaakRondes(env, ctx, controller.scheduledTime); } catch (e) { console.error(e); }
+        try { await bewaakAlarm(env, ctx, controller.scheduledTime); } catch (e) { console.error(e); }
+      })());
+    } else ctx.waitUntil(nachtwerk(env, ctx));
   },
 };
 
@@ -221,6 +230,7 @@ const SCHRIJFPADEN = {
   '/ingest/archief': (env, ctx, data) => meldArchief(env, data),
   '/ingest/kansen': (env, ctx, data) => ontvangKansen(env, data),
   '/ingest/uit': (env, ctx, data) => ontvangUit(env, ctx, data),
+  '/ingest/alarm': (env, ctx, data) => ontvangAlarm(env, ctx, data),
 };
 
 /** Haalt een leesantwoord op via de gecachete ingang, of rechtstreeks als die er niet is. */
@@ -885,10 +895,141 @@ async function bewaakRondes(env, ctx, moment) {
     gelukt: melding === null,
     fout: melding,
     laatst_gelukt: melding === null ? isoZonderMillis(new Date(nu)) : (start?.laatst_gelukt ?? null),
+    // Hoe vaak het starten nu achter elkaar is mislukt; het alarm meldt het vanaf de tweede keer
+    reeks: melding === null ? 0 : (Number(start?.reeks) || 0) + 1,
   });
   // Het statusscherm wordt uren bewaard en pas ververst als er een ronde binnenkomt. Mislukt het
   // starten, dan komt er geen ronde en zou de melding nooit te zien zijn. Daarom hier verversen.
   if (ctx) await leegCache(ctx);
+}
+
+/* ───────────────────────── het alarm ───────────────────────── */
+
+/**
+ * Het alarm (alarm.js zegt wat een probleem is). Elke tien minuten kijkt bewaakAlarm wat er open
+ * staat en bewaart dat, zodat het statusscherm het toont. Moet er iets gemeld worden, dan start
+ * de Worker de workflow bewaking.yml. Die vraagt hier op wat er te melden is (/ingest/alarm) en
+ * mislukt met opzet, waarna GitHub de eigenaar van de repo mailt.
+ *
+ * bewaking.yml loopt ook elk uur op het schema van GitHub zelf. Dat is de tweede weg: weigert
+ * GitHub de sleutel waarmee de Worker workflows start, dan komt de melding langs die kant.
+ */
+const ALARM_START_WACHT_MINUTEN = 30;
+
+async function alarmStand(env, nu) {
+  const db = env.DB;
+  const [laatste, rondes, groot, meta] = await db.batch([
+    db.prepare('SELECT ronde FROM scrape_log ORDER BY id DESC LIMIT 1'),
+    db.prepare('SELECT ronde, duur_seconden FROM rondes ORDER BY ronde DESC LIMIT 2'),
+    db.prepare("SELECT naam, laatste_poging, laatste_tijdstip FROM sites WHERE ritme = '2u'"),
+    db.prepare("SELECT sleutel, waarde FROM meta WHERE sleutel IN ('start', 'archief', 'database_bytes', 'alarm')"),
+  ]);
+  const m = {};
+  for (const r of meta.results) {
+    try { m[r.sleutel] = JSON.parse(r.waarde); } catch { m[r.sleutel] = null; }
+  }
+  const namen = rondes.results.map((r) => r.ronde);
+  const metingen = namen.length ? (await db.prepare(
+    `SELECT l.ronde, l.succes, l.foutmelding, COALESCE(s.naam, l.site_id) AS naam, s.scrape_url
+     FROM scrape_log l LEFT JOIN sites s ON s.site_id = l.site_id
+     WHERE l.ronde IN (?1, ?2)`,
+  ).bind(namen[0], namen[1] ?? namen[0]).all()).results : [];
+  const bytes = Number(m.database_bytes);
+  const stand = {
+    laatsteRonde: laatste.results[0]?.ronde ? Date.parse(laatste.results[0].ronde) : null,
+    rondes: rondes.results.map((r) => ({ ...r, metingen: metingen.filter((x) => x.ronde === r.ronde) })),
+    groot: groot.results,
+    start: m.start ?? null,
+    startIngesteld: Boolean(env.START_TOKEN && env.START_REPO),
+    archief: m.archief ?? null,
+    databaseProcent: Number.isFinite(bytes) && bytes > 0 ? (bytes / D1_GRATIS_MAX_BYTES) * 100 : null,
+    bewaarDagen: bewaarDagen(env),
+  };
+  const vorig = m.alarm && typeof m.alarm === 'object' ? m.alarm : {};
+  return { vorig, ...alarmWerkBij(vorig, alarmProblemen(stand, nu), nu) };
+}
+
+async function bewaakAlarm(env, ctx, moment) {
+  const nu = Number.isFinite(moment) && moment > 0 ? moment : Date.now();
+  const { vorig, open, dicht, melden, veranderd } = await alarmStand(env, nu);
+  const bewaar = { ...vorig, open, dicht };
+  let schrijven = veranderd;
+
+  // Iets te melden: de workflow starten die de mail veroorzaakt. Niet vaker dan eens per half uur,
+  // want de workflow moet eerst de kans krijgen om op te halen wat er te melden is.
+  const sindsStart = vorig.start?.tijd ? (nu - Date.parse(vorig.start.tijd)) / 60000 : Infinity;
+  if (melden.length && env.START_TOKEN && env.START_REPO && sindsStart >= ALARM_START_WACHT_MINUTEN) {
+    let melding = null;
+    try {
+      const r = await fetch(
+        `${env.START_API || 'https://api.github.com'}/repos/${env.START_REPO}/actions/workflows/bewaking.yml/dispatches`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${env.START_TOKEN}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'journalytics-worker',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ref: 'main' }),
+        },
+      );
+      if (!r.ok) melding = `GitHub gaf ${r.status}`;
+    } catch (e) {
+      melding = `GitHub is niet bereikbaar (${plat(e?.message ?? e, 120)})`;
+    }
+    bewaar.start = { tijd: isoZonderMillis(new Date(nu)), gelukt: melding === null, fout: melding };
+    schrijven = true;
+  }
+
+  if (schrijven) {
+    await zetMeta(env, 'alarm', bewaar);
+    // Het statusscherm wordt bewaard tot er een ronde binnenkomt; bij een storing komt die niet
+    if (veranderd && ctx) await leegCache(ctx);
+  }
+}
+
+/**
+ * De workflow bewaking.yml vraagt wat er te melden is. Wat hier wordt teruggegeven geldt als
+ * gemeld: de workflow mislukt ermee en GitHub stuurt de mail.
+ *   { door: 'schedule' | 'workflow_dispatch', proef: true }
+ * Met proef komt er een proefmelding terug en verandert er niets.
+ */
+async function ontvangAlarm(env, ctx, data) {
+  // Alleen in de lokale test mag de aanroeper zelf zeggen hoe laat het is
+  const nu = env.ALARM_PROEFKLOK === '1' && Number(data.moment) > 0 ? Number(data.moment) : Date.now();
+  if (data.proef === true) {
+    return antwoord({
+      ok: true, proef: true,
+      kop: 'Proefmelding: het alarm van Journalytics werkt',
+      tekst: 'Dit is een proef. Krijg je hier een e-mail van GitHub over, dan komt een echte melding ook aan. Er is niets aan de hand.',
+    });
+  }
+  const { vorig, open, dicht, melden } = await alarmStand(env, nu);
+  const { kop, tekst } = alarmOpmaak(open, melden);
+  const tijd = isoZonderMillis(new Date(nu));
+  for (const sleutel of melden) open[sleutel].gemeld = tijd;
+  await zetMeta(env, 'alarm', {
+    ...vorig, open, dicht,
+    controle: { tijd, door: plat(data.door, 30) || null },
+    ...(melden.length ? { laatste_melding: { tijd, kop } } : {}),
+  });
+  if (melden.length && ctx) await leegCache(ctx);
+  return antwoord({ ok: true, kop, tekst, gemeld: melden, open: Object.keys(open) });
+}
+
+/** Voor het statusscherm: wat er open staat en wanneer er voor het laatst is gekeken. */
+function alarmSamenvatting(alarm) {
+  const a = alarm && typeof alarm === 'object' ? alarm : {};
+  return {
+    open: Object.entries(a.open ?? {}).map(([sleutel, p]) => ({
+      sleutel, kop: p.kop, tekst: p.tekst, sinds: p.sinds ?? null, gemeld: p.gemeld ?? null,
+    })),
+    controle: a.controle ?? null,
+    laatste_melding: a.laatste_melding ?? null,
+    start: a.start ?? null,
+  };
 }
 
 /* ───────────────────────── het archief ───────────────────────── */
@@ -1096,7 +1237,7 @@ async function status(env) {
     db.prepare('SELECT COUNT(*) AS n FROM sites'),
     db.prepare(
       `SELECT sleutel, waarde FROM meta
-       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start', 'uit')
+       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start', 'uit', 'alarm')
           OR substr(sleutel, 1, 10) = 'gekoppeld_'`,
     ),
     db.prepare(
@@ -1154,6 +1295,8 @@ async function status(env) {
     },
     // Bronnen die met JL_UIT zijn uitgezet: hoeveel, van welke uitgever en sinds wanneer
     uit: uitSamenvatting(m.uit),
+    // Het alarm: welke problemen open staan, of ze gemeld zijn en wanneer er is gekeken
+    alarm: alarmSamenvatting(m.alarm),
   };
 }
 
