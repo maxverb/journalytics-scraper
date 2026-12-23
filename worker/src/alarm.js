@@ -115,7 +115,9 @@ export function problemen(stand, nu) {
   }
 
   // 2. GitHub weigert het starten. Eén keer kan toeval zijn; een geweigerde sleutel niet.
-  if (stand.startIngesteld && start && start.gelukt === false
+  //    Niet in de nachtpauze: dan probeert de bewaker niets, dus wat er over het starten staat
+  //    is van gisteravond. Is de sleutel intussen hersteld, dan blijkt dat pas om 06:00.
+  if (!inNachtpauze(nu) && stand.startIngesteld && start && start.gelukt === false
       && ((start.reeks ?? 0) >= 2 || /\b40[134]\b/.test(String(start.fout ?? '')))) {
     const gelukt = start.laatst_gelukt ? Date.parse(start.laatst_gelukt) : null;
     lijst.push({
