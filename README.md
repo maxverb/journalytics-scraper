@@ -272,7 +272,7 @@ opdrachten lazen bijna alles:
 - het bord (`/api/nu`) liep voor elke regio alle metingen van de hele bewaartermijn langs om de
   laatste lijsten te vinden: 134.000 rijen per keer, voor elke regio opnieuw na elke ronde;
 - de patronen werden elke nacht voor alle dertien regio's uit de lijst vooruit berekend, ook voor
-  regio's zonder bronnen: ruim 300.000 rijen per regio.
+  regio's zonder bronnen: 240.000 tot 338.000 rijen per regio, samen ruim 3 miljoen per nacht.
 
 Het was de eerste dag waarop alle tien de rondes liepen. Nu begint elke opdracht bij de bronnen
 van de regio en leest hij alleen hun eigen metingen (`CROSS JOIN` legt die volgorde vast); het
