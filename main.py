@@ -44,7 +44,7 @@ import dagarchief
 from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, concern_naam, drang, groep_voor, kies_bronnen,
                      plekken, uitgezet)
 from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toestemming
-from sites.lijst import GeenLijst
+from sites.lijst import GeenLijst, is_wachtpagina
 
 MAX_SECONDEN = int(os.environ.get('JL_MAX_SECONDEN', '600'))
 DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '180'))
@@ -58,12 +58,16 @@ def _aan(naam):
 DEBUG_MAP = os.environ.get('JL_DEBUG_MAP', 'debug')
 
 
+def _pagina_van(bron):
+    """De pagina die het laatst voor deze bron is opgehaald, met de browser of zonder."""
+    return next((p for p in (laatste_pagina(), licht.laatste_pagina())
+                 if p and p.get('url') == bron['scrape_url']), None)
+
+
 def _bewaar_pagina(bron, fout):
     """Zet de pagina van een mislukte bron in debug/, zonder scripts en stijlen.
     GitHub Actions bewaart die map een paar dagen bij de run."""
-    # De pagina kan met de browser of zonder zijn opgehaald; neem die van deze bron
-    pagina = next((p for p in (laatste_pagina(), licht.laatste_pagina())
-                   if p and p.get('url') == bron['scrape_url']), None)
+    pagina = _pagina_van(bron)
     if not pagina:
         return
     try:
@@ -86,8 +90,16 @@ def _scrape(bron):
     try:
         artikelen = bron['scrape']() or []
         fout = None if artikelen else 'Niets gevonden'
+        if not artikelen:
+            # Stond er een wachtpagina of een controle voor de echte pagina, dan heeft de site zijn
+            # lijst wel maar kregen wij hem niet te zien. Dat is een mislukte poging. "Niets
+            # gevonden" zou op de site worden uitgelegd als "deze site toont zelf geen lijst".
+            titel = ' '.join(((_pagina_van(bron) or {}).get('titel') or '').split())[:80]
+            if is_wachtpagina(titel):
+                fout = f'NietBinnen: de site zette een wachtpagina voor de lijst (de site toonde: {titel})'
     except GeenLijst as e:
-        # De Worker en de site herkennen "Niets gevonden" als "geen lijst", niet als storing
+        # De Worker en de site herkennen "Niets gevonden" als "geen lijst", niet als storing.
+        # Een wachtpagina of een andere mislukte poging mag daarom nooit zo beginnen.
         artikelen, fout, definitief = [], f'Niets gevonden: {e}', True
     except Exception as e:
         artikelen, fout = [], f'{type(e).__name__}: {e}'

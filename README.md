@@ -97,6 +97,14 @@ en zijn een schatting die je kunt bijstellen.
 kleine gemeenten, dan is dat een geldige uitkomst en geen storing. De ronde probeert het dan niet
 opnieuw.
 
+**Wachtpagina.** Zet een site een wachtpagina of een controle voor de echte pagina ("Even
+geduld...", "Just a moment..."), dan heeft die site zijn lijst wel, maar kreeg de scraper hem niet
+te zien. Dat is een mislukte poging en geen "geen lijst": de melding begint dan met `NietBinnen`
+en niet met `Niets gevonden`, zodat de site het blok laat staan met de laatst bekende lijst en
+niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet; een volgende
+ronde probeert het opnieuw. De herkenning zit in `sites/lijst.py` (`is_wachtpagina`), voor de
+kranten van Mediahuis ook in `sites/mediahuis.py`.
+
 **Cache.** Antwoorden van de Worker blijven in de Cloudflare-cache staan. Zodra een scrape-ronde
 klaar is, leegt de Worker die cache, zodat de site meteen de nieuwe lijsten krijgt.
 
