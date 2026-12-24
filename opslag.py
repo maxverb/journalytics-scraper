@@ -99,14 +99,20 @@ def rond_af(ronde, samenvatting):
     return uit
 
 
-def stuur_eigen(ronde, site, artikelen):
-    """Slaat op welke artikelen er op een eigen site staan."""
+def stuur_eigen(ronde, site, artikelen, alleen_tekst=False):
+    """Slaat op welke artikelen er op een eigen site staan, met hun intro en trefwoorden als die
+    bekend zijn. Het antwoord noemt in 'zonder_intro' de artikelen waarvan de Worker nog geen
+    intro heeft. Met alleen_tekst=True gaat het om intro's die van de artikelpagina zijn gelezen:
+    dan wordt alleen dat bijgewerkt."""
     if not ACTIEF or not artikelen:
         return {'opgeslagen': len(artikelen), 'droogloop': not ACTIEF}
-    return _post('/ingest/eigen', {
+    pakket = {
         'ronde': ronde, 'site_id': site['site_id'], 'regio': site['regio'],
         'artikelen': artikelen[:400],
-    })
+    }
+    if alleen_tekst:
+        pakket['alleen_tekst'] = True
+    return _post('/ingest/eigen', pakket)
 
 
 def haal_koppelstof(regio):
