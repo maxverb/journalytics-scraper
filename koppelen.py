@@ -13,6 +13,14 @@ delen gaan over hetzelfde; twee koppen die alleen "brand", "woning" en "gewond" 
 niet. Alledaagse nieuwswoorden tellen daarom licht, namen zwaar. Afgesteld op de echte koppen
 van 9 december 2026 (zie README.md, "Wat wij missen").
 
+Van onze eigen artikelen telt ook de intro mee, en de trefwoorden van de redactie, als de
+scraper die heeft (eigen.py). Een concurrent kopt hetzelfde nieuws vaak anders dan wij: "Man (34)
+overleden na botsing op A12" tegenover "Dodelijk ongeluk op snelweg". In onze intro staan de
+leeftijd, de weg en de plaats wel. De intro is alleen extra bewijs: wat op de koppen alleen al
+"hebben wij ook" was blijft dat, en de intro kan een oordeel alleen verhogen. Daarbij geldt een
+strengere lat dan voor koppen, want in dertig woorden intro staat al snel een gewoon woord dat
+de concurrent ook gebruikt (zie Koppelaar._oordeel_intro).
+
 De uitkomst per verhaal van een concurrent is een score tussen 0 en 1 met het best passende
 eigen artikel:
   score >= GEHAD     wij hebben het ook
@@ -22,12 +30,17 @@ eigen artikel:
 Dit bestand heeft geen afhankelijkheden buiten Python zelf, zodat het los te testen is.
 """
 import math
+import os
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
 GEHAD = 0.50
 TWIJFEL = 0.30
+
+# JL_INTRO=uit zet het meetellen van de intro uit, zonder de code te veranderen (een variabele in
+# de repo, zoals JL_UIT). De vergelijking gaat dan weer alleen op de koppen.
+INTRO_UIT = os.environ.get('JL_INTRO', '').strip().lower() in ('uit', '0', 'nee', 'false')
 
 # Een eigen artikel telt alleen als het rond dezelfde tijd speelt als het verhaal van de concurrent.
 DAGEN_ERVOOR = 5
@@ -139,6 +152,13 @@ KERN_LENGTE = 8         # een woordstam van zoveel letters is bijna altijd een s
 KERN_GEWICHT = 0.55
 ANKER_GEWICHT = 0.40    # een gedeeld woord telt als anker als het minstens zo zeldzaam is en niet alledaags
 WEGNUMMER_FACTOR = 0.5  # A16 en N207 zeggen waar, niet wat: twee files op de A16 zijn twee verhalen
+
+# De intro van een eigen artikel als extra bewijs
+INTRO_FACTOR = 0.7      # een woord dat alleen in onze intro staat telt lichter dan een woord uit onze kop
+INTRO_DEKKING = 0.5     # welk deel van de kop van de concurrent in onze kop en intro moet terugkomen
+INTRO_DEKKING_RUIM = 0.7  # idem, als er maar één anker is: dan moet bijna de hele kop terugkomen
+INTRO_DEKKING_TWIJFEL = 0.30  # daaronder ook geen twijfel
+INTRO_MARGE = 0.10      # zoveel meer bewijs dan bij koppen alleen
 
 # Plaatsen in het gebied van alle regio's, met de gemeente waar ze bij horen. Noemen twee
 # koppen elk een plaats en is dat niet dezelfde gemeente, dan is het vrijwel zeker ander nieuws.
@@ -317,6 +337,33 @@ _ZELFDE = {w: vorm for vorm, rij in _SYNONIEMEN.items() for w in rij.split()}
 _ZELFDE.update({'emmen': 'emmen', 'assen': 'assen'})
 _GEMEENTE = {(_ZELFDE.get(w) or _ruwe_stam(w)): gemeente
              for gemeente, rij in _PLAATSEN.items() for w in rij.split()}
+
+# Een gemeentenaam uit meer woorden (Hendrik-Ido-Ambacht, De Ronde Venen, Stichtse Vecht) wordt
+# als één woord gelezen. Anders tellen de losse delen als zeldzame woorden en als namen: twee
+# verhalen uit Hendrik-Ido-Ambacht delen dan "Hendrik" en "Ido" en lijken daardoor hetzelfde
+# verhaal. Dat speelt vooral bij intro's, waar de plaats bijna altijd voluit staat.
+_SAMENGESTELD = {}
+for _g in _PLAATSEN:
+    _delen = _g.split('-')
+    if len(_delen) >= 2 and sum(1 for d in _delen if len(d) >= 3) >= 2:
+        _SAMENGESTELD[''.join(_delen)] = (_g, r'[\s-]+'.join(re.escape(d) for d in _delen))
+for _woord, (_g, _) in _SAMENGESTELD.items():
+    _GEMEENTE.setdefault(_ruwe_stam(_woord), _g)
+_PLAATSNAAM = re.compile(r'(?<![a-z0-9])(?:' + '|'.join(
+    f'(?P<p{i}>{patroon})' for i, (_, (_, patroon)) in enumerate(sorted(_SAMENGESTELD.items(), key=lambda x: -len(x[0])))
+) + r')(?![a-z0-9])', re.IGNORECASE) if _SAMENGESTELD else None
+_PLAATSWOORD = [w for w, _ in sorted(_SAMENGESTELD.items(), key=lambda x: -len(x[0]))]
+
+
+def _plaatsnamen_samen(tekst, hoofdletter=False):
+    """Zet 'Hendrik-Ido-Ambacht' om in één woord. De tekst mag accenten en hoofdletters hebben;
+    gezocht wordt zonder accenten (de gemeentenamen in de lijst hebben er geen)."""
+    if not _PLAATSNAAM or not tekst:
+        return tekst
+    def een_woord(m):
+        woord = next(_PLAATSWOORD[int(k[1:])] for k, v in m.groupdict().items() if v)
+        return woord.capitalize() if hoofdletter else woord
+    return _PLAATSNAAM.sub(een_woord, tekst)
 # De gewone woorden waar synoniemen naartoe gaan (dood, brand, ongeluk) zijn ook alledaags
 ALLEDAAGS = (frozenset(_ZELFDE.get(w) or _ruwe_stam(w) for w in _ALLEDAAGS.split())
              | frozenset(v for v in _SYNONIEMEN if not v.isdigit()))
@@ -350,7 +397,7 @@ def _adreswoorden(url):
 
 def woorden(titel, url=None):
     """De betekenisvolle woordstammen van een kop (en zijn webadres), als verzameling."""
-    tekst = _zonder_accenten(f'{titel or ""} {_adreswoorden(url)}').lower()
+    tekst = _plaatsnamen_samen(_zonder_accenten(f'{titel or ""} {_adreswoorden(url)}').lower())
     tekst = _DUIZENDTAL.sub(r'\1\2', tekst)       # 7.500 en 20.000 als 7500 en 20000, zoals in een webadres
     uit = set()
     for w in _NIET_WOORD.split(tekst):
@@ -391,6 +438,7 @@ def namen(titel):
     zeker, begin = set(), set()
     if not titel:
         return zeker, begin
+    titel = _plaatsnamen_samen(_zonder_accenten(titel), hoofdletter=True)
     stukken = [(m.group(0), m.start()) for m in _TOKEN.finditer(titel)]
     vorige_eind = 0
     eerste = True
@@ -477,6 +525,10 @@ class Koppelaar:
             zeker |= a['_n']
         for a in alle:
             a['_n'] = a['_n'] | (a.pop('_n0') & zeker)
+            # Namen uit de intro. Ze tellen niet mee voor wat elders een naam is: zonder intro's
+            # moet de uitkomst precies dezelfde zijn als voorheen.
+            if a['_wi']:
+                a['_ni'] = (a['_ni'] | (a.pop('_ni0') & (zeker | a['_ni']))) - a['_n']
 
         # Per woordstam: welke eigen artikelen hebben hem (voor de snelheid)
         self._index = {}
@@ -484,12 +536,37 @@ class Koppelaar:
             for w in a['_w']:
                 self._index.setdefault(w, set()).add(i)
         self._lange_woorden = [w for w in self._index if len(w) >= 4 and not w.isdigit()]
+        # En welke hebben hem in hun intro. Alleen woorden die naar één verhaal kunnen wijzen:
+        # op "gemeente" of "brand" in een intro lijkt bijna elk artikel.
+        self._index_intro = {}
+        for i, a in enumerate(self.eigen):
+            for w in a['_wi']:
+                if w not in ALLEDAAGS and w not in _GEMEENTE and (len(w) >= 4 or (w.isdigit() and len(w) >= 3)):
+                    self._index_intro.setdefault(w, set()).add(i)
 
     @staticmethod
     def _bereid(a, tijd):
         w = woorden(a.get('titel'), a.get('url'))
         zeker, begin = namen(a.get('titel'))
-        return dict(a, _w=w, _t=tijd, _p=plaatsen(w, a.get('sectie')), _n=zeker, _n0=begin)
+        uit = dict(a, _w=w, _t=tijd, _p=plaatsen(w, a.get('sectie')), _n=zeker, _n0=begin,
+                   _wi=frozenset(), _pi=frozenset(), _ni=set(), _ni0=set())
+        if INTRO_UIT:
+            return uit
+        # De intro en de trefwoorden (alleen eigen artikelen hebben ze): de woorden die niet al in
+        # de kop staan, de plaatsen en de namen.
+        intro = a.get('intro') or ''
+        trefwoorden = a.get('trefwoorden') or ''
+        if isinstance(trefwoorden, (list, tuple)):
+            trefwoorden = ' | '.join(str(t) for t in trefwoorden)
+        if intro or trefwoorden:
+            alle = woorden(f'{intro} {trefwoorden}')
+            ni, ni0 = namen(intro)
+            for t in trefwoorden.split('|'):
+                n1, n0 = namen(t.strip())
+                ni |= n1
+                ni0 |= n0
+            uit.update(_wi=frozenset(alle - w), _pi=frozenset(plaatsen(alle)), _ni=ni, _ni0=ni0)
+        return uit
 
     def gewicht(self, w, zeldzaam=False):
         """Het gewicht van een woord. Met zeldzaam=True alleen naar zeldzaamheid."""
@@ -582,7 +659,104 @@ class Koppelaar:
         return len(ankers) + len(los), kern
 
     def oordeelscore(self, a, b):
-        """De score waarop het oordeel valt: de gelijkenis, bijgesteld door het bewijs.
+        """De score waarop het oordeel valt. Eerst op de koppen. Is dat geen "hebben wij ook" en
+        heeft ons artikel een intro, dan telt die mee als extra bewijs; de intro kan de score
+        alleen verhogen. Geeft (score, aantal gedeelde woorden, via): via is 'intro' als de intro
+        de doorslag gaf."""
+        s, treffers = self._oordeel_kop(a, b)
+        if s >= GEHAD or not b['_wi']:
+            return s, treffers, None
+        si, ti = self._oordeel_intro(a, b)
+        if si > s and (si >= TWIJFEL):
+            return si, ti, 'intro'
+        return s, treffers, None
+
+    def _oordeel_intro(self, a, b):
+        """Het oordeel als ook de intro en de trefwoorden van ons artikel (b) meetellen.
+
+        Een woord uit de kop van de concurrent dat niet in onze kop staat maar wel in onze intro
+        telt als gedeeld, voor INTRO_FACTOR van zijn gewicht. De lat ligt hoger dan bij koppen:
+
+        Hebben wij ook: twee ankers (zeldzame woorden of namen, alledaagse woorden tellen niet)
+        waarvan er één sterk is (een naam of een lang zeldzaam woord), ruim bewijs, en de helft
+        van de kop van de concurrent komt bij ons terug. Of één anker,
+        dezelfde gemeente, en bijna de hele kop komt terug ("Man (34) overleden na botsing op A12
+        bij Zoetermeer" tegenover onze intro met 34-jarige, Zoetermeer, A12 en botsing).
+        Twijfel: er is ten minste één anker en een deel van de kop komt terug. Alleen alledaagse
+        woorden delen met een intro zegt niets en levert dus ook geen twijfel op: anders moest een
+        mens naar alles kijken. Noemt de concurrent een gemeente en noemen wij alleen andere, dan
+        is het ander nieuws, ook al is het dezelfde soort gebeurtenis (een inzamelactie voor de
+        voedselbank in Ridderkerk en een in Maassluis)."""
+        gedeeld = self._gedeeld(a, b)
+        al = {w for w, _ in gedeeld}
+        via_intro = [(w, self.gewicht(w) * INTRO_FACTOR) for w in a['_w'] if w not in al and w in b['_wi']]
+        if not via_intro:
+            return 0.0, 0
+        alles = gedeeld + via_intro
+
+        # Noemt onze kop of onze intro de gemeente uit de kop van de concurrent, dan is het
+        # dezelfde plaats (de rechtbank in Den Haag in onze kop, de verdachte uit Zoetermeer in
+        # onze intro). Noemen wij wel plaatsen maar niet die, dan is het ander nieuws.
+        plaatsen_b = b['_p'] | b['_pi']
+        zelfde_plaats = bool(a['_p'] & plaatsen_b)
+        andere_plaats = bool(a['_p'] and plaatsen_b and not zelfde_plaats)
+
+        namen_ = {n for n in a['_n'] & (b['_n'] | b['_ni'])
+                  if _ruwe_stam(n) not in _GEMEENTE and not _WEGNUMMER.match(n) and stam(n) not in ALLEDAAGS}
+        naamstammen = {stam(n) for n in namen_} | {_ruwe_stam(n) for n in namen_}
+
+        bewijs = sum(g for w, g in alles if w not in _GEMEENTE) + NAAM_BONUS * min(2, len(namen_))
+        if zelfde_plaats:
+            bewijs += PLAATS_BONUS
+        elif andere_plaats:
+            bewijs *= 0.6
+
+        ankers = set()
+        kern = len(namen_) >= 2
+        # Sterk: een gedeelde naam of een lang zeldzaam woord. Zonder zo'n woord delen twee
+        # koppen alleen een zegswijze ("bereikt het hoogste punt") en gaat het om iets anders.
+        sterk = bool(namen_)
+        for w, g in alles:
+            if w in _GEMEENTE or w in ALLEDAAGS or _WEGNUMMER.match(w):
+                continue
+            if w not in b['_w'] and w not in b['_wi']:
+                continue            # een samenstelling: wel bewijs, geen anker
+            if g >= ANKER_GEWICHT or w in naamstammen:
+                ankers.add(w)
+                if self.gewicht(w) >= KERN_GEWICHT and len(w) >= KERN_LENGTE and not w.isdigit():
+                    sterk = True
+                if g >= KERN_GEWICHT and len(w) >= KERN_LENGTE:
+                    kern = True
+        aantal_ankers = len(ankers) + len([n for n in namen_ if stam(n) not in ankers and _ruwe_stam(n) not in ankers])
+        aantal = sum(1 for w, _ in alles if w not in _GEMEENTE)
+        # Welk deel van de kop van de concurrent komt bij ons terug, in onze kop of onze intro?
+        # Hier telt een woord uit de intro voluit: het gaat om wat er terugkomt, niet om hoe
+        # sterk het bewijs is.
+        totaal = sum(self.gewicht(w) for w in a['_w'])
+        terug = sum(g for _, g in gedeeld) + sum(self.gewicht(w) for w, _ in via_intro)
+        dekking = min(1.0, terug / totaal) if totaal else 0.0
+
+        # Een lang zeldzaam woord ("kern") is hier geen vrijbrief zoals bij koppen: in een intro van
+        # dertig woorden staat sneller toevallig een woord als "verkrachting" of "dienstregeling".
+        # Daarom moet altijd een flink deel van de kop van de concurrent bij ons terugkomen.
+        gehad = not andere_plaats and (
+            (aantal_ankers >= 2 and sterk and bewijs >= BEWIJS_KERN + INTRO_MARGE and dekking >= INTRO_DEKKING)
+            or (aantal_ankers >= 1 and zelfde_plaats and aantal >= 4 and dekking >= INTRO_DEKKING_RUIM
+                and bewijs >= BEWIJS_KERN + 3 * INTRO_MARGE))
+        twijfel = not andere_plaats and (
+            (aantal_ankers >= 2 and bewijs >= BEWIJS_TWIJFEL + INTRO_MARGE and (kern or dekking >= INTRO_DEKKING_TWIJFEL))
+            or (aantal_ankers >= 1 and aantal >= 2 and bewijs >= BEWIJS_TWIJFEL + 2 * INTRO_MARGE
+                and ((zelfde_plaats and dekking >= INTRO_DEKKING_TWIJFEL) or dekking >= INTRO_DEKKING)))
+        if gehad:
+            s = GEHAD + 0.02 + min(0.25, max(0.0, bewijs - BEWIJS_GOED) * 0.2)
+        elif twijfel:
+            s = min(GEHAD - 0.01, TWIJFEL + min(0.19, max(0.0, bewijs - BEWIJS_NIETS) * 0.15))
+        else:
+            s = 0.0
+        return min(1.0, s), len(alles)
+
+    def _oordeel_kop(self, a, b):
+        """Het oordeel op de koppen alleen: de gelijkenis, bijgesteld door het bewijs.
 
         Hebben wij ook: de koppen delen twee dingen die naar één verhaal wijzen (twee zeldzame
         woorden, twee namen, of een lang zeldzaam woord en nog iets) en lijken ook verder
@@ -622,6 +796,7 @@ class Koppelaar:
         gevonden = set()
         for w in a['_w']:
             gevonden |= self._index.get(w, set())
+            gevonden |= self._index_intro.get(w, set())
             if len(w) >= 4 and not w.isdigit():
                 for v in self._lange_woorden:
                     if v != w and (v.startswith(w) or v.endswith(w) or w.startswith(v) or w.endswith(v)):
@@ -637,13 +812,14 @@ class Koppelaar:
             b = self.eigen[i]
             if a['_t'] and b['_t'] and not (vroegst <= b['_t'] <= laatst):
                 continue
-            s, treffers = self.oordeelscore(a, b)
+            s, treffers, via = self.oordeelscore(a, b)
             if s > 0 and (top is None or s > top[0]):
-                top = (s, treffers, b)
+                top = (s, treffers, b, via)
         return top
 
     def koppel(self):
-        """Per verhaal van een concurrent: {'artikel_id', 'eigen_id', 'score', 'oordeel'}."""
+        """Per verhaal van een concurrent: {'artikel_id', 'eigen_id', 'score', 'oordeel'}, en
+        'via': 'intro' als de intro van ons artikel de doorslag gaf (alleen om te tellen)."""
         uit = []
         for a in self.concurrent:
             top = self.beste(a)
@@ -652,7 +828,10 @@ class Koppelaar:
                 continue
             s = round(top[0], 3)
             oordeel = 'gehad' if s >= GEHAD else 'twijfel' if s >= TWIJFEL else 'gemist'
-            uit.append({'artikel_id': a['id'], 'eigen_id': top[2]['id'], 'score': s, 'oordeel': oordeel})
+            rij = {'artikel_id': a['id'], 'eigen_id': top[2]['id'], 'score': s, 'oordeel': oordeel}
+            if top[3] and oordeel != 'gemist':
+                rij['via'] = top[3]
+            uit.append(rij)
         return uit
 
 

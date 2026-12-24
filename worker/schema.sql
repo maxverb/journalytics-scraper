@@ -89,6 +89,18 @@ CREATE TABLE IF NOT EXISTS gebruik (
   PRIMARY KEY (dag, apparaat)
 ) WITHOUT ROWID;
 
+-- Wat er gebruikt wordt: per apparaat per dag per regio één rij met tellingen, als JSON
+-- ('scherm:start' → 3, 'knop:zoek' → 1, 'klik:concurrent:start' → 2, 'bezoek:ochtend' → 1). Het
+-- apparaat is dezelfde afdruk als in `gebruik`. Geen naam, geen kop, geen zoekwoord. De site
+-- stuurt telkens de stand van de hele dag; de rij wordt dan vervangen.
+CREATE TABLE IF NOT EXISTS gebruik_tel (
+  dag       TEXT NOT NULL,                 -- Nederlandse datum, JJJJ-MM-DD
+  apparaat  TEXT NOT NULL,
+  regio     TEXT NOT NULL,
+  tellingen TEXT NOT NULL,                 -- JSON: wat → hoe vaak die dag
+  PRIMARY KEY (dag, apparaat, regio)
+) WITHOUT ROWID;
+
 -- Net binnen: wat een uitgever op zijn pagina als nieuw toont (het blok "Net binnen" op de
 -- gemeentepagina's van de dagbladen). Eén rij per verhaal per regio, met het moment waarop het
 -- voor het eerst gezien is. Komt het verhaal later in een meest-gelezen-lijst, dan heeft het in
@@ -124,6 +136,18 @@ CREATE TABLE IF NOT EXISTS eigen_artikelen (
 );
 
 CREATE INDEX IF NOT EXISTS eigen_artikelen_regio ON eigen_artikelen (regio, laatste_gezien);
+
+-- De intro en de trefwoorden van een eigen artikel, voor de vergelijking: een concurrent kopt
+-- hetzelfde nieuws vaak anders, in onze intro staan de naam, de plaats en het onderwerp meestal
+-- wel. In een eigen tabel en niet als kolommen erbij: dit bestand wordt bij elke uitrol opnieuw
+-- uitgevoerd en een kolom toevoegen kan maar één keer.
+CREATE TABLE IF NOT EXISTS eigen_tekst (
+  sleutel        TEXT PRIMARY KEY,         -- dezelfde als in eigen_artikelen
+  intro          TEXT NOT NULL DEFAULT '',
+  trefwoorden    TEXT NOT NULL DEFAULT '', -- gescheiden door ' | '
+  pagina_gelezen INTEGER NOT NULL DEFAULT 0, -- 1: de artikelpagina is gelezen, niet nog eens proberen
+  bijgewerkt     TEXT NOT NULL
+) WITHOUT ROWID;
 
 -- Per verhaal van een concurrent en per regio: het best passende eigen artikel en het oordeel.
 -- Per regio, omdat een bron in twee regio's op het bord kan staan (de WOS) en West en Rijnmond

@@ -17,6 +17,13 @@ Welke bronnen (omgevingsvariabelen, de eerste die gezet is telt):
 De proefronde eindigt met een fout als een nieuwe of zelf gekozen bron een storing geeft, of als
 de eigen artikelen van een nieuwe omroep niet op te halen zijn. "Geen lijst op de pagina" is geen
 storing: zo'n pagina bestaat maar heeft op dit moment geen lijst.
+
+Bij de eigen artikelen staat per omroep ook wat er voor de vergelijking te halen is: waar de feed
+staat, hoeveel artikelen er een intro en trefwoorden in hebben, en of de intro anders van de
+artikelpagina te lezen is (een proef met een paar artikelen). Is er aan eigen.py gewerkt, dan gaan
+alle omroepen mee en de bronnen die elke ronde meegaan, en staat in het verslag wat de intro in de
+vergelijking doet: hoeveel verhalen van die bronnen "hebben wij ook" zijn op de koppen alleen en
+hoeveel met de intro erbij. Altijd alleen aantallen.
 """
 import hashlib
 import json
@@ -26,6 +33,7 @@ import sys
 import time
 
 import eigen
+import koppelen
 import licht
 from bronnen import BRONNEN, concern_naam, plekken
 from browser import BrowserSessie, vergeet_toestemming
@@ -33,6 +41,7 @@ from main import _scrape, _voorpagina
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 MAX_BRONNEN = int(os.environ.get('JL_PROEF_MAX', '250'))
+PAGINA_PROEF = 5        # zoveel artikelpagina's per omroep om te zien of de intro daar te lezen is
 UIT = os.environ.get('JL_PROEF_UIT', 'proefronde.json')
 
 # Bestanden waar elke scraper op leunt. Verandert er hier iets, dan kan een bestaande bron breken
@@ -144,13 +153,26 @@ def kies():
         if veranderd:
             al = {b['site_id'] for b in gekozen}
             erbij = [b for b in _steekproef() if b['site_id'] not in al]
-            steekproef = {b['site_id'] for b in erbij}
+            # Is er aan het ophalen van de eigen artikelen gewerkt, dan gaan alle omroepen mee en
+            # de bronnen die elke ronde meegaan (de grote steden): daarmee is te zien wat de
+            # intro in de vergelijking doet. Een bestaande omroep mag haperen zonder rood kruis.
+            if 'eigen.py' in veranderd:
+                al |= {b['site_id'] for b in erbij}
+                erbij += [b for b in BRONNEN if b['ritme'] == '2u' and b['site_id'] not in al]
+                steekproef |= {s['site_id'] for s in eigen.EIGEN_SITES if s['site_id'] in oud['eigen']}
+                eigen_sites = list(eigen.EIGEN_SITES)
+            steekproef |= {b['site_id'] for b in erbij}
             gekozen += erbij
             uitleg += (f", plus een steekproef van {len(erbij)} bestaande bronnen omdat er aan de scrapers "
                        f"is gewerkt ({', '.join(veranderd[:6])}{' en meer' if len(veranderd) > 6 else ''})")
         return gekozen, eigen_sites, uitleg, steekproef
 
     return None, None, None, None
+
+
+# De verhalen van de bronnen van deze proefronde, per site_id. Alleen in het geheugen, voor de
+# vergelijking met de eigen artikelen; er komt niets van in het verslag behalve aantallen.
+_verhalen = {}
 
 
 def _proef_bron(bron):
@@ -160,6 +182,7 @@ def _proef_bron(bron):
         vergeet_toestemming(bron['scrape_url'])
         artikelen, fout, duur2, definitief = _scrape(bron)
         duur += duur2
+    _verhalen[bron['site_id']] = artikelen or []
     onvolledig = sum(1 for a in artikelen if not (a.get('titel') and a.get('url')))
     status = 'gelukt' if not fout else 'geen lijst' if definitief else 'mislukt'
     melding = None if not fout else ' '.join(fout.split())[:200]
@@ -173,6 +196,68 @@ def _proef_bron(bron):
     }
 
 
+def _proef_eigen(site):
+    """Haalt de eigen artikelen van één omroep op en kijkt wat er voor de vergelijking te halen is.
+    Geeft (uitkomst voor het verslag, de artikelen). In de uitkomst staan alleen aantallen."""
+    artikelen = eigen.verzamel(site, haal_pagina=_voorpagina)
+    feed = eigen.feed_adres.get(site['site_id'])
+    met_intro = sum(1 for a in artikelen if a.get('intro'))
+    met_trefwoorden = sum(1 for a in artikelen if a.get('trefwoorden'))
+    # De proef met de artikelpagina: de nieuwste artikelen zonder intro
+    zonder = sorted((a for a in artikelen if not a.get('intro')), key=lambda a: a.get('publicatie_tijd') or '', reverse=True)
+    gelezen = eigen.vul_aan(site, zonder, maximum=PAGINA_PROEF) if zonder else []
+    per_id = {a['publisher_id']: a for a in gelezen}
+    for a in artikelen:
+        g = per_id.get(a['publisher_id'])
+        if g and (g.get('intro') or g.get('trefwoorden')):
+            a['intro'] = a.get('intro') or g.get('intro') or ''
+            a['trefwoorden'] = a.get('trefwoorden') or g.get('trefwoorden') or []
+    pagina_intro = sum(1 for a in gelezen if a.get('intro'))
+    pad = None
+    if feed:
+        pad = feed[len(site['basis']):] if feed.startswith(site['basis']) else feed
+    uit = {'site_id': site['site_id'], 'naam': site['naam'], 'regio': site['regio'], 'aantal': len(artikelen), 'melding': None,
+           'feed': pad, 'met_intro': met_intro, 'met_trefwoorden': met_trefwoorden,
+           'zonder_intro': len(zonder), 'pagina_geprobeerd': min(len(zonder), PAGINA_PROEF),
+           'pagina_gelezen': len(gelezen), 'pagina_met_intro': pagina_intro}
+    print(f"    feed: {pad or 'geen'}; {met_intro} met intro en {met_trefwoorden} met trefwoorden uit de feed; "
+          f"artikelpagina: {len(gelezen)} van {uit['pagina_geprobeerd']} gelezen, {pagina_intro} met intro")
+    return uit, artikelen
+
+
+def _vergelijk(eigen_per_regio, uitkomsten):
+    """Wat doet de intro in de vergelijking? Per regio de verhalen van de bronnen uit deze
+    proefronde tegen de eigen artikelen, één keer op de koppen alleen en één keer met de intro
+    erbij. Geeft per regio alleen aantallen."""
+    nu = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    per_regio = {}
+    for u in uitkomsten:
+        if u['soort'] in ('eigen', 'trending'):
+            continue
+        for regio in u['regio']:
+            per_regio.setdefault(regio, []).extend(_verhalen.get(u['site_id'], []))
+    uit = []
+    for regio, eigen_artikelen in eigen_per_regio.items():
+        concurrent, gezien = [], set()
+        for a in per_regio.get(regio, []):
+            if a.get('titel') and a.get('url') and a['url'] not in gezien:
+                gezien.add(a['url'])
+                concurrent.append({'id': len(concurrent) + 1, 'titel': a['titel'], 'url': a['url'],
+                                   'sectie': a.get('sectie'), 'eerste_gezien': nu})
+        if not concurrent or not eigen_artikelen:
+            continue
+        ons = [dict(a, id=i + 1, eerste_gezien=nu) for i, a in enumerate(eigen_artikelen)]
+        kaal = [{k: v for k, v in a.items() if k not in ('intro', 'trefwoorden')} for a in ons]
+        op_koppen = koppelen.koppel(concurrent, kaal)
+        met_intro = koppelen.koppel(concurrent, ons)
+        tel = lambda rij, oordeel: sum(1 for k in rij if k['oordeel'] == oordeel)
+        uit.append({'regio': regio, 'verhalen': len(concurrent), 'eigen': len(ons),
+                    'eigen_met_intro': sum(1 for a in ons if a.get('intro')),
+                    'koppen': {'gehad': tel(op_koppen, 'gehad'), 'twijfel': tel(op_koppen, 'twijfel')},
+                    'intro': {'gehad': tel(met_intro, 'gehad'), 'twijfel': tel(met_intro, 'twijfel')}})
+    return uit
+
+
 def _kosten(uitkomsten, regios_met_eigen_site):
     """Wat deze bronnen een gewone ronde kosten, uit de gemeten duur. Een bron die mislukte telt
     mee met de tijd die hij kostte."""
@@ -183,7 +268,7 @@ def _kosten(uitkomsten, regios_met_eigen_site):
             'rijen_per_dag': round(rijen + RIJEN_PER_OMROEP * regios_met_eigen_site)}
 
 
-def _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt):
+def _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt, vergelijking=()):
     n = {s: sum(1 for u in uitkomsten if u['status'] == s) for s in ('gelukt', 'geen lijst', 'mislukt')}
     regels = ['## Proefronde', '', f'Geprobeerd: {uitleg}. Er is niets opgeslagen.', '']
     if afgekapt:
@@ -195,9 +280,29 @@ def _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt)
                'voor alle omroepen samen; het echte getal staat op het statusscherm). Gerekend met de duur '
                'en de lijsten van deze ene meting, dus een schatting.', '']
     if eigen_uitkomsten:
-        regels += ['### Eigen artikelen', '', '| Omroep | Artikelen gevonden |', '|---|---|']
-        regels += [f"| {e['naam']} | {e['aantal'] if e['aantal'] is not None else 'mislukt: ' + (e['melding'] or '')} |"
-                   for e in eigen_uitkomsten]
+        regels += ['### Eigen artikelen', '',
+                   '| Omroep | Artikelen | Feed | Met intro uit de feed | Met trefwoorden | Intro van de artikelpagina (proef) |',
+                   '|---|---|---|---|---|---|']
+        for e in eigen_uitkomsten:
+            if e['aantal'] is None:
+                regels.append(f"| {e['naam']} | mislukt: {e['melding'] or ''} | | | | |")
+                continue
+            proef = ('niet nodig' if not e.get('zonder_intro') else
+                     f"{e.get('pagina_met_intro', 0)} van {e.get('pagina_geprobeerd', 0)} geprobeerd")
+            regels.append(f"| {e['naam']} | {e['aantal']} | {e.get('feed') or 'geen'} | {e.get('met_intro', 0)} | "
+                          f"{e.get('met_trefwoorden', 0)} | {proef} |")
+        regels += ['']
+        kaal = [e['naam'] for e in eigen_uitkomsten if e['aantal'] and not e.get('met_intro') and not e.get('pagina_met_intro')]
+        if kaal:
+            regels += [f"Let op: van {', '.join(kaal)} is geen intro te vinden, niet in de feed en niet op de "
+                       'artikelpagina. De vergelijking gaat daar alleen op de koppen.', '']
+    if vergelijking:
+        regels += ['### Wat de intro in de vergelijking doet', '',
+                   'De verhalen van de bronnen uit deze proefronde tegen de eigen artikelen van nu. Alleen aantallen.', '',
+                   '| Regio | Verhalen van concurrenten | Eigen artikelen (met intro) | Hebben wij ook, op de koppen | Hebben wij ook, met de intro | Twijfel, op de koppen | Twijfel, met de intro |',
+                   '|---|---|---|---|---|---|---|']
+        regels += [f"| {v['regio']} | {v['verhalen']} | {v['eigen']} ({v['eigen_met_intro']}) | {v['koppen']['gehad']} | "
+                   f"{v['intro']['gehad']} | {v['koppen']['twijfel']} | {v['intro']['twijfel']} |" for v in vergelijking]
         regels += ['']
     slecht = [u for u in uitkomsten if u['status'] != 'gelukt' or u['melding']]
     if slecht:
@@ -246,25 +351,37 @@ def run():
                   f"  ✗ {u['melding']} ({u['duur']}s)")
         if eigen_sites:
             print('\n→ Eigen artikelen')
+        eigen_per_regio = {}
         for site in eigen_sites:
             try:
-                artikelen = eigen.verzamel(site, haal_pagina=_voorpagina)
-                eigen_uitkomsten.append({'site_id': site['site_id'], 'naam': site['naam'],
-                                         'aantal': len(artikelen), 'melding': None})
+                uitkomst, artikelen = _proef_eigen(site)
+                eigen_uitkomsten.append(uitkomst)
+                eigen_per_regio.setdefault(site['regio'], []).extend(artikelen)
             except Exception as e:
                 print(f"  ✗ Eigen artikelen van {site['naam']} mislukt: {type(e).__name__}: {e}")
                 eigen_uitkomsten.append({'site_id': site['site_id'], 'naam': site['naam'], 'aantal': None,
                                          'melding': f'{type(e).__name__}: {e}'[:200]})
     eigen.vergeet_paginas()
 
+    vergelijking = []
+    try:
+        vergelijking = _vergelijk(eigen_per_regio, uitkomsten)
+        for v in vergelijking:
+            print(f"  vergelijking {v['regio']}: {v['verhalen']} verhalen; hebben wij ook {v['koppen']['gehad']} op de koppen, "
+                  f"{v['intro']['gehad']} met de intro; twijfel {v['koppen']['twijfel']} en {v['intro']['twijfel']}")
+    except Exception as e:          # de vergelijking is een extra; de proefronde gaat erom of de bronnen werken
+        print(f'  De vergelijking lukte niet: {type(e).__name__}: {e}')
+    _verhalen.clear()
+
     kosten = _kosten(uitkomsten, len({s['regio'] for s in eigen_sites}))
     n = {s: sum(1 for u in uitkomsten if u['status'] == s) for s in ('gelukt', 'geen lijst', 'mislukt')}
-    verslag = _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt)
+    verslag = _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt, vergelijking)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
             f.write(verslag)
     with open(UIT, 'w', encoding='utf-8') as f:
         json.dump({'uitleg': uitleg, 'bronnen': uitkomsten, 'eigen': eigen_uitkomsten, 'kosten': kosten,
+                   'vergelijking': vergelijking,
                    'steekproef': sorted(steekproef), 'niet_geprobeerd': afgekapt}, f, ensure_ascii=False, indent=1)
 
     print(f"\nKlaar: {n['gelukt']} gelukt, {n['geen lijst']} zonder lijst, {n['mislukt']} mislukt, "
@@ -279,7 +396,7 @@ def run():
     # Een storing bij een nieuwe of zelf gekozen bron, of eigen artikelen die niet komen: rood.
     # Een bestaande bron uit de steekproef mag haperen; dat staat wel in het verslag.
     storing = [u for u in uitkomsten if u['status'] == 'mislukt' and u['site_id'] not in steekproef]
-    zonder_eigen = [e for e in eigen_uitkomsten if not e['aantal']]
+    zonder_eigen = [e for e in eigen_uitkomsten if not e['aantal'] and e['site_id'] not in steekproef]
     if storing or zonder_eigen:
         print(f'\n✗ Niet in orde: {len(storing)} bronnen met een storing'
               + (f", eigen artikelen ontbreken van {', '.join(e['naam'] for e in zonder_eigen)}" if zonder_eigen else ''))

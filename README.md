@@ -2,7 +2,7 @@
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
 Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
-23 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe en L1: 123 gemeentepagina's van het AD
+25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe en L1: 123 gemeentepagina's van het AD
 (Zuid-Holland, Utrecht, Groningen, Drenthe en Limburg), 38 van De Gelderlander, 32 van de
 Stentor, 14 van Tubantia en 13 van de PZC, 26 indebuurt-steden, vier titels van Mediahuis (Leidsch
 Dagblad, Dagblad van het Noorden, De Limburger en Sikkom), zeven lokale omroepen, 80 sites van
@@ -67,7 +67,7 @@ daarvan is afgeleid. Zie `uitgezet` in `bronnen.py` en `HANDLEIDING.md`.
 
 **Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 300) niet meer aan nieuwe
 bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Tot
-23 december 2026 was het 180: dat kwam uit de tijd dat de repo besloten was en GitHub elke
+25 december 2026 was het 180: dat kwam uit de tijd dat de repo besloten was en GitHub elke
 begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Met 359 bronnen, tien
 rondes en 300 seconden komt het middelste niveau nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
@@ -100,6 +100,14 @@ en zijn een schatting die je kunt bijstellen.
 kleine gemeenten, dan is dat een geldige uitkomst en geen storing. De ronde probeert het dan niet
 opnieuw.
 
+**Wachtpagina.** Zet een site een wachtpagina of een controle voor de echte pagina ("Even
+geduld...", "Just a moment..."), dan heeft die site zijn lijst wel, maar kreeg de scraper hem niet
+te zien. Dat is een mislukte poging en geen "geen lijst": de melding begint dan met `NietBinnen`
+en niet met `Niets gevonden`, zodat de site het blok laat staan met de laatst bekende lijst en
+niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet; een volgende
+ronde probeert het opnieuw. De herkenning zit in `sites/lijst.py` (`is_wachtpagina`), voor de
+kranten van Mediahuis ook in `sites/mediahuis.py`.
+
 **Cache.** Antwoorden van de Worker blijven in de Cloudflare-cache staan. Zodra een scrape-ronde
 klaar is, leegt de Worker die cache, zodat de site meteen de nieuwe lijsten krijgt.
 
@@ -124,6 +132,13 @@ Zie `HANDLEIDING.md`.
 **Kansenlijst.** De korte lijst voor de redactie: per regio de onderwerpen die nu het zwaarst in
 de lijsten van concurrenten staan en die wij nog niet hebben. De scraper rekent hem aan het eind
 van elke ronde uit (`kansen.py`) en stuurt hem naar de Worker (`/api/kansen`).
+
+In dezelfde stap gaan ook **alle onderwerpen** mee die nu in de lijsten van de regio staan, dus ook
+wat wij al hebben (`/api/onderwerpen`). Elk verhaal staat daar één keer in, met de lijsten waarin
+het staat, of wij het hebben en zo ja welk verhaal van ons. De site maakt er het Nu-scherm ("wat
+de regio nu leest") en het bord per verhaal van. De volgorde is hoe breed het nu gelezen wordt: de
+punten van hieronder, maar zonder tijdfactor en zonder korting bij twijfel. Het zijn er per regio
+hooguit 400; een regio met zestig bronnen heeft er rond de tweehonderd.
 
 - *Bundelen.* Hetzelfde nieuws bij verschillende titels wordt één onderwerp, met dezelfde
   woordvergelijking als bij "wat wij missen". De drempel is streng: liever een onderwerp te
@@ -153,11 +168,12 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
   zegt wie hij is (`Journalytics/1.0` in de user-agent) en verbergt niet dat hij geautomatiseerd is.
 - `licht.py`: haalt een pagina op zonder browser.
 - `opslag.py`: stuurt de resultaten naar de Worker.
-- `eigen.py`: verzamelt alle artikelen van de eigen sites (nieuwsfeed en voorpagina).
+- `eigen.py`: verzamelt alle artikelen van de eigen sites (nieuwsfeed en voorpagina), met hun intro en
+  trefwoorden voor de vergelijking.
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
-- `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit.
+- `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
   regiogroei-omroep en de titels van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden,
   De Limburger, Sikkom) hebben een eigen bestand.
@@ -179,8 +195,11 @@ inloggen tien minuten geblokkeerd.
 |---|---|
 | `/api/nu?regio=west` | De actuele lijst van elke bron in de regio, plus de vorige meting per bron |
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
-| `/api/patronen?regio=west` | Patronen over de bewaartermijn; wordt elke nacht berekend |
-| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag geschreven zijn, wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
+| `/api/kansen?regio=west` | De kansenlijst: hooguit 30 onderwerpen die zwaar in de lijsten staan en die wij niet of misschien hebben |
+| `/api/onderwerpen?regio=west` | Elk onderwerp dat nu in de lijsten staat, één keer, ook wat wij al hebben; op volgorde van hoe breed het gelezen wordt |
+| `/api/gebruikscijfers` | Wat er gebruikt wordt: per omroep en voor alles samen, over 7 en 30 dagen, per telling het aantal apparaten en hoe vaak |
+| `/api/patronen?regio=west` | Patronen over de bewaartermijn. Wordt uitgerekend als iemand het scherm opent en de vorige uitkomst ouder is dan 26 uur; tot 23 december 2026 gebeurde dat elke nacht voor elke regio |
+| `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag gelezen en geschreven zijn (`rijen`), wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
 | `/api/regios` | De regio's uit `regios.json` met het aantal bronnen; de site toont alleen regio's met bronnen |
 | `/api/sites` | Alle bronnen met hun laatste resultaat en hoe vaak het de afgelopen 7 dagen lukte, en apart de bronnen die uit staan |
 | `/api/posities?site_id=ad_rotterdam&sinds=2026-12-01T00:00:00Z` | Het verloop van één bron |
@@ -199,6 +218,17 @@ en de gekozen omroep, en verder niets: geen naam, geen adres, geen pagina's. Het
 toont hoeveel apparaten er vandaag, in zeven dagen en in dertig dagen waren. De rijen worden na
 400 dagen weggegooid. Wie de site op twee apparaten gebruikt telt twee keer; wie zijn browser
 leegmaakt telt daarna als een nieuw apparaat.
+
+**Wat er gebruikt wordt.** Sinds 24 december 2026 telt de site ook welke schermen geopend worden,
+welke knoppen gebruikt worden, hoe vaak er wordt doorgeklikt naar een verhaal en hoe vaak een
+apparaat op een dag terugkomt. De site stuurt daarvoor af en toe de stand van de dag mee met
+`POST /api/gebruik`, als een lijstje van korte vaste namen met een getal (`scherm:start` 3,
+`knop:zoek` 1, `klik:concurrent:start` 2, `bezoek:ochtend` 1). De Worker neemt alleen zulke namen
+en hele getallen aan en bewaart ze in de tabel `gebruik_tel`: één rij per apparaat per dag per
+omroep, die bij elke melding wordt vervangen. Er komt dus nooit een kop, een zoekwoord of een
+adres in, en het apparaat is dezelfde versleutelde afdruk als hierboven. `/api/gebruikscijfers`
+telt het op per omroep en voor alle omroepen samen; iedereen die kan inloggen ziet dat op het
+statusscherm. De rijen worden na 100 dagen weggegooid.
 
 De cache zit achter de inlog: de buitenkant van de Worker controleert wachtwoorden en wordt nooit
 gecachet, de antwoorden komen uit een aparte ingang (`Data`) die alleen van binnenuit bereikbaar is.
@@ -225,41 +255,6 @@ binnen" gaat ook naar deze tabel, zonder tijdstip van de uitgever. De andere reg
 Mediahuis hebben dezelfde opbouw; het Dagblad van het Noorden en De Limburger worden zo gelezen,
 de Leeuwarder Courant en het Noordhollands Dagblad nog niet. Sikkom heeft op hetzelfde platform
 maar één lijst en levert dus geen "net binnen".
-
-## Geschreven rijen: de krapste grens
-
-Cloudflare telt bij D1 elke geschreven rij, en een index op een geschreven kolom telt als een
-extra rij. Gratis zijn er 100.000 per dag, en de dag loopt van 00:00 tot 00:00 UTC. Is de grens
-bereikt, dan weigert D1 de rest van die dag alle opdrachten, ook het lezen: de site is dan leeg
-tot 01:00 Nederlandse tijd (in de zomer 02:00). Bron: developers.cloudflare.com/d1/platform/pricing,
-nagelezen op 23 december 2026.
-
-D1 meldt bij elke opdracht hoeveel rijen hij schreef. De Worker telt dat per verzoek op en zet
-het in de kop `X-Geschreven` van elk schrijvend antwoord; de scraper telt de koppen van een ronde
-op en geeft het totaal mee met `/ingest/klaar`, dat het bij de dag zet. Het nachtelijke opschonen
-telt zichzelf erbij. Het statusscherm toont de laatste hele dag en de stand van vandaag (*Rondes*,
-*Geschreven rijen*), en het alarm waarschuwt vanaf 80.000. Niet meegeteld: wat de bewaker elke
-tien minuten en de gebruiksmeting schrijven (samen enkele honderden rijen per dag), en een ronde
-die halverwege afbreekt. Het getal van Cloudflare zelf staat in het dashboard, bij de database
-onder *Metrics*.
-
-Wat een opdracht kost, gemeten op de lokale Worker op 23 december 2026:
-
-| Opdracht | Geschreven rijen |
-|---|---|
-| een bron met dezelfde lijst als de vorige keer | 3 + 4 per verhaal |
-| een bron met nieuwe verhalen | 3 + 5 per nieuw verhaal |
-| een bron zonder lijst of met een storing | 3 |
-| een nieuw verhaal onder "net binnen" | 2 |
-| een eigen artikel dat al bekend is (elke ronde opnieuw) | 2, een nieuw 3 |
-| een verwijderde rij bij het opschonen | 1 |
-
-Een ronde van 157 lijsten met samen 713 verhalen, 356 eigen artikelen en 476 koppelingen (de
-ronde van 23 december 06:00) komt daarmee op ruim 5.000 rijen. Dat is geschat en niet gemeten: de
-teller op het statusscherm geeft vanaf de eerste ronde het echte getal. De schatting voor tien
-omroepen is 50.000 tot 60.000 rijen per dag, dus de laatste drie omroepen passen er niet zomaar
-bij. Wat dan helpt: een lijst die niet veranderd is niet opnieuw opslaan, eigen artikelen alleen
-schrijven als ze nieuw zijn, en een index op `posities` minder.
 
 ## Wat wij missen
 
@@ -294,8 +289,123 @@ kop: verhalen waar de twee koppen geen enkel bijzonder woord delen ("Softwaresto
 Blankenburgverbinding dicht" tegenover "Tunnel dicht geweest door storing"), en twee keer
 hetzelfde soort nieuws in verschillende plaatsen als onze kop de plaats niet noemt.
 
+### De intro van onze eigen artikelen telt mee
+
+Een concurrent kopt hetzelfde nieuws vaak anders dan wij. In onze intro staan de naam, de plaats
+en het onderwerp meestal wel. Daarom leest de scraper van elk eigen artikel ook de intro en de
+rubrieken of trefwoorden van de redactie, en telt de vergelijking die mee als extra bewijs.
+
+Waar ze vandaan komen, in deze volgorde:
+
+1. **De feed van de omroep** (RSS of Atom): de beschrijving van elk artikel en de rubrieken. Kost
+   geen extra aanvraag. De feed wordt gezocht op de bekende adressen (`/rss/index.xml`, `/rss`,
+   `/feed`) en anders via de verwijzing op de voorpagina. Staat hij ergens anders, zet het adres
+   dan bij de site in `regios.json` als `"feed"`.
+2. **De artikelpagina zelf**, voor artikelen waar de feed niets over zegt of als de omroep geen
+   feed heeft: de beschrijving die elke nieuwssite voor zoekmachines en sociale media in de pagina
+   zet. De Worker zegt welke artikelen nog geen intro hebben; de scraper leest er per site hooguit
+   twaalf per ronde, alleen bij de eigen sites, en elk artikel maar één keer. Weigert de site twee
+   aanvragen achter elkaar, dan stopt het voor die ronde.
+
+Dat is voor elk platform hetzelfde, dus een omroep die erbij komt heeft hier niets voor nodig. De
+proefronde laat per omroep zien wat er gevonden wordt.
+
+De Worker bewaart de intro (hooguit 320 tekens) en de trefwoorden in de tabel `eigen_tekst` en
+schrijft alleen wat nieuw of anders is. Het statusscherm toont per omroep hoeveel eigen artikelen
+een intro hebben.
+
+In de vergelijking is de intro alleen extra bewijs. Wat op de koppen alleen al "hebben wij ook"
+was blijft dat, en de intro kan een oordeel alleen verhogen. De lat ligt hoger dan bij koppen,
+want in dertig woorden intro staat sneller toevallig een woord dat de concurrent ook gebruikt:
+
+- **Hebben wij ook**: twee bijzondere woorden of namen uit de kop van de concurrent staan in onze
+  kop of intro, waarvan er één sterk is (een naam of een lang zeldzaam woord), en minstens de
+  helft van zijn kop komt bij ons terug. Of één bijzonder woord, dezelfde gemeente, en bijna zijn
+  hele kop komt terug.
+- **Twijfel**: er is ten minste één bijzonder woord en een deel van de kop komt terug. Alleen
+  alledaagse woorden delen met een intro levert niets op.
+- Noemt de concurrent een gemeente en noemen wij in kop en intro alleen andere, dan is het ander
+  nieuws.
+
+Gemeentenamen uit meer woorden (Hendrik-Ido-Ambacht, De Ronde Venen) worden als één plaats
+gelezen. Voorheen telden de losse delen als namen, en leken twee verhalen uit dezelfde gemeente
+daardoor hetzelfde verhaal.
+
+Nagemeten op de echte koppen van 9 december 2026: krijgen onze artikelen een intro die níet bij
+het verhaal hoort (drie willekeurige koppen van concurrenten uit dezelfde regio), dan geeft de
+intro in 4.440 vergelijkingen geen enkele keer ten onrechte "hebben wij ook" en 27 keer een
+twijfel erbij. Wat niet te meten was: hoeveel van de 15 twijfels en 4 missers hierboven de intro
+goedmaakt, want van die dag zijn onze intro's niet bewaard. Elke ronde telt daarom in zijn verslag
+hoe vaak de intro de doorslag gaf.
+
+Met de variabele `JL_INTRO=uit` van de repo telt de intro niet mee en gaat de vergelijking weer
+alleen op de koppen.
+
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
+
+## Gelezen en geschreven rijen: de krapste grens
+
+Cloudflare rekent bij D1 in rijen. Gratis zijn er per dag 5 miljoen gelezen en 100.000 geschreven
+rijen, en de dag loopt van 00:00 tot 00:00 UTC. Is een van de twee op, dan weigert D1 de rest van
+die dag alle opdrachten: de site is leeg en elke ronde mislukt, tot 01:00 Nederlandse tijd (in de
+zomer 02:00). Gelezen telt elke rij die een opdracht langsloopt, ook als hij niet in het antwoord
+komt. Geschreven telt elke INSERT, UPDATE en DELETE, met een extra rij per index. Bron:
+developers.cloudflare.com/d1/platform/pricing, nagelezen op 23 december 2026.
+
+**Wat er op 23 december 2026 gebeurde.** Om 18:00 waren de 5 miljoen gelezen rijen op. Twee
+opdrachten lazen bijna alles:
+
+- het bord (`/api/nu`) liep voor elke regio alle metingen van de hele bewaartermijn langs om de
+  laatste lijsten te vinden: 134.000 rijen per keer, voor elke regio opnieuw na elke ronde;
+- de patronen werden elke nacht voor alle dertien regio's uit de lijst vooruit berekend, ook voor
+  regio's zonder bronnen: 240.000 tot 338.000 rijen per regio, samen ruim 3 miljoen per nacht.
+
+Het was de eerste dag waarop alle tien de rondes liepen. Nu begint elke opdracht bij de bronnen
+van de regio en leest hij alleen hun eigen metingen (`CROSS JOIN` legt die volgorde vast); het
+bord kost ruim 2.000 rijen. De patronen worden pas uitgerekend als iemand het scherm opent. Het
+alarm loopt niet meer elke tien minuten alles na, maar alleen als er iets veranderd kan zijn. De
+antwoorden zijn dezelfde gebleven: op een database met twaalf dagen echte metingen gaven de oude
+en de nieuwe Worker op 53 adressen hetzelfde antwoord.
+
+**De telling.** D1 meldt bij elke opdracht hoeveel rijen hij las en schreef. In de Worker loopt
+elke opdracht via een omhulsel dat dat optelt (`telDb`), en elk antwoord zegt het in de koppen
+`X-Gelezen` en `X-Geschreven`. Per dag staat het in één rij van de tabel `meta`, uitgesplitst naar
+wie het deed: de scraper (hij telt de koppen van een ronde op en geeft het totaal mee met
+`/ingest/klaar`), de site (wat het uitrekenen van een antwoord kostte; daarna komt het uit de
+cache), de bewaker en het nachtelijke opschonen. Het statusscherm toont de laatste hele dag en de
+stand van vandaag (*Rondes*, *Gelezen rijen* en *Geschreven rijen*) en het alarm waarschuwt vanaf
+80 procent. Niet meegeteld: een ronde die halverwege afbreekt en verzoeken die bijna niets
+kosten. Het getal van Cloudflare zelf staat in het dashboard, bij de database onder *Metrics*.
+
+Wat een verzoek kost, gemeten op de lokale Worker met twaalf dagen echte metingen (58.000
+plekken) op 23 december 2026:
+
+| Verzoek | Gelezen | Geschreven |
+|---|---|---|
+| een bron opslaan (gemiddeld 4,7 verhalen) | 21 | 24 |
+| de eigen artikelen van één site opslaan (60 stuks) | 109 | 119 |
+| grondstof voor de koppelaar, per regio | 1.200 tot 5.200 | 0 |
+| grondstof voor de kansenlijst, per regio | 700 tot 1.300 | 0 |
+| de kansenlijst en alle onderwerpen van één regio opslaan | 0 | 2 |
+| alle onderwerpen van één regio (`/api/onderwerpen`) | 1 | 0 |
+| een melding van wat er gebruikt is (`/api/gebruik` met tellingen) | 0 | 1 |
+| wat er gebruikt wordt (`/api/gebruikscijfers`) | 1 per apparaat per dag per omroep, over 30 dagen | 0 |
+| het bord van één regio (`/api/nu`) | 1.100 tot 2.100 (was 134.000) | 0 |
+| wat wij missen, per regio | 1.600 tot 6.300 | 0 |
+| patronen van één regio, als iemand het scherm opent | 12.000 tot 131.000 (was 240.000 tot 338.000) | 2 |
+| het statusscherm (`/api/status` en `/api/sites`) | 26.000 | 0 |
+| de rondes van één dag opzoeken voor het archief | 39 (was 6.100) | 0 |
+| het alarm, een volledige controle | 680 | 3 |
+
+Een gewone dag met zes omroepen komt daarmee naar schatting op 0,7 tot 1,2 miljoen gelezen en
+35.000 tot 40.000 geschreven rijen.
+Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de negen rondes van
+06:00 tot en met 22:00 lazen samen 252.144 rijen en schreven er 33.649. De site zelf en het
+nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
+schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
+bij. Wat dan helpt: een lijst die niet veranderd is niet opnieuw opslaan, eigen artikelen alleen
+schrijven als ze nieuw zijn, en een index op `posities` minder.
 
 ## Lokaal een scraper testen
 
@@ -316,7 +426,7 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
 - GitHub Actions: voor een openbare repo zijn de minuten gratis en onbeperkt. Voor een besloten
   repo zijn het er 2.000 per maand; tien rondes per dag van 4 minuten is ongeveer 1.300. Een ronde
   heeft een harde bovengrens van 15 minuten en stopt zelf na 10 minuten met nieuwe bronnen.
-- Cloudflare D1: 500 MB per database en 100.000 geschreven rijen per dag. Met 30 dagen bewaren
-  blijft de database naar schatting onder de 30 MB. De geschreven rijen zijn de krapste grens:
-  zie hieronder.
+- Cloudflare D1: 500 MB per database, en per dag 5 miljoen gelezen en 100.000 geschreven rijen.
+  Met 30 dagen bewaren blijft de database naar schatting onder de 30 MB. De rijen per dag zijn de
+  krapste grens: zie het hoofdstuk hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.

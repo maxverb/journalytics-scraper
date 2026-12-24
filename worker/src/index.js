@@ -4,7 +4,8 @@
  * Schrijven (alleen de scraper, met zijn eigen wachtwoord):
  *   POST /ingest          de meest-gelezen-lijst van één bron
  *   POST /ingest/klaar    einde van een scrape-ronde: cache wordt geleegd
- *   POST /ingest/eigen    alle artikelen die op een eigen site staan (voor "wat wij missen")
+ *   POST /ingest/eigen    alle artikelen die op een eigen site staan (voor "wat wij missen"),
+ *                         met hun intro en trefwoorden als de scraper die heeft
  *   GET  /ingest/koppelstof?regio=west   koppen van concurrenten en van onszelf, voor de koppelaar
  *   POST /ingest/koppelingen             de uitkomst van de koppelaar
  *   GET  /ingest/kansstof?regio=west     wat er nu in de lijsten staat, om de kansenlijst uit te rekenen
@@ -47,7 +48,10 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { inNachtpauze, magStarten, volgendeRonde } from './klok.js';
-import { opmaak as alarmOpmaak, plat, problemen as alarmProblemen, werkBij as alarmWerkBij } from './alarm.js';
+import {
+  opmaak as alarmOpmaak, plat, problemen as alarmProblemen, werkBij as alarmWerkBij,
+  STIL_MINUTEN as ALARM_STIL_MINUTEN,
+} from './alarm.js';
 // De regio's, één per omroep. De scraper leest hetzelfde bestand (regios.py) en de site vraagt
 // ze hier op (/api/regios): een omroep toevoegen begint dus in regios.json.
 import REGIO_LIJST from './regios.json';
@@ -59,6 +63,9 @@ const REGIOS = new Set(REGIO_LIJST.map((r) => r.id));
 const GEEN_CONCURRENT = "('eigen', 'trending')";
 // Voor foutmeldingen: "'west', 'rijnmond', ... of 'oost'"
 const GEBRUIK_BEWAAR_DAGEN = 400;      // ruim een jaar, zodat een maand met dezelfde maand vorig jaar te vergelijken is
+const TELLING_BEWAAR_DAGEN = 100;      // wat er gebruikt wordt (gebruik_tel): ruim drie maanden is genoeg om een lijn te zien
+const TELLING_MAX_SOORTEN = 80;        // zoveel verschillende tellingen neemt de Worker per apparaat per dag aan
+const ONDERWERPEN_MAX = 400;           // zoveel onderwerpen per regio bewaart de Worker (kansen.py stuurt er niet meer)
 const REGIO_NAMEN = [...REGIOS].map((r) => `'${r}'`).join(', ').replace(/, ([^,]*)$/, ' of $1');
 const D1_GRATIS_MAX_BYTES = 500 * 1024 * 1024;
 const SESSIE_DAGEN = 30;
@@ -88,6 +95,8 @@ const LEESPADEN = {
   '/api/nu': ['regio'],
   '/api/missen': ['regio'],
   '/api/kansen': ['regio'],
+  '/api/onderwerpen': ['regio'],
+  '/api/gebruikscijfers': [],
   '/api/patronen': ['regio'],
   '/api/status': [],
   '/api/regios': [],
@@ -102,7 +111,11 @@ const LEESPADEN = {
 
 export class Data extends WorkerEntrypoint {
   async fetch(request) {
-    return leesAntwoord(this.env, new URL(request.url));
+    const geteld = metTeller(this.env);
+    const uit = metKoppen(await leesAntwoord(geteld, new URL(request.url)), geteld);
+    // Dit antwoord wordt bewaard tot de volgende ronde; wat het kostte telt dus één keer
+    telSite(this.env, this.ctx, geteld);
+    return uit;
   }
 
   async leegCache() {
@@ -120,8 +133,8 @@ export class Data extends WorkerEntrypoint {
 
 /* ───────────────────────── de buitenkant ───────────────────────── */
 
-export default {
-  async fetch(request, env, ctx) {
+const binnen = {
+  async handel(request, env, ctx) {
     const url = new URL(request.url);
     const pad = url.pathname.replace(/\/+$/, '') || '/';
     try {
@@ -163,14 +176,7 @@ export default {
         if (geweigerd) return geweigerd;
         const data = await leesJson(request);
         if (!data) return fout(400, 'Ongeldige JSON.');
-        // Elke schrijvende functie telt wat D1 als geschreven rijen meldt (zie tel). De scraper
-        // telt de koppen van één ronde op en geeft het totaal mee met /ingest/klaar.
-        const geteld = metTeller(env);
-        const uit = await SCHRIJFPADEN[pad](geteld, ctx, data);
-        try {
-          uit.headers.set(GESCHREVEN_KOP, String(geteld.teller.n));
-        } catch (e) { /* de telling mag het opslaan nooit breken */ }
-        return uit;
+        return await SCHRIJFPADEN[pad](env, ctx, data);
       }
 
       if (pad === '/api/login') {
@@ -200,14 +206,23 @@ export default {
       const nietBinnen = await controleerSessie(request, env);
       if (nietBinnen) return nietBinnen;
 
-      const binnen = await lees(env, ctx, pad, url);
+      // Leest de gecachete binnenkant niet (dan rekent dit verzoek zelf), dan telt dit verzoek
+      // het lezen zelf; anders heeft de binnenkant het al bijgeschreven.
+      const voorLezen = env.teller?.gelezen ?? 0;
+      const gelezen = await lees(env, ctx, pad, url);
+      if (env.teller && env.teller.gelezen - voorLezen >= TELLING_DREMPEL) {
+        telSite(env.zonderTeller ?? env, ctx, { teller: { gelezen: env.teller.gelezen - voorLezen, n: 0 } });
+      }
+      // In de kop: wat het uitrekenen van dit antwoord kostte (bij een antwoord uit de cache: wat
+      // het de eerste keer kostte)
+      if (env.teller) env.teller.gelezen += Number(gelezen.headers.get(GELEZEN_KOP)) || 0;
       // Naar buiten toe nooit deelbaar cachen: het antwoord hoort bij een ingelogde bezoeker.
-      return new Response(binnen.body, {
-        status: binnen.status,
+      return new Response(gelezen.body, {
+        status: gelezen.status,
         headers: {
           ...CORS_KOPPEN,
-          'Content-Type': binnen.headers.get('Content-Type') || 'application/json; charset=utf-8',
-          'Cache-Control': binnen.ok ? 'private, max-age=30' : 'no-store',
+          'Content-Type': gelezen.headers.get('Content-Type') || 'application/json; charset=utf-8',
+          'Cache-Control': gelezen.ok ? 'private, max-age=30' : 'no-store',
         },
       });
     } catch (e) {
@@ -219,14 +234,27 @@ export default {
   async scheduled(controller, env, ctx) {
     // Twee klokken (wrangler.toml): elke tien minuten de bewaker die rondes start, en één keer
     // per nacht het opschonen.
+    const geteld = metTeller(env);
     if (controller.cron === BEWAKER_CRON) {
       // Eerst rondes starten, dan kijken of er iets te melden is. Het een mag het ander niet breken.
       ctx.waitUntil((async () => {
-        try { await bewaakRondes(env, ctx, controller.scheduledTime); } catch (e) { console.error(e); }
-        try { await bewaakAlarm(env, ctx, controller.scheduledTime); } catch (e) { console.error(e); }
+        let geprobeerd = false;
+        try { geprobeerd = await bewaakRondes(geteld, ctx, controller.scheduledTime) === true; } catch (e) { console.error(e); }
+        try { await bewaakAlarm(geteld, ctx, controller.scheduledTime, geprobeerd); } catch (e) { console.error(e); }
+        console.log(`Bewaker: ${geteld.teller.gelezen} rijen gelezen, ${geteld.teller.n} geschreven`);
       })());
-    } else ctx.waitUntil(nachtwerk(metTeller(env), ctx));
+    } else ctx.waitUntil(nachtwerk(geteld, ctx));
   },
+};
+
+export default {
+  // Elk verzoek krijgt een eigen teller; het antwoord zegt in twee koppen hoeveel rijen het
+  // verzoek las en schreef. De scraper telt die op per ronde (zie het hoofdstuk over tellen).
+  async fetch(request, env, ctx) {
+    const geteld = metTeller(env);
+    return metKoppen(await binnen.handel(request, geteld, ctx), geteld);
+  },
+  scheduled: (controller, env, ctx) => binnen.scheduled(controller, env, ctx),
 };
 
 const SCHRIJFPADEN = {
@@ -272,6 +300,8 @@ async function leesAntwoord(env, url) {
       case '/api/nu': return await nu(env, url);
       case '/api/missen': return await missen(env, url);
       case '/api/kansen': return await kansen(env, url);
+      case '/api/onderwerpen': return await onderwerpen(env, url);
+      case '/api/gebruikscijfers': return json(await gebruikscijfers(env), 200, CACHE_KOPPEN);
       case '/api/patronen': return await patronen(env, url);
       case '/api/status': return json(await status(env), 200, CACHE_KOPPEN);
       case '/api/regios': return json(await regios(env), 200, CACHE_KOPPEN);
@@ -378,78 +408,172 @@ function bewaarDagen(env) {
 }
 
 async function zetMeta(env, sleutel, waarde) {
-  tel(env, await env.DB.prepare(
+  await env.DB.prepare(
     'INSERT INTO meta (sleutel, waarde) VALUES (?1, ?2) ' +
     'ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde',
-  ).bind(sleutel, JSON.stringify(waarde)).run());
+  ).bind(sleutel, JSON.stringify(waarde)).run();
 }
 
-/* ───────────────────────── geschreven rijen tellen ─────────────────────────
+/* ───────────────────────── gelezen en geschreven rijen tellen ─────────────────────────
  *
- * Cloudflare rekent bij D1 in geschreven rijen: elke INSERT, UPDATE en DELETE telt, en een index
- * op een geschreven kolom telt als een extra rij. Gratis zijn er 100.000 per dag; de dag loopt van
- * 00:00 tot 00:00 UTC. Is de grens bereikt, dan weigert D1 de rest van die dag alle opdrachten,
- * ook het lezen: de site is dan leeg tot 01:00 (in de zomer 02:00) Nederlandse tijd.
+ * Cloudflare rekent bij D1 in rijen. Gratis zijn er per dag 5 miljoen gelezen en 100.000
+ * geschreven rijen; de dag loopt van 00:00 tot 00:00 UTC. Is een van de twee op, dan weigert D1
+ * de rest van die dag alle opdrachten: de site is dan leeg en elke ronde mislukt, tot 01:00
+ * (in de zomer 02:00) Nederlandse tijd. Op 23 december 2026 gebeurde dat om 18:00 met de gelezen
+ * rijen. Gelezen telt elke rij die een opdracht langsloopt, ook als hij niet in het antwoord
+ * komt; geschreven telt elke INSERT, UPDATE en DELETE, met een extra rij per index.
  * (developers.cloudflare.com/d1/platform/pricing, nagelezen op 23 december 2026.)
  *
- * D1 meldt bij elke opdracht hoeveel rijen hij schreef (meta.rows_written). Dat tellen we hier op:
- * per verzoek in een teller, per ronde door de scraper, per dag in de tabel meta. Zelf bijhouden
- * kost bijna niets: één keer schrijven per ronde. Niet meegeteld is wat de bewaker elke tien
- * minuten en de gebruiksmeting schrijven (samen enkele honderden rijen per dag) en een ronde die
- * halverwege afbreekt. Het getal van Cloudflare zelf staat in het dashboard bij de database,
- * onder Metrics.
+ * D1 meldt bij elke opdracht hoeveel rijen hij las en schreef. Alles loopt hier via een omhulsel
+ * om de database dat dat optelt (telDb). Elk antwoord zegt het in de koppen X-Gelezen en
+ * X-Geschreven. Per dag wordt het bijgehouden in één rij van de tabel meta (telling_<dag>):
+ *   scraper   wat de verzoeken van de scraper kostten; hij telt de koppen van een ronde op en
+ *             geeft het totaal mee met /ingest/klaar. Zo kost het tellen niets extra.
+ *   site      wat het uitrekenen van een antwoord voor de site kostte. Dat gebeurt één keer per
+ *             adres per ronde (daarna komt het uit de cache) en wordt dan meteen bijgeschreven.
+ *   bewaker   de controle van het alarm, twee keer per uur
+ *   nacht     het opschonen
+ * Niet meegeteld: een ronde die halverwege afbreekt en verzoeken die bijna niets kosten. Het
+ * getal van Cloudflare zelf staat in het dashboard, bij de database onder Metrics.
  */
-const D1_GRATIS_RIJEN_PER_DAG = 100000;
+const D1_GRATIS = { gelezen: 5000000, geschreven: 100000 };
 const GESCHREVEN_KOP = 'X-Geschreven';
-const GESCHREVEN_DAGEN = 10;
+const GELEZEN_KOP = 'X-Gelezen';
+const TELLING_DAGEN = 10;
+// Een verzoek van de site dat minder kost dan dit wordt niet bijgeschreven: het bijschrijven
+// zelf kost ook een rij
+const TELLING_DREMPEL = 50;
+const TELLING_SOORTEN = ['scraper', 'site', 'bewaker', 'nacht'];
 
-/** Dezelfde omgeving met een eigen teller voor dit verzoek. */
+/**
+ * Dezelfde omgeving, met een database die bijhoudt hoeveel rijen dit verzoek las en schreef.
+ * Elke opdracht loopt via dit omhulsel; D1 zelf ziet de echte opdrachten.
+ */
 function metTeller(env) {
-  return Object.create(env, { teller: { value: { n: 0 } } });
+  if (env.teller) return env;
+  const teller = { n: 0, gelezen: 0 };
+  return Object.create(env, {
+    teller: { value: teller }, DB: { value: telDb(env.DB, teller) }, zonderTeller: { value: env },
+  });
 }
 
-/** Telt wat D1 bij deze uitkomsten als geschreven meldt bij de teller van het verzoek op. */
-function tel(env, ...uitkomsten) {
-  let n = 0;
-  for (const u of uitkomsten.flat()) n += Number(u?.meta?.rows_written) || 0;
-  if (env.teller) env.teller.n += n;
-  return n;
+function telDb(db, teller) {
+  const echt = new WeakMap();           // omhulsel → de opdracht van D1 zelf
+  const noteer = (uitkomst) => {
+    for (const u of [uitkomst].flat()) {
+      teller.n += Number(u?.meta?.rows_written) || 0;
+      teller.gelezen += Number(u?.meta?.rows_read) || 0;
+    }
+    return uitkomst;
+  };
+  const hul = (opdracht) => {
+    const omhulsel = {
+      bind: (...waarden) => hul(opdracht.bind(...waarden)),
+      run: async () => noteer(await opdracht.run()),
+      all: async () => noteer(await opdracht.all()),
+      raw: (...a) => opdracht.raw(...a),
+      // first() geeft geen telling terug; via all() wel. Alleen gebruikt voor één rij.
+      first: async (kolom) => {
+        const rij = noteer(await opdracht.all()).results?.[0] ?? null;
+        return kolom && rij ? rij[kolom] ?? null : rij;
+      },
+    };
+    echt.set(omhulsel, opdracht);
+    return omhulsel;
+  };
+  return {
+    prepare: (sql) => hul(db.prepare(sql)),
+    batch: async (opdrachten) => noteer(await db.batch(opdrachten.map((o) => echt.get(o) ?? o))),
+    exec: (...a) => db.exec(...a),
+  };
+}
+
+/** Schrijft bij wat een verzoek van de site las en schreef, na het antwoord en alleen als het de
+    moeite is. */
+function telSite(env, ctx, geteld) {
+  const { gelezen, n } = geteld.teller;
+  if (gelezen + n < TELLING_DREMPEL) return;
+  const werk = telDag(env, 'site', gelezen, n).catch((e) => console.error('Telling van de site mislukt:', e));
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(werk);
+}
+
+/** Zet op een antwoord hoeveel rijen het verzoek las en schreef. Mag het antwoord nooit breken. */
+function metKoppen(antwoordObject, env) {
+  try {
+    antwoordObject.headers.set(GESCHREVEN_KOP, String(env.teller?.n ?? 0));
+    antwoordObject.headers.set(GELEZEN_KOP, String(env.teller?.gelezen ?? 0));
+  } catch (e) { /* een antwoord met vaste koppen: dan zonder telling */ }
+  return antwoordObject;
 }
 
 const utcDag = (moment = new Date()) => new Date(moment).toISOString().slice(0, 10);
 
-/** Zet rijen bij de telling van vandaag (UTC), onder 'rondes' of 'opschonen'. */
-async function telDag(env, soort, rijen) {
-  const vorig = await leesMeta(env, 'geschreven');
-  const dagen = vorig?.dagen ?? {};
-  // Sinds wanneer er geteld wordt: de eerste dag is dus niet compleet
-  const sinds = typeof vorig?.sinds === 'string' ? vorig.sinds : isoZonderMillis(new Date());
-  const dag = utcDag();
-  const vandaag = dagen[dag] ?? {};
-  vandaag[soort] = (Number(vandaag[soort]) || 0) + Math.max(0, Math.round(Number(rijen) || 0));
-  if (soort === 'rondes') vandaag.aantal_rondes = (Number(vandaag.aantal_rondes) || 0) + 1;
-  dagen[dag] = vandaag;
-  const bewaard = Object.fromEntries(Object.entries(dagen).sort().slice(-GESCHREVEN_DAGEN));
-  await zetMeta(env, 'geschreven', { sinds, dagen: bewaard });
-  return bewaard;
+/**
+ * Zet rijen bij de telling van vandaag (UTC). `soort` is een van TELLING_SOORTEN. Het optellen
+ * gebeurt in één opdracht in de database, zodat twee verzoeken tegelijk elkaar niet overschrijven.
+ * Mag nooit iets breken: wie dit aanroept vangt de fout af of laat hem lopen in waitUntil.
+ */
+async function telDag(env, soort, gelezen, geschreven, rondes = 0) {
+  if (!TELLING_SOORTEN.includes(soort)) return;
+  const erbij = [
+    [`gelezen_${soort}`, Math.max(0, Math.round(Number(gelezen) || 0))],
+    [`geschreven_${soort}`, Math.max(0, Math.round(Number(geschreven) || 0))],
+    ['rondes', Math.max(0, Math.round(Number(rondes) || 0))],
+  ].filter(([, n]) => n > 0);
+  if (!erbij.length) return;
+  let waarde = 'meta.waarde';
+  erbij.forEach(([veld], i) => {
+    waarde = `json_set(${waarde}, '$.${veld}', COALESCE(json_extract(meta.waarde, '$.${veld}'), 0) + ?${i + 3})`;
+  });
+  const db = env.DB;
+  await db.batch([
+    db.prepare(
+      `INSERT INTO meta (sleutel, waarde) VALUES (?1, ?2)
+       ON CONFLICT(sleutel) DO UPDATE SET waarde = ${waarde}`,
+    ).bind(`telling_${utcDag()}`, JSON.stringify(Object.fromEntries(erbij)), ...erbij.map(([, n]) => n)),
+    // Sinds wanneer er geteld wordt: de eerste dag is dus niet compleet
+    db.prepare('INSERT OR IGNORE INTO meta (sleutel, waarde) VALUES (?1, ?2)')
+      .bind('tellen_sinds', JSON.stringify(isoZonderMillis(new Date()))),
+  ]);
 }
 
-/** De telling voor het statusscherm en het alarm: vandaag en de dagen ervoor, tegen de grens. */
-function geschrevenSamenvatting(meta, moment = Date.now()) {
-  const dagen = meta?.dagen && typeof meta.dagen === 'object' ? meta.dagen : {};
-  const rij = (dag) => {
-    const d = dagen[dag] ?? {};
-    const rondes = Number(d.rondes) || 0;
-    const opschonen = Number(d.opschonen) || 0;
-    return { dag, rondes, opschonen, totaal: rondes + opschonen, aantal_rondes: Number(d.aantal_rondes) || 0 };
-  };
-  const vandaag = rij(utcDag(moment));
-  return {
-    grens: D1_GRATIS_RIJEN_PER_DAG,
-    sinds: typeof meta?.sinds === 'string' ? meta.sinds : null,
-    vandaag: { ...vandaag, procent: Math.round((vandaag.totaal / D1_GRATIS_RIJEN_PER_DAG) * 1000) / 10 },
-    dagen: Object.keys(dagen).sort().map(rij),
-  };
+/** De opdracht die de tellingen van de laatste dagen leest (een handvol rijen). */
+function tellingOpdracht(db) {
+  return db.prepare(
+    "SELECT sleutel, waarde FROM meta WHERE (sleutel >= 'telling_' AND sleutel < 'telling_~') OR sleutel = 'tellen_sinds'",
+  );
+}
+
+/** De telling voor het statusscherm en het alarm: per dag gelezen en geschreven, tegen de grens. */
+function tellingSamenvatting(rijen, moment = Date.now()) {
+  let sinds = null;
+  const dagen = [];
+  for (const r of rijen ?? []) {
+    let w = null;
+    try { w = JSON.parse(r.waarde); } catch { /* onleesbaar: overslaan */ }
+    if (r.sleutel === 'tellen_sinds') { sinds = typeof w === 'string' ? w : null; continue; }
+    if (!w || typeof w !== 'object') continue;
+    const getal = (veld) => Number(w[veld]) || 0;
+    const per = (wat) => Object.fromEntries(TELLING_SOORTEN.map((s_) => [s_, getal(`${wat}_${s_}`)]));
+    const gelezen = per('gelezen');
+    const geschreven = per('geschreven');
+    dagen.push({
+      dag: r.sleutel.slice('telling_'.length),
+      gelezen: Object.values(gelezen).reduce((a, b) => a + b, 0),
+      geschreven: Object.values(geschreven).reduce((a, b) => a + b, 0),
+      rondes: getal('rondes'),
+      gelezen_door: gelezen,
+      geschreven_door: geschreven,
+    });
+  }
+  dagen.sort((a, b) => a.dag.localeCompare(b.dag));
+  const dag = utcDag(moment);
+  const leeg = Object.fromEntries(TELLING_SOORTEN.map((s_) => [s_, 0]));
+  const vandaag = dagen.find((d) => d.dag === dag)
+    ?? { dag, gelezen: 0, geschreven: 0, rondes: 0, gelezen_door: leeg, geschreven_door: leeg };
+  // Een dag telt als heel als hij na de dag ligt waarop het tellen begon
+  const heel = dagen.filter((d) => d.dag < dag && (!sinds || d.dag > sinds.slice(0, 10)));
+  return { grens: D1_GRATIS, sinds, vandaag, vorige: heel.at(-1) ?? null, dagen: dagen.slice(-TELLING_DAGEN) };
 }
 
 async function leesMeta(env, sleutel) {
@@ -535,17 +659,95 @@ function dagTerug(dagen) {
   return nederlandseDag(new Date(Date.now() - dagen * 86400000));
 }
 
+/** Wat de site meestuurt als telling: een plat lijstje 'wat' → 'hoe vaak vandaag'. Alles wat er
+    niet uitziet als een telling valt weg, zodat er nooit iets anders in de database komt dan
+    korte vaste namen en getallen: geen kop, geen zoekwoord, geen adres. */
+function schoneTellingen(ruw) {
+  if (!ruw || typeof ruw !== 'object' || Array.isArray(ruw)) return null;
+  const uit = {};
+  let n = 0;
+  for (const [wat, keer] of Object.entries(ruw)) {
+    if (n >= TELLING_MAX_SOORTEN) break;
+    if (!/^[a-z0-9]+(?:[:_-][a-z0-9]+){0,4}$/.test(wat) || wat.length > 40) continue;
+    const getal = Math.floor(Number(keer));
+    if (!Number.isFinite(getal) || getal < 1) continue;
+    uit[wat] = Math.min(getal, 100000);
+    n += 1;
+  }
+  return n > 0 ? uit : null;
+}
+
 async function meldGebruik(request, env) {
   const data = await leesJson(request);
   const apparaat = typeof data?.apparaat === 'string' ? data.apparaat : '';
   if (!/^[A-Za-z0-9-]{16,64}$/.test(apparaat)) return fout(400, 'Onbekend apparaat.');
   const regio = REGIOS.has(data?.regio) ? data.regio : 'onbekend';
   const sleutel = (await sha256(`${apparaat}:${env.INGEST_TOKEN || ''}`)).slice(0, 24);
+  // Met tellingen erbij: wat dit apparaat vandaag in deze regio gebruikte. De site stuurt telkens
+  // de stand van de hele dag, dus de rij wordt vervangen en niet opgeteld: één rij per apparaat
+  // per dag per regio, hoe vaak de site ook meldt.
+  const tellingen = schoneTellingen(data?.tellingen);
+  if (tellingen) {
+    await env.DB.prepare(
+      `INSERT INTO gebruik_tel (dag, apparaat, regio, tellingen) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(dag, apparaat, regio) DO UPDATE SET tellingen = excluded.tellingen`,
+    ).bind(nederlandseDag(), sleutel, regio, JSON.stringify(tellingen)).run();
+    return antwoord(null, 204);
+  }
   await env.DB.prepare(
     `INSERT INTO gebruik (dag, apparaat, regio, tv) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT(dag, apparaat) DO NOTHING`,
   ).bind(nederlandseDag(), sleutel, regio, data?.tv ? 1 : 0).run();
   return antwoord(null, 204);
+}
+
+/**
+ * Wat er gebruikt wordt, per regio en voor alle regio's samen, over de laatste 7 en 30 dagen.
+ * Per telling: hoeveel verschillende apparaten hem hadden en hoe vaak in totaal. Daarnaast hoe
+ * vaak een apparaat op een dag terugkwam (uit de tellingen 'bezoek:...'). Dit leest één rij per
+ * apparaat per dag per regio; het antwoord wordt bewaard tot de volgende ronde.
+ */
+async function gebruikscijfers(env) {
+  const rijen = await env.DB.prepare(
+    'SELECT dag, apparaat, regio, tellingen FROM gebruik_tel WHERE dag >= ?1',
+  ).bind(dagTerug(29)).all();
+  const weekGrens = dagTerug(6);
+  const leeg = () => ({ apparaten: new Set(), per: new Map(), bezoekdagen: { een: 0, paar: 0, veel: 0 } });
+  const vensters = { 7: new Map(), 30: new Map() };
+  const tel = (venster, regio, rij, tellingen) => {
+    for (const naam of [regio, 'alle']) {
+      let v = vensters[venster].get(naam);
+      if (!v) { v = leeg(); vensters[venster].set(naam, v); }
+      v.apparaten.add(rij.apparaat);
+      let bezoeken = 0;
+      for (const [wat, keer] of Object.entries(tellingen)) {
+        let t = v.per.get(wat);
+        if (!t) { t = { apparaten: new Set(), keer: 0 }; v.per.set(wat, t); }
+        t.apparaten.add(rij.apparaat);
+        t.keer += keer;
+        if (wat.startsWith('bezoek:')) bezoeken += keer;
+      }
+      // Een apparaat-dag: hoe vaak kwam dit apparaat die dag in deze regio langs
+      if (bezoeken === 1) v.bezoekdagen.een += 1;
+      else if (bezoeken >= 2 && bezoeken <= 5) v.bezoekdagen.paar += 1;
+      else if (bezoeken > 5) v.bezoekdagen.veel += 1;
+    }
+  };
+  let eerste = null;
+  for (const rij of rijen.results) {
+    const tellingen = schoneTellingen((() => { try { return JSON.parse(rij.tellingen); } catch { return null; } })());
+    if (!tellingen) continue;
+    if (!eerste || rij.dag < eerste) eerste = rij.dag;
+    tel(30, rij.regio, rij, tellingen);
+    if (rij.dag >= weekGrens) tel(7, rij.regio, rij, tellingen);
+  }
+  const plat = (venster) => Object.fromEntries([...vensters[venster]].map(([naam, v]) => [naam, {
+    apparaten: v.apparaten.size,
+    bezoekdagen: v.bezoekdagen,
+    tellingen: Object.fromEntries([...v.per].sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([wat, t]) => [wat, { apparaten: t.apparaten.size, keer: t.keer }])),
+  }]));
+  return { berekend: isoZonderMillis(new Date()), eerste_dag: eerste, week: plat(7), maand: plat(30) };
 }
 
 /* ───────────────────────── schrijven ───────────────────────── */
@@ -686,7 +888,6 @@ async function ontvangBron(env, data) {
   }
 
   const uitkomsten = await db.batch(opdrachten);
-  tel(env, uitkomsten);
   const grootte = uitkomsten.at(-1)?.meta?.size_after ?? null;
   return antwoord({ ok: true, site_id: siteId, opgeslagen: gelukt ? rijen.length : 0,
     net_binnen: nieuw.length, database_bytes: grootte });
@@ -711,24 +912,34 @@ async function rondAf(env, ctx, data) {
     ronde, isoZonderMillis(new Date()), getal(data.bronnen_gelukt), getal(data.bronnen_mislukt),
     getal(data.bronnen_overgeslagen), getal(data.artikelen), getal(data.duur_seconden),
   ).run();
-  tel(env, uitkomst);
 
   await zetMeta(env, 'database_bytes', uitkomst.meta?.size_after ?? null);
-  // Wat deze ronde schreef: wat de scraper optelde uit de antwoorden, plus dit afronden zelf
-  // (en twee rijen voor het bijschrijven van de telling)
+  // Wat deze ronde las en schreef: wat de scraper optelde uit de koppen van de antwoorden, plus
+  // dit afronden zelf (en twee rijen voor het bijschrijven van de telling)
+  const gelezen = Math.round(getal(data.rijen_gelezen)) + (env.teller?.gelezen ?? 0);
   const geschreven = Math.round(getal(data.rijen_geschreven)) + (env.teller?.n ?? 0) + 2;
   try {
-    await telDag(env, 'rondes', geschreven);
+    await telDag(env, 'scraper', gelezen, geschreven, 1);
   } catch (e) {
-    console.error('Telling van de geschreven rijen mislukt:', e);     // de ronde zelf is wel af
+    console.error('Telling van de rijen mislukt:', e);     // de ronde zelf is wel af
   }
   const cacheGeleegd = await leegCache(ctx);
-  return antwoord({ ok: true, ronde, cache_geleegd: cacheGeleegd, rijen_geschreven: geschreven });
+  return antwoord({ ok: true, ronde, cache_geleegd: cacheGeleegd,
+    rijen_gelezen: gelezen, rijen_geschreven: geschreven });
 }
 
 /* ───────────────────────── wat wij missen: eigen artikelen en koppelingen ───────────────────────── */
 
-/** Alle artikelen die de scraper op een eigen site zag staan (niet alleen de meest gelezen). */
+const INTRO_MAX = 320;                 // tekens van de intro die bewaard worden
+const ZONDER_INTRO_MAX = 30;           // hooguit zoveel adressen terug om de intro van op te halen
+
+/** Alle artikelen die de scraper op een eigen site zag staan (niet alleen de meest gelezen).
+ *
+ * Per artikel mag de scraper de intro en de trefwoorden meesturen (uit de feed van de omroep).
+ * Die gaan naar eigen_tekst en worden alleen geschreven als ze nieuw of anders zijn. Het antwoord
+ * noemt in `zonder_intro` de artikelen van deze ronde waar nog niets van bekend is: daarvan haalt
+ * de scraper de intro van de artikelpagina en stuurt die na met `alleen_tekst: true`. Dan wordt
+ * alleen eigen_tekst bijgewerkt; een lege intro telt dan als "geprobeerd, stond er niet". */
 async function ontvangEigen(env, data) {
   const ronde = data.ronde;
   if (typeof ronde !== 'string' || !RONDE_PATROON.test(ronde)) {
@@ -738,13 +949,15 @@ async function ontvangEigen(env, data) {
   const regio = tekst(data.regio, 20);
   if (!siteId || !/^[a-z0-9_]+$/.test(siteId)) return fout(400, 'site_id ontbreekt.');
   if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const alleenTekst = data.alleen_tekst === true;
 
   const rijen = [];
+  const teksten = [];
   const gezien = new Set();
   for (const a of Array.isArray(data.artikelen) ? data.artikelen.slice(0, 400) : []) {
     const url = tekst(a?.url, 1000);
     const titel = tekst(a?.titel, 500);
-    if (!url || !titel || !/^https?:\/\//i.test(url)) continue;
+    if (!url || !/^https?:\/\//i.test(url) || (!titel && !alleenTekst)) continue;
     const sleutel = `${siteId}|${tekst(a.publisher_id, 200) || url}`;
     if (gezien.has(sleutel)) continue;
     gezien.add(sleutel);
@@ -753,24 +966,66 @@ async function ontvangEigen(env, data) {
       sleutel, url, titel, sectie: tekst(a.sectie, 80),
       publicatie_tijd: publicatie && RONDE_PATROON.test(publicatie) ? publicatie : null,
     });
+    const intro = tekst(a.intro, INTRO_MAX) ?? '';
+    const trefwoorden = (Array.isArray(a.trefwoorden) ? a.trefwoorden : [])
+      .map((t) => tekst(t, 60)).filter(Boolean).slice(0, 12).join(' | ').slice(0, 400);
+    // Zonder intro en zonder trefwoorden valt er niets te bewaren, behalve als de scraper de
+    // artikelpagina net gelezen heeft: dan onthouden we dat er niets stond.
+    if (intro || trefwoorden || alleenTekst) teksten.push({ sleutel, intro, trefwoorden });
   }
-  if (rijen.length === 0) return antwoord({ ok: true, site_id: siteId, opgeslagen: 0 });
+  if (rijen.length === 0) return antwoord({ ok: true, site_id: siteId, opgeslagen: 0, zonder_intro: [] });
 
-  tel(env, await env.DB.prepare(
-    `INSERT INTO eigen_artikelen (sleutel, site_id, regio, url, titel, sectie, publicatie_tijd,
-                                  eerste_gezien, laatste_gezien)
-     SELECT json_extract(j.value, '$.sleutel'), ?2, ?3, json_extract(j.value, '$.url'),
-            json_extract(j.value, '$.titel'), json_extract(j.value, '$.sectie'),
-            json_extract(j.value, '$.publicatie_tijd'), ?4, ?4
-     FROM json_each(?1) AS j
-     WHERE true
-     ON CONFLICT(sleutel) DO UPDATE SET
-       url = excluded.url, titel = excluded.titel,
-       sectie = COALESCE(excluded.sectie, eigen_artikelen.sectie),
-       publicatie_tijd = COALESCE(excluded.publicatie_tijd, eigen_artikelen.publicatie_tijd),
-       laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)`,
-  ).bind(JSON.stringify(rijen), siteId, regio, ronde).run());
-  return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length });
+  const opdrachten = [];
+  if (!alleenTekst) {
+    opdrachten.push(env.DB.prepare(
+      `INSERT INTO eigen_artikelen (sleutel, site_id, regio, url, titel, sectie, publicatie_tijd,
+                                    eerste_gezien, laatste_gezien)
+       SELECT json_extract(j.value, '$.sleutel'), ?2, ?3, json_extract(j.value, '$.url'),
+              json_extract(j.value, '$.titel'), json_extract(j.value, '$.sectie'),
+              json_extract(j.value, '$.publicatie_tijd'), ?4, ?4
+       FROM json_each(?1) AS j
+       WHERE true
+       ON CONFLICT(sleutel) DO UPDATE SET
+         url = excluded.url, titel = excluded.titel,
+         sectie = COALESCE(excluded.sectie, eigen_artikelen.sectie),
+         publicatie_tijd = COALESCE(excluded.publicatie_tijd, eigen_artikelen.publicatie_tijd),
+         laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)`,
+    ).bind(JSON.stringify(rijen), siteId, regio, ronde));
+  }
+  if (teksten.length > 0) {
+    // Alleen schrijven wat nieuw of anders is: de feed stuurt elke ronde dezelfde vijftig
+    // artikelen, en elke geschreven rij telt mee voor de daggrens van de database. Een lege
+    // waarde overschrijft nooit iets wat er al staat. ?3 is 1 als de scraper de artikelpagina
+    // gelezen heeft: dat onthouden we, ook als er niets bruikbaars op stond.
+    opdrachten.push(env.DB.prepare(
+      `INSERT INTO eigen_tekst (sleutel, intro, trefwoorden, pagina_gelezen, bijgewerkt)
+       SELECT json_extract(j.value, '$.sleutel'), json_extract(j.value, '$.intro'),
+              json_extract(j.value, '$.trefwoorden'), ?3, ?2
+       FROM json_each(?1) AS j
+       WHERE true
+       ON CONFLICT(sleutel) DO UPDATE SET
+         intro = CASE WHEN excluded.intro != '' THEN excluded.intro ELSE eigen_tekst.intro END,
+         trefwoorden = CASE WHEN excluded.trefwoorden != '' THEN excluded.trefwoorden ELSE eigen_tekst.trefwoorden END,
+         pagina_gelezen = MAX(excluded.pagina_gelezen, eigen_tekst.pagina_gelezen),
+         bijgewerkt = excluded.bijgewerkt
+       WHERE (excluded.intro != '' AND excluded.intro != eigen_tekst.intro)
+          OR (excluded.trefwoorden != '' AND excluded.trefwoorden != eigen_tekst.trefwoorden)
+          OR excluded.pagina_gelezen > eigen_tekst.pagina_gelezen`,
+    ).bind(JSON.stringify(teksten), ronde, alleenTekst ? 1 : 0));
+  }
+  if (opdrachten.length > 0) await env.DB.batch(opdrachten);
+  if (alleenTekst) return antwoord({ ok: true, site_id: siteId, opgeslagen: teksten.length, zonder_intro: [] });
+
+  // Welke artikelen van deze ronde hebben nog geen intro, en is hun pagina ook nog niet gelezen?
+  // De nieuwste eerst: die staan nu in de lijsten van de concurrenten.
+  const zonder = await env.DB.prepare(
+    `SELECT e.url, e.titel, substr(e.sleutel, ?3) AS publisher_id
+     FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+     WHERE e.site_id = ?1 AND e.laatste_gezien = ?2
+       AND (t.sleutel IS NULL OR (t.intro = '' AND t.pagina_gelezen = 0))
+     ORDER BY COALESCE(e.publicatie_tijd, e.eerste_gezien) DESC LIMIT ${ZONDER_INTRO_MAX}`,
+  ).bind(siteId, ronde, siteId.length + 2).all();
+  return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length, zonder_intro: zonder.results });
 }
 
 /** Wat de koppelaar nodig heeft: recente verhalen van concurrenten en onze eigen artikelen. */
@@ -785,14 +1040,16 @@ async function koppelstof(env, url) {
        FROM artikelen a
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        WHERE a.id IN (
-         SELECT DISTINCT p.artikel_id FROM posities p JOIN sites s ON s.site_id = p.site_id
+         SELECT DISTINCT p.artikel_id FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
          WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2)
        LIMIT 3000`,
     ).bind(regio, urenGeleden(KOPPEL_UREN)),
+    // De intro en de trefwoorden gaan mee: de koppelaar gebruikt ze als extra bewijs
     db.prepare(
-      `SELECT id, titel, url, sectie, publicatie_tijd, eerste_gezien
-       FROM eigen_artikelen WHERE regio = ?1 AND laatste_gezien >= ?2
-       ORDER BY laatste_gezien DESC LIMIT 6000`,
+      `SELECT e.id, e.titel, e.url, e.sectie, e.publicatie_tijd, e.eerste_gezien, t.intro, t.trefwoorden
+       FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+       WHERE e.regio = ?1 AND e.laatste_gezien >= ?2
+       ORDER BY e.laatste_gezien DESC LIMIT 6000`,
     ).bind(regio, dagenGeleden(EIGEN_DAGEN)),
   ]);
   return antwoord({ regio, concurrent: concurrent.results, eigen: eigen.results });
@@ -816,7 +1073,7 @@ async function ontvangKoppelingen(env, data) {
   }
   const nu = isoZonderMillis(new Date());
   if (rijen.length > 0) {
-    tel(env, await env.DB.prepare(
+    await env.DB.prepare(
       `INSERT INTO oordelen (artikel_id, regio, eigen_id, score, oordeel, bijgewerkt)
        SELECT json_extract(j.value, '$.artikel_id'), ?3, json_extract(j.value, '$.eigen_id'),
               json_extract(j.value, '$.score'), json_extract(j.value, '$.oordeel'), ?2
@@ -825,7 +1082,7 @@ async function ontvangKoppelingen(env, data) {
        ON CONFLICT(artikel_id, regio) DO UPDATE SET
          eigen_id = excluded.eigen_id, score = excluded.score, oordeel = excluded.oordeel,
          bijgewerkt = excluded.bijgewerkt`,
-    ).bind(JSON.stringify(rijen), nu, regio).run());
+    ).bind(JSON.stringify(rijen), nu, regio).run();
   }
   await zetMeta(env, `gekoppeld_${regio}`, nu);
   return antwoord({ ok: true, opgeslagen: rijen.length });
@@ -878,18 +1135,18 @@ async function ontvangKansen(env, data) {
     const n = Number(waarde);
     return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
   };
-  const lijst = [];
-  for (const k of Array.isArray(data.kansen) ? data.kansen.slice(0, 40) : []) {
+  // Eén kans of onderwerp nalopen. Bij een onderwerp kan het oordeel ook 'gehad' zijn.
+  const schoon = (k, oordelen) => {
     const titel = tekst(k?.titel, 300);
     const url = alleenWeb(k?.url);
-    if (!titel || !url) continue;
-    lijst.push({
+    if (!titel || !url) return null;
+    return {
       punten: Math.round(getal(k.punten, 100000) * 10) / 10,
       titel,
       url,
       premium: Boolean(k.premium),
       bron: tekst(k.bron, 120),
-      oordeel: k.oordeel === 'twijfel' ? 'twijfel' : 'gemist',
+      oordeel: oordelen.includes(k.oordeel) ? k.oordeel : 'gemist',
       eigen: k.eigen && tekst(k.eigen.titel, 300) && alleenWeb(k.eigen.url)
         ? { titel: tekst(k.eigen.titel, 300), url: alleenWeb(k.eigen.url) } : null,
       sinds: RONDE_PATROON.test(k.sinds || '') ? k.sinds : null,
@@ -902,14 +1159,26 @@ async function ontvangKansen(env, data) {
       ook: (Array.isArray(k.ook) ? k.ook : []).slice(0, 6).map((o) => ({
         titel: tekst(o?.titel, 300), url: alleenWeb(o?.url), bron: tekst(o?.bron, 120),
       })).filter((o) => o.titel && o.url),
-    });
-  }
+    };
+  };
+  const lijst = (Array.isArray(data.kansen) ? data.kansen.slice(0, 40) : [])
+    .map((k) => schoon(k, ['twijfel', 'gemist'])).filter(Boolean);
+  const berekend = isoZonderMillis(new Date());
   await zetMeta(env, `kansen_${regio}`, {
-    berekend: isoZonderMillis(new Date()),
+    berekend,
     verhalen: Math.round(getal(data.verhalen, 100000)),
     kansen: lijst,
   });
-  return antwoord({ ok: true, bewaard: lijst.length });
+  // Alle onderwerpen die nu in de lijsten staan, ook wat wij al hebben: voor het Nu-scherm en het
+  // bord per verhaal. Een scraper van voor deze uitbreiding stuurt ze niet mee; dan blijft staan
+  // wat er stond.
+  let alle = null;
+  if (Array.isArray(data.onderwerpen)) {
+    alle = data.onderwerpen.slice(0, ONDERWERPEN_MAX)
+      .map((k) => schoon(k, ['gehad', 'twijfel', 'gemist'])).filter(Boolean);
+    await zetMeta(env, `onderwerpen_${regio}`, { berekend, onderwerpen: alle });
+  }
+  return antwoord({ ok: true, bewaard: lijst.length, onderwerpen: alle ? alle.length : null });
 }
 
 async function kansen(env, url) {
@@ -917,6 +1186,15 @@ async function kansen(env, url) {
   if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
   const bewaard = await leesMeta(env, `kansen_${regio}`);
   return json({ regio, berekend: null, verhalen: 0, kansen: [], ...(bewaard ?? {}) }, 200, CACHE_KOPPEN);
+}
+
+/** Elk onderwerp dat nu in de lijsten van een regio staat, één keer, op volgorde van hoe breed het
+    gelezen wordt. Berekend door de scraper aan het eind van elke ronde (kansen.py). */
+async function onderwerpen(env, url) {
+  const regio = url.searchParams.get('regio') || '';
+  if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const bewaard = await leesMeta(env, `onderwerpen_${regio}`);
+  return json({ regio, berekend: null, onderwerpen: [], ...(bewaard ?? {}) }, 200, CACHE_KOPPEN);
 }
 
 /* ───────────────────────── rondes starten ───────────────────────── */
@@ -986,6 +1264,7 @@ async function bewaakRondes(env, ctx, moment) {
   // Het statusscherm wordt uren bewaard en pas ververst als er een ronde binnenkomt. Mislukt het
   // starten, dan komt er geen ronde en zou de melding nooit te zien zijn. Daarom hier verversen.
   if (ctx) await leegCache(ctx);
+  return true;        // er is een start geprobeerd: het alarm kijkt dan meteen
 }
 
 /* ───────────────────────── het alarm ───────────────────────── */
@@ -1000,14 +1279,17 @@ async function bewaakRondes(env, ctx, moment) {
  * GitHub de sleutel waarmee de Worker workflows start, dan komt de melding langs die kant.
  */
 const ALARM_START_WACHT_MINUTEN = 30;
+// Zonder nieuwe meting kijkt het alarm hooguit om het half uur opnieuw
+const ALARM_RUST_MINUTEN = 28;
 
 async function alarmStand(env, nu) {
   const db = env.DB;
-  const [laatste, rondes, groot, meta] = await db.batch([
+  const [laatste, rondes, groot, meta, telling] = await db.batch([
     db.prepare('SELECT ronde FROM scrape_log ORDER BY id DESC LIMIT 1'),
     db.prepare('SELECT ronde, duur_seconden FROM rondes ORDER BY ronde DESC LIMIT 2'),
     db.prepare("SELECT naam, laatste_poging, laatste_tijdstip FROM sites WHERE ritme = '2u'"),
-    db.prepare("SELECT sleutel, waarde FROM meta WHERE sleutel IN ('start', 'archief', 'database_bytes', 'alarm', 'geschreven')"),
+    db.prepare("SELECT sleutel, waarde FROM meta WHERE sleutel IN ('start', 'archief', 'database_bytes', 'alarm')"),
+    tellingOpdracht(db),
   ]);
   const m = {};
   for (const r of meta.results) {
@@ -1029,22 +1311,42 @@ async function alarmStand(env, nu) {
     archief: m.archief ?? null,
     databaseProcent: Number.isFinite(bytes) && bytes > 0 ? (bytes / D1_GRATIS_MAX_BYTES) * 100 : null,
     bewaarDagen: bewaarDagen(env),
-    // Geschreven rijen vandaag (UTC) en gisteren, tegen de gratis grens per dag
+    // Gelezen en geschreven rijen: vandaag (UTC) en de laatste hele dag, tegen de gratis grens
     rijen: (() => {
-      const g = geschrevenSamenvatting(m.geschreven, nu);
-      const heel = g.dagen.filter((d) => d.dag < g.vandaag.dag && (!g.sinds || d.dag > g.sinds.slice(0, 10)));
-      return { vandaag: g.vandaag.totaal, vorige: heel.at(-1)?.totaal ?? null, grens: g.grens };
+      const t = tellingSamenvatting(telling.results, nu);
+      const per = (wat) => ({ vandaag: t.vandaag[wat], vorige: t.vorige?.[wat] ?? null, grens: t.grens[wat] });
+      return { gelezen: per('gelezen'), geschreven: per('geschreven') };
     })(),
   };
   const vorig = m.alarm && typeof m.alarm === 'object' ? m.alarm : {};
   return { vorig, ...alarmWerkBij(vorig, alarmProblemen(stand, nu), nu) };
 }
 
-async function bewaakAlarm(env, ctx, moment) {
+async function bewaakAlarm(env, ctx, moment, nuKijken = false) {
   const nu = Number.isFinite(moment) && moment > 0 ? moment : Date.now();
+  // Elke tien minuten alles nalopen kostte bijna honderdduizend gelezen rijen per dag. Daarom
+  // eerst twee rijen lezen. Alles nalopen gebeurt alleen als er iets veranderd kan zijn: er is
+  // een meting bijgekomen, de bewaker probeerde net een ronde te starten, het is te lang stil
+  // (en dat stond nog niet open), of de vorige keer is ALARM_RUST_MINUTEN geleden.
+  const [laatsteMeting, vorigeStand] = await Promise.all([
+    env.DB.prepare('SELECT ronde FROM scrape_log ORDER BY id DESC LIMIT 1').first(),
+    leesMeta(env, 'alarm'),
+  ]);
+  const gekeken = vorigeStand?.gekeken ?? null;
+  const sindsGekeken = gekeken?.tijd ? (nu - Date.parse(gekeken.tijd)) / 60000 : Infinity;
+  const stilte = laatsteMeting?.ronde ? (nu - Date.parse(laatsteMeting.ronde)) / 60000 : Infinity;
+  const nieuwStil = !inNachtpauze(nu) && stilte >= ALARM_STIL_MINUTEN && !vorigeStand?.open?.stil;
+  if (!nuKijken && !nieuwStil && gekeken && gekeken.ronde === (laatsteMeting?.ronde ?? null)
+      && sindsGekeken >= 0 && sindsGekeken < ALARM_RUST_MINUTEN) return;
+
+  const voor = env.teller?.gelezen ?? 0;
   const { vorig, open, dicht, melden, veranderd } = await alarmStand(env, nu);
-  const bewaar = { ...vorig, open, dicht };
-  let schrijven = veranderd;
+  const bewaar = {
+    ...vorig, open, dicht,
+    gekeken: { tijd: isoZonderMillis(new Date(nu)), ronde: laatsteMeting?.ronde ?? null },
+  };
+  // De stand gaat nu elke keer terug de database in (wanneer er gekeken is hoort daarbij)
+  let schrijven = true;
 
   // Iets te melden: de workflow starten die de mail veroorzaakt. Niet vaker dan eens per half uur,
   // want de workflow moet eerst de kans krijgen om op te halen wat er te melden is.
@@ -1078,6 +1380,11 @@ async function bewaakAlarm(env, ctx, moment) {
     await zetMeta(env, 'alarm', bewaar);
     // Het statusscherm wordt bewaard tot er een ronde binnenkomt; bij een storing komt die niet
     if (veranderd && ctx) await leegCache(ctx);
+  }
+  try {
+    await telDag(env, 'bewaker', (env.teller?.gelezen ?? 0) - voor + 2, 2);
+  } catch (e) {
+    console.error('Telling van de bewaker mislukt:', e);
   }
 }
 
@@ -1173,8 +1480,15 @@ async function archiefstof(env, url) {
   }
 
   if (tijdvak) {
+    // Van tijdstip naar het volgende tijdstip springen in de index, in plaats van alle plekken
+    // van de dag te lezen om er een stuk of tien rondes uit te halen
     const rondes = await db.prepare(
-      'SELECT DISTINCT tijdstip FROM posities WHERE tijdstip >= ?1 AND tijdstip < ?2 ORDER BY tijdstip',
+      `WITH RECURSIVE stap(tijdstip) AS (
+         SELECT MIN(tijdstip) FROM posities WHERE tijdstip >= ?1 AND tijdstip < ?2
+         UNION ALL
+         SELECT (SELECT MIN(p.tijdstip) FROM posities p WHERE p.tijdstip > stap.tijdstip AND p.tijdstip < ?2)
+         FROM stap WHERE stap.tijdstip IS NOT NULL)
+       SELECT tijdstip FROM stap WHERE tijdstip IS NOT NULL ORDER BY tijdstip`,
     ).bind(van, tot).all();
     return antwoord({ van, tot, rondes: rondes.results.map((r) => r.tijdstip) });
   }
@@ -1199,16 +1513,16 @@ async function meldArchief(env, data) {
 
 async function nachtwerk(env, ctx) {
   const verslag = await schoonOp(env);
-  for (const regio of REGIOS) {
-    try {
-      await berekenPatronen(env, regio);
-    } catch (e) {
-      console.error(`Patronen voor ${regio} mislukt:`, e);
-    }
-  }
-  // Alles wat deze nacht schreef (het verwijderen, de verslagen en de patronen per regio)
+  // De patronen werden hier tot 23 december 2026 voor elke regio vooruit berekend. Dat las elke
+  // nacht miljoenen rijen, ook voor regio's waar niemand naar keek, en was die dag de helft van
+  // wat Cloudflare gratis laat lezen. Nu rekent /api/patronen ze uit als iemand het scherm opent
+  // en ze ouder zijn dan PATRONEN_HOUDBAAR_UUR.
+  // Alles wat deze nacht schreef (het verwijderen en de verslagen)
   try {
-    await telDag(env, 'opschonen', (env.teller?.n ?? verslag.rijen_geschreven) + 2);
+    await telDag(env, 'nacht', env.teller?.gelezen ?? 0, (env.teller?.n ?? verslag.rijen_geschreven) + 2);
+    // Tellingen van meer dan tien dagen terug weggooien
+    await env.DB.prepare("DELETE FROM meta WHERE sleutel >= 'telling_' AND sleutel < ?1")
+      .bind(`telling_${utcDag(Date.now() - TELLING_DAGEN * 86400000)}`).run();
   } catch (e) {
     console.error('Telling van het opschonen mislukt:', e);
   }
@@ -1232,10 +1546,13 @@ async function schoonOp(env) {
     db.prepare('DELETE FROM gepubliceerd WHERE eerste_gezien < ?1').bind(grens),
     db.prepare('DELETE FROM oordelen WHERE artikel_id NOT IN (SELECT id FROM artikelen)'),
     db.prepare('DELETE FROM gebruik WHERE dag < ?1').bind(dagTerug(GEBRUIK_BEWAAR_DAGEN)),
+    db.prepare('DELETE FROM gebruik_tel WHERE dag < ?1').bind(dagTerug(TELLING_BEWAAR_DAGEN)),
+    // Als laatste, zodat de volgorde hierboven gelijk blijft: de intro's van eigen artikelen die weg zijn
+    db.prepare('DELETE FROM eigen_tekst WHERE sleutel NOT IN (SELECT sleutel FROM eigen_artikelen)'),
   ]);
   const [pos, art, log, rondes, , eigen, koppel] = verwijderen;
-  // Verwijderen telt bij Cloudflare ook als schrijven, met de indexen erbij
-  const geschreven = tel(env, verwijderen);
+  // Verwijderen telt bij Cloudflare ook als schrijven
+  const geschreven = verwijderen.reduce((som, u) => som + (Number(u?.meta?.rows_written) || 0), 0);
   const tellingen = await db.batch([
     db.prepare('SELECT COUNT(*) AS n FROM posities'),
     db.prepare('SELECT COUNT(*) AS n FROM artikelen'),
@@ -1271,55 +1588,76 @@ async function schoonOp(env) {
 async function berekenPatronen(env, regio) {
   const vanaf = dagenGeleden(bewaarDagen(env));
   const db = env.DB;
-  const [verhalen, rubrieken, bronnen, bereik] = await db.batch([
+  // Elke opdracht begint bij de bronnen van de regio (CROSS JOIN legt die volgorde vast) en leest
+  // per bron alleen zijn eigen plekken. Zonder dat begint SQLite bij alle plekken van alle
+  // regio's: dat kostte op 23 december 2026 per regio ruim 300.000 gelezen rijen, ook voor een
+  // regio zonder bronnen. De artikelen worden pas opgezocht als de plekken per verhaal zijn
+  // opgeteld, dus één keer per verhaal en niet één keer per plek.
+  const [verhalen, rubrieken, bronnen] = await db.batch([
     db.prepare(
       `WITH per_bron AS (
          SELECT p.artikel_id, p.site_id,
                 COUNT(*) * (CASE s.ritme WHEN '2u' THEN 2 WHEN '8u' THEN 8 WHEN '24u' THEN 24 ELSE 6 END) AS uren,
                 MIN(p.positie) AS beste, MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste
-         FROM posities p JOIN sites s ON s.site_id = p.site_id
+         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
          WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
-         GROUP BY p.artikel_id, p.site_id)
+         GROUP BY p.artikel_id, p.site_id),
+       per_verhaal AS (
+         SELECT b.artikel_id, MAX(b.uren) AS uren, COUNT(*) AS bronnen, MIN(b.beste) AS beste,
+                MIN(b.eerste) AS eerste, MAX(b.laatste) AS laatste
+         FROM per_bron b
+         GROUP BY b.artikel_id ORDER BY uren DESC, bronnen DESC, beste LIMIT 40)
        SELECT a.id, a.titel, a.url, a.uitgever, a.sectie, a.premium,
-              MAX(b.uren) AS uren, COUNT(*) AS bronnen, MIN(b.beste) AS beste,
-              MIN(b.eerste) AS eerste, MAX(b.laatste) AS laatste
-       FROM per_bron b JOIN artikelen a ON a.id = b.artikel_id
-       GROUP BY a.id ORDER BY uren DESC, bronnen DESC, beste LIMIT 40`,
+              v.uren, v.bronnen, v.beste, v.eerste, v.laatste
+       FROM per_verhaal v JOIN artikelen a ON a.id = v.artikel_id
+       ORDER BY v.uren DESC, v.bronnen DESC, v.beste`,
     ).bind(regio, vanaf),
     db.prepare(
-      `SELECT COALESCE(a.sectie, 'onbekend') AS rubriek, s.soort,
-              COUNT(*) AS plekken, COUNT(DISTINCT a.id) AS verhalen
-       FROM posities p JOIN sites s ON s.site_id = p.site_id
-       JOIN artikelen a ON a.id = p.artikel_id
-       WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
-       GROUP BY rubriek, s.soort ORDER BY plekken DESC LIMIT 60`,
+      `WITH per_soort AS (
+         SELECT p.artikel_id, s.soort, COUNT(*) AS plekken
+         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
+         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
+         GROUP BY p.artikel_id, s.soort)
+       SELECT COALESCE(a.sectie, 'onbekend') AS rubriek, b.soort,
+              SUM(b.plekken) AS plekken, COUNT(*) AS verhalen
+       FROM per_soort b JOIN artikelen a ON a.id = b.artikel_id
+       GROUP BY rubriek, b.soort ORDER BY plekken DESC LIMIT 60`,
     ).bind(regio, vanaf),
     db.prepare(
-      `SELECT s.site_id, s.naam, s.soort, s.ritme,
-              COUNT(DISTINCT p.tijdstip) AS metingen, COUNT(DISTINCT p.artikel_id) AS verhalen,
-              COUNT(*) AS plekken, SUM(a.premium) AS premium_plekken,
-              MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste
-       FROM posities p JOIN sites s ON s.site_id = p.site_id
-       JOIN artikelen a ON a.id = p.artikel_id
-       WHERE s.regio = ?1 AND p.tijdstip >= ?2
-       GROUP BY s.site_id ORDER BY s.volgorde`,
-    ).bind(regio, vanaf),
-    db.prepare(
-      `SELECT MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste, COUNT(*) AS plekken
-       FROM posities p JOIN sites s ON s.site_id = p.site_id
-       WHERE s.regio = ?1 AND p.tijdstip >= ?2`,
+      `WITH per_bron AS (
+         SELECT p.site_id, p.artikel_id, COUNT(*) AS plekken,
+                MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste
+         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
+         WHERE s.regio = ?1 AND p.tijdstip >= ?2
+         GROUP BY p.site_id, p.artikel_id),
+       per_site AS (
+         SELECT b.site_id, COUNT(*) AS verhalen, SUM(b.plekken) AS plekken,
+                SUM(b.plekken * a.premium) AS premium_plekken,
+                MIN(b.eerste) AS eerste, MAX(b.laatste) AS laatste
+         FROM per_bron b JOIN artikelen a ON a.id = b.artikel_id
+         GROUP BY b.site_id)
+       SELECT s.site_id, s.naam, s.soort, s.ritme,
+              (SELECT COUNT(DISTINCT p2.tijdstip) FROM posities p2
+               WHERE p2.site_id = s.site_id AND p2.tijdstip >= ?2) AS metingen,
+              t.verhalen, t.plekken, t.premium_plekken, t.eerste, t.laatste
+       FROM per_site t JOIN sites s ON s.site_id = t.site_id
+       ORDER BY s.volgorde`,
     ).bind(regio, vanaf),
   ]);
+  // Het bereik van de hele regio volgt uit de bronnen; daar hoeft geen eigen opdracht voor
+  const perBron = bronnen.results;
+  const eersten = perBron.map((b) => b.eerste).filter(Boolean).sort();
+  const laatsten = perBron.map((b) => b.laatste).filter(Boolean).sort();
   const uitkomst = {
     regio,
     berekend_op: isoZonderMillis(new Date()),
     bewaar_dagen: bewaarDagen(env),
-    eerste_meting: bereik.results[0]?.eerste ?? null,
-    laatste_meting: bereik.results[0]?.laatste ?? null,
-    plekken: bereik.results[0]?.plekken ?? 0,
+    eerste_meting: eersten[0] ?? null,
+    laatste_meting: laatsten.at(-1) ?? null,
+    plekken: perBron.reduce((som, b) => som + (Number(b.plekken) || 0), 0),
     verhalen: verhalen.results.map((v) => ({ ...v, premium: v.premium === 1 })),
     rubrieken: rubrieken.results,
-    bronnen: bronnen.results,
+    bronnen: perBron,
   };
   await zetMeta(env, `patronen_${regio}`, uitkomst);
   return uitkomst;
@@ -1329,7 +1667,7 @@ async function berekenPatronen(env, regio) {
 
 async function status(env) {
   const db = env.DB;
-  const [rondes, fouten, aantalSites, meta, eigen, perDag, week, maand, perRegio] = await db.batch([
+  const [rondes, fouten, aantalSites, meta, eigen, perDag, week, maand, perRegio, telling] = await db.batch([
     db.prepare('SELECT * FROM rondes ORDER BY ronde DESC LIMIT 36'),
     db.prepare(
       `SELECT site_id, naam, regio, laatste_poging, laatste_tijdstip, laatste_fout
@@ -1338,13 +1676,14 @@ async function status(env) {
     db.prepare('SELECT COUNT(*) AS n FROM sites'),
     db.prepare(
       `SELECT sleutel, waarde FROM meta
-       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start', 'uit', 'alarm',
-                         'geschreven')
+       WHERE sleutel IN ('database_bytes', 'laatste_opschoning', 'archief', 'start', 'uit', 'alarm')
           OR substr(sleutel, 1, 10) = 'gekoppeld_'`,
     ),
     db.prepare(
-      `SELECT site_id, regio, COUNT(*) AS artikelen, MAX(laatste_gezien) AS laatste_gezien
-       FROM eigen_artikelen GROUP BY site_id ORDER BY regio, site_id`,
+      `SELECT e.site_id, e.regio, COUNT(*) AS artikelen, MAX(e.laatste_gezien) AS laatste_gezien,
+              SUM(CASE WHEN t.intro != '' THEN 1 ELSE 0 END) AS met_intro
+       FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+       GROUP BY e.site_id ORDER BY e.regio, e.site_id`,
     ),
     db.prepare(
       `SELECT dag, COUNT(*) AS apparaten, SUM(tv) AS tv FROM gebruik
@@ -1356,6 +1695,7 @@ async function status(env) {
       `SELECT regio, COUNT(DISTINCT apparaat) AS apparaten FROM gebruik
        WHERE dag >= ?1 GROUP BY regio ORDER BY apparaten DESC`,
     ).bind(dagTerug(29)),
+    tellingOpdracht(db),
   ]);
   const vandaag = nederlandseDag();
   const m = {};
@@ -1399,8 +1739,8 @@ async function status(env) {
     uit: uitSamenvatting(m.uit),
     // Het alarm: welke problemen open staan, of ze gemeld zijn en wanneer er is gekeken
     alarm: alarmSamenvatting(m.alarm),
-    // Hoeveel rijen er per dag (UTC) naar de database zijn geschreven, tegen de gratis grens
-    geschreven: geschrevenSamenvatting(m.geschreven),
+    // Hoeveel rijen er per dag (UTC) gelezen en geschreven zijn, tegen de gratis grenzen
+    rijen: tellingSamenvatting(telling.results),
   };
 }
 
@@ -1451,7 +1791,6 @@ async function ontvangUit(env, ctx, data) {
     const uitkomst = await env.DB.prepare(
       'DELETE FROM sites WHERE site_id IN (SELECT value FROM json_each(?1))',
     ).bind(JSON.stringify(ids)).run();
-    tel(env, uitkomst);
     verwijderd = uitkomst.meta?.changes ?? 0;
   }
   await zetMeta(env, 'uit', {
@@ -1527,7 +1866,7 @@ async function missen(env, url) {
          SELECT p.artikel_id, COUNT(DISTINCT p.site_id) AS bronnen, MIN(p.positie) AS beste,
                 MAX(p.tijdstip) AS laatste, GROUP_CONCAT(DISTINCT s.naam) AS namen,
                 MAX(CASE WHEN p.tijdstip = s.laatste_tijdstip THEN 1 ELSE 0 END) AS nu
-         FROM posities p JOIN sites s ON s.site_id = p.site_id
+         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
          WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
          GROUP BY p.artikel_id)
        SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien,
@@ -1587,7 +1926,7 @@ async function nu(env, url) {
       `SELECT s.site_id, p.positie, a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever,
               a.publicatie_tijd, a.eerste_gezien
        FROM sites s
-       JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = s.laatste_tijdstip
+       CROSS JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = s.laatste_tijdstip
        JOIN artikelen a ON a.id = p.artikel_id
        WHERE (?1 = 'alle' OR s.regio = ?1)
        ORDER BY s.site_id, p.positie`,
@@ -1596,7 +1935,7 @@ async function nu(env, url) {
     db.prepare(
       `SELECT s.site_id, p.tijdstip, p.positie, p.artikel_id
        FROM sites s
-       JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = (
+       CROSS JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = (
          SELECT MAX(p2.tijdstip) FROM posities p2
          WHERE p2.site_id = s.site_id AND p2.tijdstip < s.laatste_tijdstip)
        WHERE (?1 = 'alle' OR s.regio = ?1)`,

@@ -25,6 +25,24 @@ class GeenLijst(Exception):
     Dat is een geldige uitkomst en geen storing: de ronde probeert het niet opnieuw."""
 
 
+class NietBinnen(Exception):
+    """De site liet de pagina zelf niet zien: er stond een wachtpagina of een controle voor. De
+    krant heeft zijn lijst dan gewoon, wij kregen hem alleen niet te lezen. Dat is een mislukte
+    poging en geen "geen lijst". De scraper omzeilt zo'n pagina niet; een volgende ronde probeert
+    het opnieuw."""
+
+
+# Zo heet een pagina die een site voor de echte pagina zet. Staat er niets op de pagina en heet hij
+# zo, dan is de uitkomst "niet binnengekomen" en niet "deze site toont geen lijst".
+WACHTPAGINA = ('even geduld', 'een ogenblik', 'just a moment', 'checking your browser', 'attention required',
+               'access denied', 'toegang geweigerd', 'are you a robot', 'ben je een robot', 'captcha')
+
+
+def is_wachtpagina(titel):
+    titel = ' '.join((titel or '').lower().split())
+    return any(woord in titel for woord in WACHTPAGINA)
+
+
 def net_adres(pagina_url, href):
     """Maakt van een (relatief) adres een heel adres zonder zoekdeel, met spaties en
     leestekens gecodeerd. '/Rotterdam & Regio/brand' wordt '/Rotterdam%20%26%20Regio/brand'."""

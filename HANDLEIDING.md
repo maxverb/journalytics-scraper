@@ -242,7 +242,7 @@ Goed om te weten:
 - Het archief wordt nooit naar een openbare repo geschreven. Vergeet je `JL_ARCHIEF_REPO`, dan
   schrijft de scraper niets weg en staat dat als storing op het statusscherm. De database bewaart
   30 dagen, dus er is ruim tijd om het te herstellen zonder een dag te missen.
-- Een ronde mag sinds 23 december 2026 vijf minuten bronnen toevoegen (`JL_DOEL_SECONDEN`, zonder
+- Een ronde mag sinds 25 december 2026 vijf minuten bronnen toevoegen (`JL_DOEL_SECONDEN`, zonder
   variabele 300). Heb je de variabele zelf ooit op een lager getal gezet, haal hem dan weg.
 - Een pull request van een onbekende start hier geen workflows met sleutels: `Scrapen` en
   `Worker uitrollen` lopen alleen op het schema, na een wijziging op `main` of met de hand.
@@ -298,6 +298,12 @@ Een omroep aansluiten gaat zo:
    `sites/platforms.py` die het blok "Meest gelezen" vindt. Zo'n site heeft meestal geen
    nieuwsfeed: de eigen artikelen komen dan van de voorpagina, en "wat wij missen" kan een verhaal
    noemen dat de omroep wel had maar dat al van de voorpagina af is.
+
+   Voor de vergelijking leest de scraper van elk eigen artikel ook de intro en de trefwoorden: uit
+   de feed, en anders van de artikelpagina. Daar hoef je niets voor te doen. Heeft de omroep wel
+   een feed maar op een ander adres dan `/rss/index.xml`, `/rss` of `/feed`, zet dat adres dan
+   bij de site als `"feed": "https://..."`. De proefronde laat bij "Eigen artikelen" zien wat er
+   gevonden is: waar de feed staat en hoeveel artikelen een intro hebben.
 2. **De bronnen** in `bronnen.py`, in `_bouw` onder de regio:
    - gemeentepagina's van een dagblad van DPG Media: een lijst met `(slug, naam)` en één regel met
      `_dpg`. De titels staan in `DPG_TITELS`. Bestaat een gemeentenaam twee keer in het land
@@ -361,8 +367,9 @@ Je krijgt een melding als:
 - een eigen site of de pagina van een grote stad al een dag geen lijst geeft;
 - het archief twee dagen of langer niet is weggeschreven;
 - een ronde langer dan negen minuten duurt, of de database voor 80 procent vol is;
-- er op één dag 80.000 of meer rijen naar de database zijn geschreven (gratis zijn er 100.000 per
-  dag; daarboven is de site de rest van de dag leeg).
+- er op één dag 80 procent of meer is gebruikt van wat Cloudflare gratis laat lezen (5 miljoen
+  rijen per dag) of schrijven (100.000 per dag). Boven de grens is de site de rest van de dag
+  leeg en mislukt elke ronde, tot 01:00.
 
 Een probleem dat blijft wordt herhaald: stilstand elke zes uur, de rest één of twee keer per dag.
 Op het statusscherm van de site staat onder *Rondes* wat er open staat en wanneer het gemeld is.

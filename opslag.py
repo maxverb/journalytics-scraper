@@ -22,14 +22,28 @@ class OpslagFout(Exception):
     pass
 
 
-# Hoeveel rijen de Worker in deze ronde naar de database schreef. De Worker meldt het per antwoord
-# in de kop X-Geschreven; aan het eind van de ronde gaat het totaal mee met /ingest/klaar. Zo
-# staat op het statusscherm hoeveel van de gratis 100.000 rijen per dag gebruikt zijn.
+# Hoeveel rijen de Worker in deze ronde las en schreef. De Worker meldt het per antwoord in de
+# koppen X-Gelezen en X-Geschreven; aan het eind van de ronde gaan de totalen mee met
+# /ingest/klaar. Zo staat op het statusscherm hoeveel er gebruikt is van wat Cloudflare gratis
+# per dag toelaat (5 miljoen gelezen en 100.000 geschreven rijen).
+gelezen = 0
 geschreven = 0
 
 
+def _tel(antwoord):
+    global gelezen, geschreven
+    for kop in ('X-Gelezen', 'X-Geschreven'):
+        try:
+            n = int(antwoord.headers.get(kop) or 0)
+        except ValueError:
+            n = 0
+        if kop == 'X-Gelezen':
+            gelezen += n
+        else:
+            geschreven += n
+
+
 def _post(pad, data, pogingen=3, methode='POST'):
-    global geschreven
     laatste = None
     for poging in range(1, pogingen + 1):
         try:
@@ -48,10 +62,7 @@ def _post(pad, data, pogingen=3, methode='POST'):
             if r.status_code < 500:
                 if not r.ok:
                     raise OpslagFout(f'Worker gaf {r.status_code}: {r.text[:300]}')
-                try:
-                    geschreven += int(r.headers.get('X-Geschreven') or 0)
-                except ValueError:
-                    pass
+                _tel(r)
                 return r.json()
             laatste = f'Worker gaf {r.status_code}: {r.text[:300]}'
         except requests.RequestException as e:
@@ -81,20 +92,27 @@ def rond_af(ronde, samenvatting):
     """Meldt dat de ronde klaar is. De Worker leegt dan zijn cache."""
     if not ACTIEF:
         return {'droogloop': True}
-    global geschreven
-    uit = _post('/ingest/klaar', {'ronde': ronde, **samenvatting, 'rijen_geschreven': geschreven})
-    geschreven = 0
+    global gelezen, geschreven
+    uit = _post('/ingest/klaar', {'ronde': ronde, **samenvatting,
+                                  'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
+    gelezen = geschreven = 0
     return uit
 
 
-def stuur_eigen(ronde, site, artikelen):
-    """Slaat op welke artikelen er op een eigen site staan."""
+def stuur_eigen(ronde, site, artikelen, alleen_tekst=False):
+    """Slaat op welke artikelen er op een eigen site staan, met hun intro en trefwoorden als die
+    bekend zijn. Het antwoord noemt in 'zonder_intro' de artikelen waarvan de Worker nog geen
+    intro heeft. Met alleen_tekst=True gaat het om intro's die van de artikelpagina zijn gelezen:
+    dan wordt alleen dat bijgewerkt."""
     if not ACTIEF or not artikelen:
         return {'opgeslagen': len(artikelen), 'droogloop': not ACTIEF}
-    return _post('/ingest/eigen', {
+    pakket = {
         'ronde': ronde, 'site_id': site['site_id'], 'regio': site['regio'],
         'artikelen': artikelen[:400],
-    })
+    }
+    if alleen_tekst:
+        pakket['alleen_tekst'] = True
+    return _post('/ingest/eigen', pakket)
 
 
 def haal_koppelstof(regio):
@@ -156,7 +174,12 @@ def haal_kansstof(regio):
     return _post(f'/ingest/kansstof?regio={regio}', None, methode='GET')
 
 
-def stuur_kansen(regio, kansen, verhalen):
+def stuur_kansen(regio, kansen, verhalen, onderwerpen=None):
+    """De kansenlijst van een regio, en (als ze zijn uitgerekend) alle onderwerpen die nu in de
+    lijsten staan. `verhalen` is het aantal onderwerpen, `onderwerpen` de lijst zelf."""
     if not ACTIEF:
         return {'droogloop': True}
-    return _post('/ingest/kansen', {'regio': regio, 'kansen': kansen, 'verhalen': verhalen})
+    pakket = {'regio': regio, 'kansen': kansen, 'verhalen': verhalen}
+    if onderwerpen is not None:
+        pakket['onderwerpen'] = onderwerpen
+    return _post('/ingest/kansen', pakket)

@@ -44,7 +44,7 @@ import dagarchief
 from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, concern_naam, drang, groep_voor, kies_bronnen,
                      plekken, uitgezet)
 from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toestemming
-from sites.lijst import GeenLijst
+from sites.lijst import GeenLijst, is_wachtpagina
 
 MAX_SECONDEN = int(os.environ.get('JL_MAX_SECONDEN', '600'))
 DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '300'))
@@ -58,12 +58,16 @@ def _aan(naam):
 DEBUG_MAP = os.environ.get('JL_DEBUG_MAP', 'debug')
 
 
+def _pagina_van(bron):
+    """De pagina die het laatst voor deze bron is opgehaald, met de browser of zonder."""
+    return next((p for p in (laatste_pagina(), licht.laatste_pagina())
+                 if p and p.get('url') == bron['scrape_url']), None)
+
+
 def _bewaar_pagina(bron, fout):
     """Zet de pagina van een mislukte bron in debug/, zonder scripts en stijlen.
     GitHub Actions bewaart die map een paar dagen bij de run."""
-    # De pagina kan met de browser of zonder zijn opgehaald; neem die van deze bron
-    pagina = next((p for p in (laatste_pagina(), licht.laatste_pagina())
-                   if p and p.get('url') == bron['scrape_url']), None)
+    pagina = _pagina_van(bron)
     if not pagina:
         return
     try:
@@ -86,8 +90,16 @@ def _scrape(bron):
     try:
         artikelen = bron['scrape']() or []
         fout = None if artikelen else 'Niets gevonden'
+        if not artikelen:
+            # Stond er een wachtpagina of een controle voor de echte pagina, dan heeft de site zijn
+            # lijst wel maar kregen wij hem niet te zien. Dat is een mislukte poging. "Niets
+            # gevonden" zou op de site worden uitgelegd als "deze site toont zelf geen lijst".
+            titel = ' '.join(((_pagina_van(bron) or {}).get('titel') or '').split())[:80]
+            if is_wachtpagina(titel):
+                fout = f'NietBinnen: de site zette een wachtpagina voor de lijst (de site toonde: {titel})'
     except GeenLijst as e:
-        # De Worker en de site herkennen "Niets gevonden" als "geen lijst", niet als storing
+        # De Worker en de site herkennen "Niets gevonden" als "geen lijst", niet als storing.
+        # Een wachtpagina of een andere mislukte poging mag daarom nooit zo beginnen.
         artikelen, fout, definitief = [], f'Niets gevonden: {e}', True
     except Exception as e:
         artikelen, fout = [], f'{type(e).__name__}: {e}'
@@ -124,12 +136,32 @@ def _eigen_artikelen(ronde):
     for site in eigen.EIGEN_SITES:
         try:
             artikelen = eigen.verzamel(site, haal_pagina=_voorpagina)
-            opslag.stuur_eigen(ronde, site, artikelen)
+            antwoord = opslag.stuur_eigen(ronde, site, artikelen)
             aantallen[site['naam']] = len(artikelen)
         except Exception as e:      # mag de ronde nooit breken
             print(f"  ✗ Eigen artikelen van {site['naam']} mislukt: {type(e).__name__}: {e}")
             aantallen[site['naam']] = None
+            continue
+        _vul_intros_aan(ronde, site, antwoord)
     return aantallen
+
+
+def _vul_intros_aan(ronde, site, antwoord):
+    """Haalt voor eigen artikelen zonder intro de artikelpagina op (hooguit een handvol per site
+    per ronde) en stuurt wat daar staat naar de Worker. De Worker zegt welke artikelen dat zijn;
+    een oudere Worker zegt niets en dan gebeurt hier niets."""
+    zonder = (antwoord or {}).get('zonder_intro') or []
+    if not zonder:
+        return
+    try:
+        gelezen = eigen.vul_aan(site, zonder)
+        if gelezen:
+            opslag.stuur_eigen(ronde, site, gelezen, alleen_tekst=True)
+        met = sum(1 for a in gelezen if a.get('intro'))
+        print(f"  {site['naam']}: {len(zonder)} zonder intro, {len(gelezen)} artikelpagina's gelezen, "
+              f"{met} met intro")
+    except Exception as e:          # mag de ronde nooit breken
+        print(f"  Intro's van {site['naam']} aanvullen lukte niet: {type(e).__name__}: {e}")
 
 
 # De recente verhalen van concurrenten per regio, onthouden uit het koppelen: de kansenlijst
@@ -154,10 +186,17 @@ def _koppel():
             telling = {o: sum(1 for k in uitkomst if k['oordeel'] == o)
                        for o in ('gemist', 'twijfel', 'gehad')}
             telling['eigen'] = len(stof.get('eigen', []))
+            # Hoe vaak gaf de intro van ons artikel de doorslag, en hoeveel van onze artikelen
+            # hebben er een? Alleen aantallen: zo is in het verslag te volgen wat de intro doet.
+            telling['met_intro'] = sum(1 for e in stof.get('eigen', []) if e.get('intro'))
+            for o in ('gehad', 'twijfel'):
+                telling[f'intro_{o}'] = sum(1 for k in uitkomst if k['oordeel'] == o and k.get('via') == 'intro')
             tellingen[regio] = telling
             print(f"  {regio}: {telling['gemist']} niet bij ons, {telling['twijfel']} twijfel, "
                   f"{telling['gehad']} hebben wij ook ({telling['eigen']} eigen artikelen, "
                   f"{len(gewijzigd)} koppelingen bijgewerkt)")
+            print(f"    {telling['met_intro']} van de {telling['eigen']} eigen artikelen met intro; via de intro: "
+                  f"{telling['intro_gehad']} hebben wij ook, {telling['intro_twijfel']} twijfel")
         except Exception as e:      # mag de ronde nooit breken
             print(f'  ✗ Koppelen voor {regio} mislukt: {type(e).__name__}: {e}')
             tellingen[regio] = None
@@ -169,9 +208,10 @@ def _kansen():
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
     for regio in REGIOS:
         try:
-            lijst, onderwerpen = kansen.bereken(opslag.haal_kansstof(regio), bereik,
-                                                gewichten_uit=_recent.get(regio))
-            opslag.stuur_kansen(regio, lijst, onderwerpen)
+            uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik,
+                                       gewichten_uit=_recent.get(regio))
+            lijst, onderwerpen = uit['kansen'], uit['onderwerpen']
+            opslag.stuur_kansen(regio, lijst, onderwerpen, uit['alle'])
             # Alleen aantallen: het logboek van een ronde is in een openbare repo voor iedereen te
             # lezen, en welk verhaal een redactie mist hoort daar niet in.
             print(f'  {regio}: {onderwerpen} onderwerpen in de lijsten, {len(lijst)} kansen')
@@ -206,7 +246,9 @@ def _samenvatting_markdown(ronde, resultaten, overgeslagen, totaal_duur, opslagf
         for regio, t in missen['koppelingen'].items():
             regels.append(f'Wat wij missen, {regio}: koppelen mislukt.' if t is None else
                           f'Wat wij missen, {regio}: {t["gemist"]} niet bij ons, {t["twijfel"]} twijfel, '
-                          f'{t["gehad"]} hebben wij ook.')
+                          f'{t["gehad"]} hebben wij ook. Via de intro van ons artikel: '
+                          f'{t.get("intro_gehad", 0)} hebben wij ook, {t.get("intro_twijfel", 0)} twijfel '
+                          f'({t.get("met_intro", 0)} van de {t["eigen"]} eigen artikelen hebben een intro).')
         regels.append('')
     if archief:
         regels += [f'Archief: {archief}', '']
@@ -392,7 +434,7 @@ def run():
     geen_lijst = [r for r in resultaten if r['fout'] and r['definitief']]
     mislukt = [r for r in resultaten if r['fout'] and not r['definitief']]
 
-    rijen = None
+    rijen = {}
     try:
         rijen = opslag.rond_af(ronde, {
             'bronnen_gelukt': len(gelukt),
@@ -414,9 +456,11 @@ def run():
     print(f"\nKlaar: {len(gelukt)} gelukt, {len(geen_lijst)} zonder lijst, {len(mislukt)} mislukt, "
           f"{len(overgeslagen)} overgeslagen, {totaal_duur:.0f}s"
           + (f" ({kon_wachten} bronnen die nog konden wachten zijn niet aan bod gekomen)" if kon_wachten else ''))
-    if rijen is not None:
-        # Cloudflare geeft gratis 100.000 geschreven rijen per dag; het statusscherm telt ze op
-        print(f'Naar de database geschreven in deze ronde: {rijen} rijen')
+    if rijen.get('rijen_gelezen') is not None:
+        # Cloudflare geeft gratis 5 miljoen gelezen en 100.000 geschreven rijen per dag; het
+        # statusscherm telt ze op
+        print(f"In de database deze ronde: {rijen['rijen_gelezen']} rijen gelezen, "
+              f"{rijen.get('rijen_geschreven')} geschreven")
 
     # De run telt als mislukt (GitHub mailt je dan) als opslaan niet lukte
     # of als meer dan de helft van de bronnen niets opleverde.

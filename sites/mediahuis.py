@@ -14,6 +14,7 @@ import licht
 import netbinnen
 from browser import haal_pagina_op, laatste_pagina
 from cleaning import verwerk_titel, is_premium, haal_publicatie_tijd, haal_publisher_id, haal_sectie
+from sites.lijst import NietBinnen
 
 TOP = 10
 
@@ -106,9 +107,14 @@ def maak_scraper(site_id, naam, url, top=TOP):
         if not items:
             if soup.select(RANG):
                 print("  ✗ Wel genummerde lijsten, maar geen met de kop 'Meest gelezen'")
-            else:
-                print("  ✗ Geen teaser-rank items gevonden")
-            return []
+                return []
+            # Geen enkele genummerde lijst: dan is dit de voorpagina niet. De site zet er soms een
+            # wachtpagina voor ("Even geduld..."). De krant heeft zijn lijst dan gewoon, wij kregen
+            # hem alleen niet te zien. Leeg teruggeven zou op de site worden uitgelegd als "deze
+            # krant toont zelf geen lijst", en dat klopt niet: het is een mislukte poging.
+            print("  ✗ Geen teaser-rank items gevonden")
+            titel = ' '.join(((laatste_pagina() or {}).get('titel') or '').split())[:80]
+            raise NietBinnen('de voorpagina kwam niet door' + (f' (de site toonde: {titel})' if titel else ''))
 
         print(f"  ✓ {len(items)} items onder 'Meest gelezen'")
 
