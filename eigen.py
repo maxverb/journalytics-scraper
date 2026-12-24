@@ -4,20 +4,34 @@ Dat is nodig voor "wat wij missen": pas als we weten wat wij zelf gepubliceerd h
 we zeggen welk verhaal van een concurrent bij ons ontbreekt.
 
 Twee bronnen, die elkaar aanvullen:
-  1. de nieuwsfeed van de site (RSS), als die bestaat. Kost geen browser en geeft de
-     publicatietijd erbij;
+  1. de nieuwsfeed van de site (RSS of Atom), als die bestaat. Kost geen browser en geeft de
+     publicatietijd erbij, en meestal ook de intro en de rubrieken of trefwoorden;
   2. alle artikellinks op de voorpagina. Die pagina is voor de meest-gelezen-lijst meestal al
      opgehaald, dus dit kost bijna niets extra.
 
+De intro en de trefwoorden zijn er voor de vergelijking (koppelen.py). Een concurrent kopt
+hetzelfde nieuws vaak anders dan wij; in onze intro staan de naam, de plaats en het onderwerp
+meestal wel. Heeft een artikel geen intro (de omroep heeft geen feed, of de feed geeft alleen
+koppen), dan leest de scraper hem van de artikelpagina zelf: de beschrijving die elke nieuwssite
+voor zoekmachines en sociale media in de pagina zet. Dat werkt voor elk platform. Het zijn een
+paar lichte aanvragen per ronde, alleen bij de eigen sites en alleen voor nieuwe artikelen.
+
+Een nieuwe omroep: zet zijn site in worker/src/regios.json. De feed wordt gezocht op de bekende
+adressen en anders via de verwijzing op de voorpagina. Staat hij ergens anders, zet het adres dan
+bij de site als "feed". De proefronde laat per omroep zien wat er gevonden wordt.
+
 Mislukt hier iets, dan gaat de ronde gewoon door: de meest-gelezen-lijsten zijn belangrijker.
 """
+import json
 import re
 import xml.etree.ElementTree as ET
-from datetime import timezone
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from html import unescape
 from urllib.parse import unquote, urljoin, urlparse
 
 import requests
+from bs4 import BeautifulSoup
 
 import regios
 from cleaning import verwerk_titel
@@ -28,6 +42,13 @@ from cleaning import verwerk_titel
 EIGEN_SITES = regios.EIGEN_SITES
 
 FEED_PADEN = ('/rss/index.xml', '/rss', '/feed')
+
+# Hoeveel van de intro bewaard wordt (tekens) en hoeveel trefwoorden. Twee, drie zinnen zijn
+# genoeg: daarin staan wie, wat en waar.
+INTRO_MAX = 300
+TREFWOORDEN_MAX = 10
+# Hooguit zoveel artikelpagina's per site per ronde om een ontbrekende intro op te halen
+PAGINA_MAX = 12
 
 # Een artikeladres op deze sites: /rubriek/1234567/kop-van-het-artikel. Bij Omroep Flevoland
 # staan er ook leestekens in het laatste stuk (een dubbele punt, een gecodeerde apostrof).
@@ -51,24 +72,41 @@ def vergeet_paginas():
     _paginas.clear()
 
 
-def _artikel(site, url, titel, publicatie_tijd=None):
+_LANG_GETAL = re.compile(r'\d{5,}')
+
+
+def _artikel(site, url, titel, publicatie_tijd=None, uit_feed=False):
+    """Maakt van een link een eigen artikel, of None als het geen artikel is. Een link op de
+    voorpagina moet de vorm van een artikeladres hebben (/rubriek/1234567/kop): alleen zo is een
+    artikel van een menuknop te onderscheiden. Wat in de eigen feed staat is altijd een artikel,
+    welke vorm het adres ook heeft. Zo werkt de feed ook bij een omroep op een ander platform."""
     delen = urlparse(url)
     if delen.netloc.replace('www.', '') != urlparse(site['basis']).netloc.replace('www.', ''):
         return None
+    pad = delen.path.rstrip('/')
     m = _ARTIKEL.match(delen.path)
-    if not m or m.group(1) in _GEEN_NIEUWS:
+    if m:
+        sectie, eigen_id, staart = m.group(1), m.group(2), m.group(3)
+    elif uit_feed and pad:
+        stukken = [s for s in pad.split('/') if s]
+        sectie = stukken[0].lower() if len(stukken) > 1 and not stukken[0].isdigit() else None
+        nummer = _LANG_GETAL.search(pad)
+        eigen_id = nummer.group(0) if nummer else pad[-180:]
+        staart = stukken[-1]
+    else:
+        return None
+    if sectie in _GEEN_NIEUWS:
         return None
     titel = verwerk_titel(titel or '')
     if len(titel) < _MIN_TITEL:
         # Geen bruikbare kop bij de link: neem de woorden uit het adres
-        titel = re.sub(r'[^\w ]+', ' ', unquote(m.group(3)).replace('-', ' ')).strip().capitalize()
+        titel = re.sub(r'[^\w ]+', ' ', unquote(staart).replace('-', ' ')).strip().capitalize()
         if len(titel) < _MIN_TITEL:
             return None
-    sectie = m.group(1)
     return {
-        'url': f"{site['basis']}{delen.path.rstrip('/')}",
+        'url': f"{site['basis']}{pad}",
         'titel': titel,
-        'publisher_id': m.group(2),
+        'publisher_id': eigen_id,
         'sectie': None if sectie == 'nieuws' else sectie,
         'publicatie_tijd': publicatie_tijd,
     }
@@ -93,39 +131,245 @@ def uit_pagina(site, soup, pagina_url):
 
 
 def _feedtijd(tekst):
-    try:
-        return parsedate_to_datetime(tekst).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    except (TypeError, ValueError, AttributeError):
+    """Het tijdstip uit een feed: de vorm van RSS ("Thu, 24 Dec 2026 10:00:00 +0100") of van
+    Atom ("2026-12-24T10:00:00+01:00")."""
+    tekst = (tekst or '').strip()
+    if not tekst:
         return None
+    try:
+        t = parsedate_to_datetime(tekst)
+    except (TypeError, ValueError, AttributeError):
+        try:
+            t = datetime.fromisoformat(tekst.replace('Z', '+00:00'))
+        except ValueError:
+            return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return t.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def platte_tekst(tekst):
+    """Tekst zonder opmaak: geen HTML, geen dubbele spaties."""
+    tekst = tekst or ''
+    if '<' in tekst or '&' in tekst:
+        tekst = BeautifulSoup(unescape(tekst), 'html.parser').get_text(' ')
+    return re.sub(r'\s+', ' ', tekst).strip()
+
+
+def maak_intro(tekst, titel=''):
+    """De eerste zinnen van een beschrijving, hooguit INTRO_MAX tekens. Geeft '' als er niets
+    bruikbaars staat: te kort, of alleen de kop nog een keer."""
+    tekst = platte_tekst(tekst)
+    kaal = lambda t: re.sub(r'\W+', ' ', (t or '').lower()).strip()
+    if len(tekst) < 25 or kaal(tekst) == kaal(titel):
+        return ''
+    if len(tekst) > INTRO_MAX:
+        knip = tekst[:INTRO_MAX]
+        zin = max(knip.rfind('. '), knip.rfind('! '), knip.rfind('? '))
+        tekst = knip[:zin + 1] if zin >= INTRO_MAX * 0.5 else knip[:knip.rfind(' ')] if ' ' in knip else knip
+    return tekst.strip()
+
+
+def maak_trefwoorden(waarden):
+    """Rubrieken en trefwoorden als nette lijst zonder dubbelen, hooguit TREFWOORDEN_MAX."""
+    uit, gezien = [], set()
+    for w in waarden or []:
+        for deel in re.split(r'[,;|]', platte_tekst(str(w))):
+            deel = deel.strip()
+            if 2 <= len(deel) <= 60 and deel.lower() not in gezien and deel.lower() != 'nieuws':
+                gezien.add(deel.lower())
+                uit.append(deel)
+    return uit[:TREFWOORDEN_MAX]
+
+
+def _lokaal(element):
+    """De naam van een XML-element zonder zijn naamruimte: 'encoded' voor content:encoded."""
+    return element.tag.rsplit('}', 1)[-1].lower() if isinstance(element.tag, str) else ''
 
 
 def lees_feed(site, xml):
-    """Leest een RSS-feed. Geeft een lege lijst als het geen (bruikbare) feed is."""
+    """Leest een nieuwsfeed, RSS of Atom. Geeft een lege lijst als het geen (bruikbare) feed is.
+    Per artikel: adres, kop, tijd, en als de feed ze geeft de intro en de trefwoorden."""
     try:
         wortel = ET.fromstring(xml)
     except ET.ParseError:
         return []
     uit = []
-    for item in wortel.iter('item'):
-        link = (item.findtext('link') or '').strip()
-        titel = (item.findtext('title') or '').strip()
-        a = _artikel(site, link, titel, _feedtijd(item.findtext('pubDate')))
-        if a:
-            uit.append(a)
+    for item in wortel.iter():
+        if _lokaal(item) not in ('item', 'entry'):
+            continue
+        veld, links, trefwoorden = {}, [], []
+        for kind in item:
+            naam = _lokaal(kind)
+            tekst = (kind.text or '').strip()
+            if naam == 'link':
+                # RSS: het adres als tekst. Atom: in het attribuut href, en alleen de gewone link
+                if kind.get('href') and kind.get('rel', 'alternate') == 'alternate':
+                    links.insert(0, kind.get('href').strip())
+                elif tekst:
+                    links.append(tekst)
+            elif naam in ('category', 'subject'):
+                trefwoorden.append(kind.get('term') or tekst)
+            elif naam in ('title', 'description', 'summary', 'encoded', 'content', 'pubdate', 'published',
+                          'updated', 'date', 'guid', 'id') and naam not in veld and tekst:
+                veld[naam] = tekst
+        link = links[0] if links else next((veld[k] for k in ('guid', 'id') if veld.get(k, '').startswith('http')), '')
+        a = _artikel(site, link, veld.get('title', ''), uit_feed=True, publicatie_tijd=_feedtijd(
+            veld.get('pubdate') or veld.get('published') or veld.get('date') or veld.get('updated')))
+        if not a:
+            continue
+        a['intro'] = (maak_intro(veld.get('description') or veld.get('summary'), a['titel'])
+                      or maak_intro(veld.get('encoded') or veld.get('content'), a['titel']))
+        a['trefwoorden'] = maak_trefwoorden(trefwoorden)
+        uit.append(a)
     return uit
 
 
-def uit_feed(site):
-    for pad in FEED_PADEN:
-        try:
-            r = requests.get(site['basis'] + pad, timeout=10, headers={'User-Agent': _AGENT})
-        except requests.RequestException:
-            continue
-        if r.ok and r.content[:200].lstrip().startswith(b'<'):
-            artikelen = lees_feed(site, r.content)
-            if artikelen:
-                return artikelen
+def _feed_op_pagina(soup, pagina_url):
+    """Het adres van de feed zoals de pagina er zelf naar verwijst (link rel="alternate")."""
+    for link in soup.find_all('link', href=True):
+        soort = (link.get('type') or '').lower()
+        rel = ' '.join(link.get('rel') or []).lower() if isinstance(link.get('rel'), list) else str(link.get('rel') or '').lower()
+        if 'alternate' in rel and ('rss' in soort or 'atom' in soort):
+            return urljoin(pagina_url, link['href'])
+    return None
+
+
+def _haal_feed(site, adres):
+    try:
+        r = requests.get(adres, timeout=10, headers={'User-Agent': _AGENT})
+    except requests.RequestException:
+        return []
+    if r.ok and r.content[:200].lstrip().startswith(b'<'):
+        return lees_feed(site, r.content)
     return []
+
+
+# Waar de feed van een site deze ronde gevonden is, voor het verslag van de proefronde
+feed_adres = {}
+
+
+def uit_feed(site, pagina=None):
+    """De artikelen uit de feed van de site. Eerst het adres dat bij de site is opgegeven
+    ("feed" in regios.json), dan de bekende adressen, dan waar de voorpagina zelf naar verwijst."""
+    adressen = ([site['feed']] if site.get('feed') else []) + [site['basis'] + pad for pad in FEED_PADEN]
+    for adres in adressen:
+        artikelen = _haal_feed(site, adres)
+        if artikelen:
+            feed_adres[site['site_id']] = adres
+            return artikelen
+    if pagina:
+        verwezen = _feed_op_pagina(*pagina)
+        basis = urlparse(site['basis']).netloc.replace('www.', '')
+        if verwezen and verwezen not in adressen and urlparse(verwezen).netloc.replace('www.', '') == basis:
+            artikelen = _haal_feed(site, verwezen)
+            if artikelen:
+                feed_adres[site['site_id']] = verwezen
+                return artikelen
+    feed_adres.pop(site['site_id'], None)
+    return []
+
+
+# ---------- de intro van de artikelpagina zelf ----------
+
+_ARTIKELSOORTEN = ('newsarticle', 'article', 'reportagenewsarticle', 'liveblogposting', 'blogposting')
+
+
+def _json_ld(soup):
+    """De gegevens die een pagina over zichzelf meegeeft (schema.org), voor zover het een artikel is."""
+    for blok in soup.find_all('script', type=re.compile('ld\\+json', re.I)):
+        try:
+            data = json.loads(blok.string or blok.get_text() or '')
+        except (ValueError, TypeError):
+            continue
+        stapel = data if isinstance(data, list) else [data]
+        while stapel:
+            d = stapel.pop()
+            if not isinstance(d, dict):
+                continue
+            if isinstance(d.get('@graph'), list):
+                stapel.extend(d['@graph'])
+            soort = d.get('@type')
+            soorten = [str(x).lower() for x in (soort if isinstance(soort, list) else [soort]) if x]
+            if any(x in _ARTIKELSOORTEN for x in soorten):
+                return d
+    return {}
+
+
+def lees_artikelpagina(html, titel='', algemeen=''):
+    """De intro en de trefwoorden uit een artikelpagina: de beschrijving die de site voor
+    zoekmachines en sociale media in de pagina zet. `algemeen` is de beschrijving van de
+    voorpagina: staat die ook op het artikel, dan is het de slogan van de site en geen intro."""
+    soup = html if isinstance(html, BeautifulSoup) else BeautifulSoup(html, 'html.parser')
+    meta = {}
+    tags = []
+    for m in soup.find_all('meta'):
+        naam = (m.get('property') or m.get('name') or '').lower()
+        inhoud = (m.get('content') or '').strip()
+        if not naam or not inhoud:
+            continue
+        if naam == 'article:tag':
+            tags.append(inhoud)
+        elif naam not in meta:
+            meta[naam] = inhoud
+    ld = _json_ld(soup)
+    kandidaten = [ld.get('description'), meta.get('og:description'), meta.get('description'), meta.get('twitter:description')]
+    kaal = lambda t: re.sub(r'\W+', ' ', platte_tekst(t or '').lower()).strip()
+    intro = ''
+    for k in kandidaten:
+        if not isinstance(k, str) or (algemeen and kaal(k) == kaal(algemeen)):
+            continue
+        intro = maak_intro(k, titel)
+        if intro:
+            break
+    sleutelwoorden = ld.get('keywords')
+    if isinstance(sleutelwoorden, str):
+        sleutelwoorden = [sleutelwoorden]
+    waarden = tags + list(sleutelwoorden or []) + [meta.get('news_keywords') or meta.get('keywords') or '']
+    waarden += [ld.get('articleSection') if isinstance(ld.get('articleSection'), str) else '', meta.get('article:section') or '']
+    return {'intro': intro, 'trefwoorden': maak_trefwoorden([w for w in waarden if isinstance(w, str)])}
+
+
+def algemene_beschrijving(site):
+    """De beschrijving van de voorpagina, als die deze ronde al is opgehaald."""
+    bewaard = _paginas.get(site['site_id'])
+    if not bewaard:
+        return ''
+    m = bewaard[0].find('meta', attrs={'name': 'description'}) or bewaard[0].find('meta', attrs={'property': 'og:description'})
+    return (m.get('content') or '').strip() if m else ''
+
+
+def vul_aan(site, artikelen, maximum=PAGINA_MAX):
+    """Haalt voor artikelen zonder intro de artikelpagina op. `artikelen` zijn dicts met ten minste
+    url (en liefst titel en publisher_id). Geeft dezelfde dicts terug met intro en trefwoorden
+    erbij, voor de pagina's die gelezen konden worden. Een pagina die er wel is maar geen
+    beschrijving heeft komt terug met een lege intro: dan hoeft het niet nog eens geprobeerd.
+    Stopt na twee mislukte aanvragen achter elkaar: dan wil de site dit kennelijk niet."""
+    basis = urlparse(site['basis']).netloc.replace('www.', '')
+    algemeen = algemene_beschrijving(site)
+    uit, mislukt = [], 0
+    for a in artikelen[:maximum]:
+        url = a.get('url') or ''
+        if urlparse(url).netloc.replace('www.', '') != basis:
+            continue
+        try:
+            r = requests.get(url, timeout=8, headers={'User-Agent': _AGENT})
+        except requests.RequestException:
+            mislukt += 1
+            if mislukt >= 2:
+                break
+            continue
+        if r.status_code in (404, 410):
+            uit.append(dict(a, intro='', trefwoorden=[]))      # het artikel is weg: niet opnieuw proberen
+            continue
+        if not r.ok or not r.content[:400].lstrip().startswith(b'<'):
+            mislukt += 1
+            if mislukt >= 2:
+                break
+            continue
+        mislukt = 0
+        uit.append(dict(a, **lees_artikelpagina(r.content, a.get('titel', ''), algemeen)))
+    return uit
 
 
 def verzamel(site, haal_pagina=None):
@@ -135,13 +379,13 @@ def verzamel(site, haal_pagina=None):
     perid = {}
     bronnen = []
 
-    feed = uit_feed(site)
+    bewaard = _paginas.get(site['site_id'])
+    feed = uit_feed(site, pagina=bewaard)
     if feed:
         bronnen.append(f'feed {len(feed)}')
     for a in feed:
         perid[a['publisher_id']] = a
 
-    bewaard = _paginas.get(site['site_id'])
     is_voorpagina = bool(bewaard) and urlparse(bewaard[1]).path.strip('/') == ''
     paginas = [bewaard] if bewaard else []
     # De voorpagina erbij halen als we die nog niet hebben en de feed weinig opleverde
@@ -158,5 +402,7 @@ def verzamel(site, haal_pagina=None):
                 continue            # de feed weet de publicatietijd, die gaat voor
             perid[a['publisher_id']] = a
 
-    print(f"  {site['naam']}: {len(perid)} eigen artikelen ({', '.join(bronnen) or 'niets gevonden'})")
+    met_intro = sum(1 for a in perid.values() if a.get('intro'))
+    print(f"  {site['naam']}: {len(perid)} eigen artikelen ({', '.join(bronnen) or 'niets gevonden'}"
+          f"{f', {met_intro} met intro uit de feed' if feed else ''})")
     return list(perid.values())

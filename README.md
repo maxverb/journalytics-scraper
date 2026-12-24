@@ -165,7 +165,8 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
   zegt wie hij is (`Journalytics/1.0` in de user-agent) en verbergt niet dat hij geautomatiseerd is.
 - `licht.py`: haalt een pagina op zonder browser.
 - `opslag.py`: stuurt de resultaten naar de Worker.
-- `eigen.py`: verzamelt alle artikelen van de eigen sites (nieuwsfeed en voorpagina).
+- `eigen.py`: verzamelt alle artikelen van de eigen sites (nieuwsfeed en voorpagina), met hun intro en
+  trefwoorden voor de vergelijking.
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
@@ -282,6 +283,58 @@ bij "hebben wij ook" en 16 bij twijfel, de nieuwe 0 en 5. Wat niet lukt zonder m
 kop: verhalen waar de twee koppen geen enkel bijzonder woord delen ("Softwarestoring houdt
 Blankenburgverbinding dicht" tegenover "Tunnel dicht geweest door storing"), en twee keer
 hetzelfde soort nieuws in verschillende plaatsen als onze kop de plaats niet noemt.
+
+### De intro van onze eigen artikelen telt mee
+
+Een concurrent kopt hetzelfde nieuws vaak anders dan wij. In onze intro staan de naam, de plaats
+en het onderwerp meestal wel. Daarom leest de scraper van elk eigen artikel ook de intro en de
+rubrieken of trefwoorden van de redactie, en telt de vergelijking die mee als extra bewijs.
+
+Waar ze vandaan komen, in deze volgorde:
+
+1. **De feed van de omroep** (RSS of Atom): de beschrijving van elk artikel en de rubrieken. Kost
+   geen extra aanvraag. De feed wordt gezocht op de bekende adressen (`/rss/index.xml`, `/rss`,
+   `/feed`) en anders via de verwijzing op de voorpagina. Staat hij ergens anders, zet het adres
+   dan bij de site in `regios.json` als `"feed"`.
+2. **De artikelpagina zelf**, voor artikelen waar de feed niets over zegt of als de omroep geen
+   feed heeft: de beschrijving die elke nieuwssite voor zoekmachines en sociale media in de pagina
+   zet. De Worker zegt welke artikelen nog geen intro hebben; de scraper leest er per site hooguit
+   twaalf per ronde, alleen bij de eigen sites, en elk artikel maar één keer. Weigert de site twee
+   aanvragen achter elkaar, dan stopt het voor die ronde.
+
+Dat is voor elk platform hetzelfde, dus een omroep die erbij komt heeft hier niets voor nodig. De
+proefronde laat per omroep zien wat er gevonden wordt.
+
+De Worker bewaart de intro (hooguit 320 tekens) en de trefwoorden in de tabel `eigen_tekst` en
+schrijft alleen wat nieuw of anders is. Het statusscherm toont per omroep hoeveel eigen artikelen
+een intro hebben.
+
+In de vergelijking is de intro alleen extra bewijs. Wat op de koppen alleen al "hebben wij ook"
+was blijft dat, en de intro kan een oordeel alleen verhogen. De lat ligt hoger dan bij koppen,
+want in dertig woorden intro staat sneller toevallig een woord dat de concurrent ook gebruikt:
+
+- **Hebben wij ook**: twee bijzondere woorden of namen uit de kop van de concurrent staan in onze
+  kop of intro, waarvan er één sterk is (een naam of een lang zeldzaam woord), en minstens de
+  helft van zijn kop komt bij ons terug. Of één bijzonder woord, dezelfde gemeente, en bijna zijn
+  hele kop komt terug.
+- **Twijfel**: er is ten minste één bijzonder woord en een deel van de kop komt terug. Alleen
+  alledaagse woorden delen met een intro levert niets op.
+- Noemt de concurrent een gemeente en noemen wij in kop en intro alleen andere, dan is het ander
+  nieuws.
+
+Gemeentenamen uit meer woorden (Hendrik-Ido-Ambacht, De Ronde Venen) worden als één plaats
+gelezen. Voorheen telden de losse delen als namen, en leken twee verhalen uit dezelfde gemeente
+daardoor hetzelfde verhaal.
+
+Nagemeten op de echte koppen van 9 december 2026: krijgen onze artikelen een intro die níet bij
+het verhaal hoort (drie willekeurige koppen van concurrenten uit dezelfde regio), dan geeft de
+intro in 4.440 vergelijkingen geen enkele keer ten onrechte "hebben wij ook" en 27 keer een
+twijfel erbij. Wat niet te meten was: hoeveel van de 15 twijfels en 4 missers hierboven de intro
+goedmaakt, want van die dag zijn onze intro's niet bewaard. Elke ronde telt daarom in zijn verslag
+hoe vaak de intro de doorslag gaf.
+
+Met de variabele `JL_INTRO=uit` van de repo telt de intro niet mee en gaat de vergelijking weer
+alleen op de koppen.
 
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.

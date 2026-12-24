@@ -137,6 +137,18 @@ CREATE TABLE IF NOT EXISTS eigen_artikelen (
 
 CREATE INDEX IF NOT EXISTS eigen_artikelen_regio ON eigen_artikelen (regio, laatste_gezien);
 
+-- De intro en de trefwoorden van een eigen artikel, voor de vergelijking: een concurrent kopt
+-- hetzelfde nieuws vaak anders, in onze intro staan de naam, de plaats en het onderwerp meestal
+-- wel. In een eigen tabel en niet als kolommen erbij: dit bestand wordt bij elke uitrol opnieuw
+-- uitgevoerd en een kolom toevoegen kan maar één keer.
+CREATE TABLE IF NOT EXISTS eigen_tekst (
+  sleutel        TEXT PRIMARY KEY,         -- dezelfde als in eigen_artikelen
+  intro          TEXT NOT NULL DEFAULT '',
+  trefwoorden    TEXT NOT NULL DEFAULT '', -- gescheiden door ' | '
+  pagina_gelezen INTEGER NOT NULL DEFAULT 0, -- 1: de artikelpagina is gelezen, niet nog eens proberen
+  bijgewerkt     TEXT NOT NULL
+) WITHOUT ROWID;
+
 -- Per verhaal van een concurrent en per regio: het best passende eigen artikel en het oordeel.
 -- Per regio, omdat een bron in twee regio's op het bord kan staan (de WOS) en West en Rijnmond
 -- elk met hun eigen artikelen vergelijken. Tot 9 december 2026 heette dit "koppelingen" en was

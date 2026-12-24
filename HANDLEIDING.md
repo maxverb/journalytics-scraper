@@ -293,6 +293,12 @@ Een omroep aansluiten gaat zo:
    `sites/platforms.py` die het blok "Meest gelezen" vindt. Zo'n site heeft meestal geen
    nieuwsfeed: de eigen artikelen komen dan van de voorpagina, en "wat wij missen" kan een verhaal
    noemen dat de omroep wel had maar dat al van de voorpagina af is.
+
+   Voor de vergelijking leest de scraper van elk eigen artikel ook de intro en de trefwoorden: uit
+   de feed, en anders van de artikelpagina. Daar hoef je niets voor te doen. Heeft de omroep wel
+   een feed maar op een ander adres dan `/rss/index.xml`, `/rss` of `/feed`, zet dat adres dan
+   bij de site als `"feed": "https://..."`. De proefronde laat bij "Eigen artikelen" zien wat er
+   gevonden is: waar de feed staat en hoeveel artikelen een intro hebben.
 2. **De bronnen** in `bronnen.py`, in `_bouw` onder de regio:
    - gemeentepagina's van een dagblad van DPG Media: een lijst met `(slug, naam)` en één regel met
      `_dpg`. De titels staan in `DPG_TITELS`. Bestaat een gemeentenaam twee keer in het land

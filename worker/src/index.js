@@ -4,7 +4,8 @@
  * Schrijven (alleen de scraper, met zijn eigen wachtwoord):
  *   POST /ingest          de meest-gelezen-lijst van één bron
  *   POST /ingest/klaar    einde van een scrape-ronde: cache wordt geleegd
- *   POST /ingest/eigen    alle artikelen die op een eigen site staan (voor "wat wij missen")
+ *   POST /ingest/eigen    alle artikelen die op een eigen site staan (voor "wat wij missen"),
+ *                         met hun intro en trefwoorden als de scraper die heeft
  *   GET  /ingest/koppelstof?regio=west   koppen van concurrenten en van onszelf, voor de koppelaar
  *   POST /ingest/koppelingen             de uitkomst van de koppelaar
  *   GET  /ingest/kansstof?regio=west     wat er nu in de lijsten staat, om de kansenlijst uit te rekenen
@@ -929,7 +930,16 @@ async function rondAf(env, ctx, data) {
 
 /* ───────────────────────── wat wij missen: eigen artikelen en koppelingen ───────────────────────── */
 
-/** Alle artikelen die de scraper op een eigen site zag staan (niet alleen de meest gelezen). */
+const INTRO_MAX = 320;                 // tekens van de intro die bewaard worden
+const ZONDER_INTRO_MAX = 30;           // hooguit zoveel adressen terug om de intro van op te halen
+
+/** Alle artikelen die de scraper op een eigen site zag staan (niet alleen de meest gelezen).
+ *
+ * Per artikel mag de scraper de intro en de trefwoorden meesturen (uit de feed van de omroep).
+ * Die gaan naar eigen_tekst en worden alleen geschreven als ze nieuw of anders zijn. Het antwoord
+ * noemt in `zonder_intro` de artikelen van deze ronde waar nog niets van bekend is: daarvan haalt
+ * de scraper de intro van de artikelpagina en stuurt die na met `alleen_tekst: true`. Dan wordt
+ * alleen eigen_tekst bijgewerkt; een lege intro telt dan als "geprobeerd, stond er niet". */
 async function ontvangEigen(env, data) {
   const ronde = data.ronde;
   if (typeof ronde !== 'string' || !RONDE_PATROON.test(ronde)) {
@@ -939,13 +949,15 @@ async function ontvangEigen(env, data) {
   const regio = tekst(data.regio, 20);
   if (!siteId || !/^[a-z0-9_]+$/.test(siteId)) return fout(400, 'site_id ontbreekt.');
   if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const alleenTekst = data.alleen_tekst === true;
 
   const rijen = [];
+  const teksten = [];
   const gezien = new Set();
   for (const a of Array.isArray(data.artikelen) ? data.artikelen.slice(0, 400) : []) {
     const url = tekst(a?.url, 1000);
     const titel = tekst(a?.titel, 500);
-    if (!url || !titel || !/^https?:\/\//i.test(url)) continue;
+    if (!url || !/^https?:\/\//i.test(url) || (!titel && !alleenTekst)) continue;
     const sleutel = `${siteId}|${tekst(a.publisher_id, 200) || url}`;
     if (gezien.has(sleutel)) continue;
     gezien.add(sleutel);
@@ -954,24 +966,66 @@ async function ontvangEigen(env, data) {
       sleutel, url, titel, sectie: tekst(a.sectie, 80),
       publicatie_tijd: publicatie && RONDE_PATROON.test(publicatie) ? publicatie : null,
     });
+    const intro = tekst(a.intro, INTRO_MAX) ?? '';
+    const trefwoorden = (Array.isArray(a.trefwoorden) ? a.trefwoorden : [])
+      .map((t) => tekst(t, 60)).filter(Boolean).slice(0, 12).join(' | ').slice(0, 400);
+    // Zonder intro en zonder trefwoorden valt er niets te bewaren, behalve als de scraper de
+    // artikelpagina net gelezen heeft: dan onthouden we dat er niets stond.
+    if (intro || trefwoorden || alleenTekst) teksten.push({ sleutel, intro, trefwoorden });
   }
-  if (rijen.length === 0) return antwoord({ ok: true, site_id: siteId, opgeslagen: 0 });
+  if (rijen.length === 0) return antwoord({ ok: true, site_id: siteId, opgeslagen: 0, zonder_intro: [] });
 
-  await env.DB.prepare(
-    `INSERT INTO eigen_artikelen (sleutel, site_id, regio, url, titel, sectie, publicatie_tijd,
-                                  eerste_gezien, laatste_gezien)
-     SELECT json_extract(j.value, '$.sleutel'), ?2, ?3, json_extract(j.value, '$.url'),
-            json_extract(j.value, '$.titel'), json_extract(j.value, '$.sectie'),
-            json_extract(j.value, '$.publicatie_tijd'), ?4, ?4
-     FROM json_each(?1) AS j
-     WHERE true
-     ON CONFLICT(sleutel) DO UPDATE SET
-       url = excluded.url, titel = excluded.titel,
-       sectie = COALESCE(excluded.sectie, eigen_artikelen.sectie),
-       publicatie_tijd = COALESCE(excluded.publicatie_tijd, eigen_artikelen.publicatie_tijd),
-       laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)`,
-  ).bind(JSON.stringify(rijen), siteId, regio, ronde).run();
-  return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length });
+  const opdrachten = [];
+  if (!alleenTekst) {
+    opdrachten.push(env.DB.prepare(
+      `INSERT INTO eigen_artikelen (sleutel, site_id, regio, url, titel, sectie, publicatie_tijd,
+                                    eerste_gezien, laatste_gezien)
+       SELECT json_extract(j.value, '$.sleutel'), ?2, ?3, json_extract(j.value, '$.url'),
+              json_extract(j.value, '$.titel'), json_extract(j.value, '$.sectie'),
+              json_extract(j.value, '$.publicatie_tijd'), ?4, ?4
+       FROM json_each(?1) AS j
+       WHERE true
+       ON CONFLICT(sleutel) DO UPDATE SET
+         url = excluded.url, titel = excluded.titel,
+         sectie = COALESCE(excluded.sectie, eigen_artikelen.sectie),
+         publicatie_tijd = COALESCE(excluded.publicatie_tijd, eigen_artikelen.publicatie_tijd),
+         laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)`,
+    ).bind(JSON.stringify(rijen), siteId, regio, ronde));
+  }
+  if (teksten.length > 0) {
+    // Alleen schrijven wat nieuw of anders is: de feed stuurt elke ronde dezelfde vijftig
+    // artikelen, en elke geschreven rij telt mee voor de daggrens van de database. Een lege
+    // waarde overschrijft nooit iets wat er al staat. ?3 is 1 als de scraper de artikelpagina
+    // gelezen heeft: dat onthouden we, ook als er niets bruikbaars op stond.
+    opdrachten.push(env.DB.prepare(
+      `INSERT INTO eigen_tekst (sleutel, intro, trefwoorden, pagina_gelezen, bijgewerkt)
+       SELECT json_extract(j.value, '$.sleutel'), json_extract(j.value, '$.intro'),
+              json_extract(j.value, '$.trefwoorden'), ?3, ?2
+       FROM json_each(?1) AS j
+       WHERE true
+       ON CONFLICT(sleutel) DO UPDATE SET
+         intro = CASE WHEN excluded.intro != '' THEN excluded.intro ELSE eigen_tekst.intro END,
+         trefwoorden = CASE WHEN excluded.trefwoorden != '' THEN excluded.trefwoorden ELSE eigen_tekst.trefwoorden END,
+         pagina_gelezen = MAX(excluded.pagina_gelezen, eigen_tekst.pagina_gelezen),
+         bijgewerkt = excluded.bijgewerkt
+       WHERE (excluded.intro != '' AND excluded.intro != eigen_tekst.intro)
+          OR (excluded.trefwoorden != '' AND excluded.trefwoorden != eigen_tekst.trefwoorden)
+          OR excluded.pagina_gelezen > eigen_tekst.pagina_gelezen`,
+    ).bind(JSON.stringify(teksten), ronde, alleenTekst ? 1 : 0));
+  }
+  if (opdrachten.length > 0) await env.DB.batch(opdrachten);
+  if (alleenTekst) return antwoord({ ok: true, site_id: siteId, opgeslagen: teksten.length, zonder_intro: [] });
+
+  // Welke artikelen van deze ronde hebben nog geen intro, en is hun pagina ook nog niet gelezen?
+  // De nieuwste eerst: die staan nu in de lijsten van de concurrenten.
+  const zonder = await env.DB.prepare(
+    `SELECT e.url, e.titel, substr(e.sleutel, ?3) AS publisher_id
+     FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+     WHERE e.site_id = ?1 AND e.laatste_gezien = ?2
+       AND (t.sleutel IS NULL OR (t.intro = '' AND t.pagina_gelezen = 0))
+     ORDER BY COALESCE(e.publicatie_tijd, e.eerste_gezien) DESC LIMIT ${ZONDER_INTRO_MAX}`,
+  ).bind(siteId, ronde, siteId.length + 2).all();
+  return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length, zonder_intro: zonder.results });
 }
 
 /** Wat de koppelaar nodig heeft: recente verhalen van concurrenten en onze eigen artikelen. */
@@ -990,10 +1044,12 @@ async function koppelstof(env, url) {
          WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2)
        LIMIT 3000`,
     ).bind(regio, urenGeleden(KOPPEL_UREN)),
+    // De intro en de trefwoorden gaan mee: de koppelaar gebruikt ze als extra bewijs
     db.prepare(
-      `SELECT id, titel, url, sectie, publicatie_tijd, eerste_gezien
-       FROM eigen_artikelen WHERE regio = ?1 AND laatste_gezien >= ?2
-       ORDER BY laatste_gezien DESC LIMIT 6000`,
+      `SELECT e.id, e.titel, e.url, e.sectie, e.publicatie_tijd, e.eerste_gezien, t.intro, t.trefwoorden
+       FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+       WHERE e.regio = ?1 AND e.laatste_gezien >= ?2
+       ORDER BY e.laatste_gezien DESC LIMIT 6000`,
     ).bind(regio, dagenGeleden(EIGEN_DAGEN)),
   ]);
   return antwoord({ regio, concurrent: concurrent.results, eigen: eigen.results });
@@ -1491,6 +1547,8 @@ async function schoonOp(env) {
     db.prepare('DELETE FROM oordelen WHERE artikel_id NOT IN (SELECT id FROM artikelen)'),
     db.prepare('DELETE FROM gebruik WHERE dag < ?1').bind(dagTerug(GEBRUIK_BEWAAR_DAGEN)),
     db.prepare('DELETE FROM gebruik_tel WHERE dag < ?1').bind(dagTerug(TELLING_BEWAAR_DAGEN)),
+    // Als laatste, zodat de volgorde hierboven gelijk blijft: de intro's van eigen artikelen die weg zijn
+    db.prepare('DELETE FROM eigen_tekst WHERE sleutel NOT IN (SELECT sleutel FROM eigen_artikelen)'),
   ]);
   const [pos, art, log, rondes, , eigen, koppel] = verwijderen;
   // Verwijderen telt bij Cloudflare ook als schrijven
@@ -1622,8 +1680,10 @@ async function status(env) {
           OR substr(sleutel, 1, 10) = 'gekoppeld_'`,
     ),
     db.prepare(
-      `SELECT site_id, regio, COUNT(*) AS artikelen, MAX(laatste_gezien) AS laatste_gezien
-       FROM eigen_artikelen GROUP BY site_id ORDER BY regio, site_id`,
+      `SELECT e.site_id, e.regio, COUNT(*) AS artikelen, MAX(e.laatste_gezien) AS laatste_gezien,
+              SUM(CASE WHEN t.intro != '' THEN 1 ELSE 0 END) AS met_intro
+       FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+       GROUP BY e.site_id ORDER BY e.regio, e.site_id`,
     ),
     db.prepare(
       `SELECT dag, COUNT(*) AS apparaten, SUM(tv) AS tv FROM gebruik

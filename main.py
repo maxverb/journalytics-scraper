@@ -136,12 +136,32 @@ def _eigen_artikelen(ronde):
     for site in eigen.EIGEN_SITES:
         try:
             artikelen = eigen.verzamel(site, haal_pagina=_voorpagina)
-            opslag.stuur_eigen(ronde, site, artikelen)
+            antwoord = opslag.stuur_eigen(ronde, site, artikelen)
             aantallen[site['naam']] = len(artikelen)
         except Exception as e:      # mag de ronde nooit breken
             print(f"  ✗ Eigen artikelen van {site['naam']} mislukt: {type(e).__name__}: {e}")
             aantallen[site['naam']] = None
+            continue
+        _vul_intros_aan(ronde, site, antwoord)
     return aantallen
+
+
+def _vul_intros_aan(ronde, site, antwoord):
+    """Haalt voor eigen artikelen zonder intro de artikelpagina op (hooguit een handvol per site
+    per ronde) en stuurt wat daar staat naar de Worker. De Worker zegt welke artikelen dat zijn;
+    een oudere Worker zegt niets en dan gebeurt hier niets."""
+    zonder = (antwoord or {}).get('zonder_intro') or []
+    if not zonder:
+        return
+    try:
+        gelezen = eigen.vul_aan(site, zonder)
+        if gelezen:
+            opslag.stuur_eigen(ronde, site, gelezen, alleen_tekst=True)
+        met = sum(1 for a in gelezen if a.get('intro'))
+        print(f"  {site['naam']}: {len(zonder)} zonder intro, {len(gelezen)} artikelpagina's gelezen, "
+              f"{met} met intro")
+    except Exception as e:          # mag de ronde nooit breken
+        print(f"  Intro's van {site['naam']} aanvullen lukte niet: {type(e).__name__}: {e}")
 
 
 # De recente verhalen van concurrenten per regio, onthouden uit het koppelen: de kansenlijst
@@ -166,10 +186,17 @@ def _koppel():
             telling = {o: sum(1 for k in uitkomst if k['oordeel'] == o)
                        for o in ('gemist', 'twijfel', 'gehad')}
             telling['eigen'] = len(stof.get('eigen', []))
+            # Hoe vaak gaf de intro van ons artikel de doorslag, en hoeveel van onze artikelen
+            # hebben er een? Alleen aantallen: zo is in het verslag te volgen wat de intro doet.
+            telling['met_intro'] = sum(1 for e in stof.get('eigen', []) if e.get('intro'))
+            for o in ('gehad', 'twijfel'):
+                telling[f'intro_{o}'] = sum(1 for k in uitkomst if k['oordeel'] == o and k.get('via') == 'intro')
             tellingen[regio] = telling
             print(f"  {regio}: {telling['gemist']} niet bij ons, {telling['twijfel']} twijfel, "
                   f"{telling['gehad']} hebben wij ook ({telling['eigen']} eigen artikelen, "
                   f"{len(gewijzigd)} koppelingen bijgewerkt)")
+            print(f"    {telling['met_intro']} van de {telling['eigen']} eigen artikelen met intro; via de intro: "
+                  f"{telling['intro_gehad']} hebben wij ook, {telling['intro_twijfel']} twijfel")
         except Exception as e:      # mag de ronde nooit breken
             print(f'  ✗ Koppelen voor {regio} mislukt: {type(e).__name__}: {e}')
             tellingen[regio] = None
@@ -219,7 +246,9 @@ def _samenvatting_markdown(ronde, resultaten, overgeslagen, totaal_duur, opslagf
         for regio, t in missen['koppelingen'].items():
             regels.append(f'Wat wij missen, {regio}: koppelen mislukt.' if t is None else
                           f'Wat wij missen, {regio}: {t["gemist"]} niet bij ons, {t["twijfel"]} twijfel, '
-                          f'{t["gehad"]} hebben wij ook.')
+                          f'{t["gehad"]} hebben wij ook. Via de intro van ons artikel: '
+                          f'{t.get("intro_gehad", 0)} hebben wij ook, {t.get("intro_twijfel", 0)} twijfel '
+                          f'({t.get("met_intro", 0)} van de {t["eigen"]} eigen artikelen hebben een intro).')
         regels.append('')
     if archief:
         regels += [f'Archief: {archief}', '']
