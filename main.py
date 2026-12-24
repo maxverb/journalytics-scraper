@@ -442,7 +442,7 @@ def run():
             'bronnen_overgeslagen': len(overgeslagen),
             'artikelen': sum(r['aantal'] for r in gelukt),
             'duur_seconden': round(totaal_duur, 1),
-        }).get('rijen_geschreven')
+        })
     except opslag.OpslagFout as e:
         opslagfouten.append(str(e))
         print(f'✗ Afronden mislukt: {e}')
