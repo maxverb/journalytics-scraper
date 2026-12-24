@@ -242,7 +242,8 @@ Goed om te weten:
 - Het archief wordt nooit naar een openbare repo geschreven. Vergeet je `JL_ARCHIEF_REPO`, dan
   schrijft de scraper niets weg en staat dat als storing op het statusscherm. De database bewaart
   30 dagen, dus er is ruim tijd om het te herstellen zonder een dag te missen.
-- Wil je langere rondes nu de minuten gratis zijn: zet `JL_DOEL_SECONDEN` op bijvoorbeeld `240`.
+- Een ronde mag sinds 25 december 2026 vijf minuten bronnen toevoegen (`JL_DOEL_SECONDEN`, zonder
+  variabele 300). Heb je de variabele zelf ooit op een lager getal gezet, haal hem dan weg.
 - Een pull request van een onbekende start hier geen workflows met sleutels: `Scrapen` en
   `Worker uitrollen` lopen alleen op het schema, na een wijziging op `main` of met de hand.
 - De gratis machines van GitHub zijn volgens de voorwaarden bedoeld voor het bouwen en testen van
@@ -266,8 +267,8 @@ eerstvolgende ronde terug. Wil je niet op de ronde wachten, start er dan een met
 
 | Waarde | Wat er uit gaat |
 |---|---|
-| `dpg` | alle gemeentepagina's van het AD, De Gelderlander, de Stentor en Tubantia, en indebuurt |
-| `mediahuis` | het Leidsch Dagblad en later de andere kranten van Mediahuis |
+| `dpg` | alle gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia en de PZC, en indebuurt |
+| `mediahuis` | het Leidsch Dagblad, het Dagblad van het Noorden, De Limburger en Sikkom |
 | `rodi`, `bdu`, `hetkontakt`, `digitaaldagblad`, `lokaal24` | de titels van die keten |
 | een `site_id`, zoals `wos_nl` | die ene bron |
 
@@ -288,7 +289,11 @@ Een omroep aansluiten gaat zo:
 
 1. **De eigen site.** Vul in `regios.json` bij de regio onder `eigen` de `site_id`, de naam en het
    adres in. Een eigen site op het platform van Regiogroei (West, Rijnmond, RTV Utrecht,
-   Gelderland, Oost) is daarna één regel met `_regiogroei` in `bronnen.py`. Een site met een eigen
+   Gelderland, Oost, Zeeland, Noord, Drenthe, L1) is daarna één regel met `_regiogroei` in
+   `bronnen.py`. Staat de lijst "Meest gelezen" niet op de voorpagina, geef dan met `scrape_url`
+   de pagina mee waar hij wel staat (bij Zeeland, Noord en Drenthe is dat `/net-binnen`). Geef
+   een nieuwe omroep ook een eigen `uitgever`, zoals `regiogroei_zeeland`: elke omroep nummert
+   zijn eigen artikelen, en zo valt een nummer nooit samen met dat van een andere omroep. Een site met een eigen
    platform, zoals Omroep Flevoland, krijgt een regel met `_eigen_los` en een functie in
    `sites/platforms.py` die het blok "Meest gelezen" vindt. Zo'n site heeft meestal geen
    nieuwsfeed: de eigen artikelen komen dan van de voorpagina, en "wat wij missen" kan een verhaal
@@ -303,7 +308,9 @@ Een omroep aansluiten gaat zo:
    - gemeentepagina's van een dagblad van DPG Media: een lijst met `(slug, naam)` en één regel met
      `_dpg`. De titels staan in `DPG_TITELS`. Bestaat een gemeentenaam twee keer in het land
      (Bergen), geef dan een derde veld mee: `('bergen', 'Bergen', 'bergen-nh')`;
-   - de voorpagina van een krant van Mediahuis: één regel met `_mediahuis`;
+   - de voorpagina van een krant van Mediahuis: één regel met `_mediahuis`. Bedient de krant twee
+     provincies (het Dagblad van het Noorden), dan wordt hij één keer opgehaald en met `_ook_in`
+     ook op het tweede bord gezet;
    - indebuurt: `_indebuurt`; titels op Pubble: `_pubble`, `_rodi`, `_bdu` of `_kontakt`.
 3. **De inwonertallen** van de gemeenten in `INWONERS`, in duizendtallen. Die bepalen de volgorde
    op het bord.
@@ -314,11 +321,17 @@ Voor de koppelaar helpt het om de plaatsnamen van het gebied toe te voegen in `k
 beeldmerk wilt geven.
 
 **Hoe lang mag een ronde duren?** Sinds de repo openbaar is rekent GitHub geen minuten. Een
-ronde blijft bronnen toevoegen tot `JL_DOEL_SECONDEN` (standaard 180) en stopt hoe dan ook na tien
-minuten. Komen er omroepen bij, zet de variabele dan hoger onder *Settings*, *Secrets and
-variables*, *Actions*, tabblad *Variables*: ongeveer 240 met de eerste bronnen van alle dertien,
-ongeveer 320 als alles erin zit. Op het statusscherm staat onder *Rondes* hoe lang een ronde duurt
-en of er bronnen blijven liggen.
+ronde blijft bronnen toevoegen tot `JL_DOEL_SECONDEN` (standaard 300, genoeg voor de tien
+omroepen van nu) en stopt hoe dan ook na tien minuten. Komen de laatste drie omroepen erbij, zet
+de variabele dan hoger onder *Settings*, *Secrets and variables*, *Actions*, tabblad *Variables*:
+ongeveer 400. Op het statusscherm staat onder *Rondes* hoe lang een ronde duurt en of er bronnen
+blijven liggen; duurt een ronde langer dan negen minuten, dan krijg je een melding.
+
+**Hoeveel mag er geschreven worden?** Dat is de krapste grens. Cloudflare geeft gratis 100.000
+geschreven rijen per dag en weigert daarboven de rest van de dag alles, ook het lezen. Op het
+statusscherm staat onder *Rondes* bij *Geschreven rijen* hoeveel het er per dag zijn. Kijk daar
+een dag na het aansluiten van een omroep naar; vanaf 80.000 krijg je een melding. Zie het
+hoofdstuk over geschreven rijen in `README.md` voor wat een bron kost.
 
 ## Proefronde: nieuwe bronnen proberen zonder iets op te slaan
 

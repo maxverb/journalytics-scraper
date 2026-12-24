@@ -1,13 +1,16 @@
 # Journalytics
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
-Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost: de 74
-AD-gemeentepagina's in Zuid-Holland en Utrecht, 38 gemeentepagina's van De Gelderlander, 32 van de
-Stentor en 14 van Tubantia, 23 indebuurt-steden, Leidsch Dagblad, zes lokale omroepen, 78 sites
-van huis-aan-huisbladen en weekkranten en 11 alleen-online titels, plus de zeven eigen sites als
-referentie. Samen 284 bronnen in zes regio's (west 61, rijnmond 57, utrecht 53, gelderland 68,
-flevoland 10, oost 35). De andere zeven omroepen staan al in de lijst met regio's
-(`worker/src/regios.json`) en krijgen een bord zodra er bronnen voor zijn.
+Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
+25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe en L1: 123 gemeentepagina's van het AD
+(Zuid-Holland, Utrecht, Groningen, Drenthe en Limburg), 38 van De Gelderlander, 32 van de
+Stentor, 14 van Tubantia en 13 van de PZC, 26 indebuurt-steden, vier titels van Mediahuis (Leidsch
+Dagblad, Dagblad van het Noorden, De Limburger en Sikkom), zeven lokale omroepen, 80 sites van
+huis-aan-huisbladen en weekkranten en 11 alleen-online titels, plus de elf eigen sites als
+referentie. Samen 359 bronnen in tien regio's (west 61, rijnmond 57, utrecht 53, gelderland 68,
+flevoland 10, oost 35, zeeland 18, noord 12, drenthe 12, l1 33). Omroep Brabant, Omrop Fryslân en
+NH staan al in de lijst met regio's (`worker/src/regios.json`) en krijgen een bord zodra er
+bronnen voor zijn.
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
 
@@ -27,9 +30,9 @@ beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 22: de zeven eigen sites, negen AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht en Amersfoort), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor en Enschede van Tubantia | elke ronde |
-| `8u` midden | 93: de andere gemeentepagina's van het AD, De Gelderlander, de Stentor en Tubantia, de lokale omroepen, Leidsch Dagblad | minstens drie keer per dag, vaker als er tijd over is (nu ongeveer vijf keer) |
-| `24u` langzaam | 169: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt en 57 gemeentepagina's waarvan de lijst zelden verandert of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 28: de elf eigen sites, elf AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor en Enschede van Tubantia | elke ronde |
+| `8u` midden | 120: de andere gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia en de PZC, de lokale omroepen, en drie kranten van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden, De Limburger) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
+| `24u` langzaam | 211: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 93 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -62,13 +65,13 @@ weekblad, of de bron zelf). De variabele `JL_UIT` van de repo zet alle bronnen v
 (`POST /ingest/uit`), die ze uit `sites` haalt. Daarmee zijn ze weg van het bord en uit alles wat
 daarvan is afgeleid. Zie `uitgezet` in `bronnen.py` en `HANDLEIDING.md`.
 
-**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 180) niet meer aan nieuwe
-bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Het
-getal komt uit de tijd dat de repo besloten was en GitHub elke begonnen minuut rekende: met 180
-seconden bleef een ronde onder de vier minuten. In een openbare repo zijn de minuten gratis en mag
-het doel hoger; met meer omroepen moet dat ook (zie `HANDLEIDING.md`). Met 284 bronnen, tien
-rondes en 180 seconden komt het middelste niveau ongeveer vijf keer per dag langs en het langzame
-bijna twee keer. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 300) niet meer aan nieuwe
+bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Tot
+25 december 2026 was het 180: dat kwam uit de tijd dat de repo besloten was en GitHub elke
+begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Met 359 bronnen, tien
+rondes en 300 seconden komt het middelste niveau nagerekend ongeveer zes keer per dag langs en
+het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
+bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 
@@ -171,8 +174,9 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
-- `sites/`: AD-gemeente, indebuurt, regiogroei-omroep en de kranten van Mediahuis (nu alleen het
-  Leidsch Dagblad) hebben een eigen bestand.
+- `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
+  regiogroei-omroep en de titels van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden,
+  De Limburger, Sikkom) hebben een eigen bestand.
   Alle andere lokale sites delen `lijst.py`; waar het blok per platform staat, staat in `platforms.py`.
 - `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), het
   alarm (`src/alarm.js`), de regio's (`src/regios.json`), de tabellen (`schema.sql`) en de
@@ -248,8 +252,9 @@ toont op de dag zelf een tijd en daarna alleen de datum.
 De voorpagina van het Leidsch Dagblad heeft twee genummerde lijsten met dezelfde opbouw: eerst
 "Net binnen" en daarna "Meest gelezen". De scraper leest ze elk onder hun eigen kopje; "Net
 binnen" gaat ook naar deze tabel, zonder tijdstip van de uitgever. De andere regionale titels van
-Mediahuis (Leeuwarder Courant, Dagblad van het Noorden, Noordhollands Dagblad, De Limburger)
-hebben dezelfde opbouw.
+Mediahuis hebben dezelfde opbouw; het Dagblad van het Noorden en De Limburger worden zo gelezen,
+de Leeuwarder Courant en het Noordhollands Dagblad nog niet. Sikkom heeft op hetzelfde platform
+maar één lijst en levert dus geen "net binnen".
 
 ## Wat wij missen
 
@@ -394,8 +399,13 @@ plekken) op 23 december 2026:
 | het alarm, een volledige controle | 680 | 3 |
 
 Een gewone dag met zes omroepen komt daarmee naar schatting op 0,7 tot 1,2 miljoen gelezen en
-35.000 tot 40.000 geschreven rijen. Dat is een schatting; het echte getal staat vanaf de eerste
-ronde op het statusscherm.
+35.000 tot 40.000 geschreven rijen.
+Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de negen rondes van
+06:00 tot en met 22:00 lazen samen 252.144 rijen en schreven er 33.649. De site zelf en het
+nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
+schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
+bij. Wat dan helpt: een lijst die niet veranderd is niet opnieuw opslaan, eigen artikelen alleen
+schrijven als ze nieuw zijn, en een index op `posities` minder.
 
 ## Lokaal een scraper testen
 

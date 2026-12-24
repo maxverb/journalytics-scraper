@@ -5,7 +5,8 @@ platform).
 De voorpagina heeft twee genummerde lijsten met dezelfde opbouw: eerst 'Net binnen' (de nieuwste
 verhalen) en daarna 'Meest gelezen'. De gemeentepagina's van deze kranten hebben geen lijst.
 Nagekeken op leidschdagblad.nl, lc.nl, dvhn.nl, noordhollandsdagblad.nl en limburger.nl op
-16 december 2026. Tot nu toe wordt alleen het Leidsch Dagblad opgehaald.
+16 december 2026. Opgehaald worden het Leidsch Dagblad en sinds 23 december 2026 het Dagblad
+van het Noorden, De Limburger en de stadssite Sikkom (zelfde platform, één lijst).
 """
 from urllib.parse import urljoin
 
@@ -95,10 +96,14 @@ def maak_scraper(site_id, naam, url, top=TOP):
 
         # De voorpagina heeft twee genummerde lijsten met dezelfde opbouw. Tot 16 december 2026
         # nam deze scraper de eerste tien regels, en dat was 'Net binnen' en niet 'Meest gelezen'.
-        net_binnen = _lees(_lijst_onder(soup, 'net binnen'), netbinnen.MAX, site_id, basis)
-        netbinnen.onthoud(site_id, net_binnen)
-
         items = _lijst_onder(soup, 'meest gelezen')
+        nieuw = _lijst_onder(soup, 'net binnen')
+        # Een stadssite als Sikkom heeft maar één lijst. Staat 'Net binnen' daar alleen in het
+        # menu, dan wijst dat kopje naar dezelfde lijst; die telt dan niet als net binnen.
+        if nieuw and items and nieuw[0] is items[0]:
+            nieuw = []
+        netbinnen.onthoud(site_id, _lees(nieuw, netbinnen.MAX, site_id, basis))
+
         if not items:
             if soup.select(RANG):
                 print("  ✗ Wel genummerde lijsten, maar geen met de kop 'Meest gelezen'")

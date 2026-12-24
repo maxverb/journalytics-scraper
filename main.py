@@ -12,7 +12,7 @@ Instellingen (omgevingsvariabelen):
   JL_ALLES=1                       alle bronnen in één ronde (voor een testrun)
   JL_ALLEEN=ad_delft,wos_nl        alleen deze bronnen (dan geen "wat wij missen")
   JL_MAX_SECONDEN=600              stop met nieuwe bronnen na zoveel seconden (harde grens)
-  JL_DOEL_SECONDEN=180             na zoveel seconden gaan alleen de snelle bronnen nog mee; de rest
+  JL_DOEL_SECONDEN=300             na zoveel seconden gaan alleen de snelle bronnen nog mee; de rest
                                    wacht op de volgende ronde. Houdt een gewone ronde onder de vier
                                    minuten die GitHub voor een besloten repo in rekening brengt:
                                    opstarten kost ongeveer 15 seconden en het werk na de bronnen
@@ -47,7 +47,7 @@ from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toest
 from sites.lijst import GeenLijst, is_wachtpagina
 
 MAX_SECONDEN = int(os.environ.get('JL_MAX_SECONDEN', '600'))
-DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '180'))
+DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '300'))
 RESERVE_MINUTEN = int(os.environ.get('JL_RESERVE_MINUTEN', '135'))
 
 

@@ -47,7 +47,8 @@ def _haal_publisher_id(url: str) -> str | None:
     return m.group(1) if m else None
 
 
-def maak_scraper(site_id: str, naam: str, basis_url: str, scrape_url: str | None = None):
+def maak_scraper(site_id: str, naam: str, basis_url: str, scrape_url: str | None = None,
+                 uitgever: str = 'regiogroei', alleen_met_kop: bool = False):
     """Geeft een scrape()-functie terug voor een regiogroei-omroep.
 
     Args:
@@ -55,6 +56,12 @@ def maak_scraper(site_id: str, naam: str, basis_url: str, scrape_url: str | None
         naam:       leesbare naam, bv. 'Rijnmond'
         basis_url:  domein incl. protocol, bv. 'https://www.rijnmond.nl'
         scrape_url: pagina om te scrapen; als None wordt basis_url gebruikt
+        uitgever:   waaronder een verhaal ontdubbeld wordt (uitgever plus artikelnummer). Elke
+                    omroep nummert zijn eigen artikelen; met een eigen uitgever kan een nummer
+                    van de ene omroep nooit samenvallen met dat van een andere.
+        alleen_met_kop: alleen het blok met de kop "Meest gelezen" telt. Zonder dit valt de
+                    scraper terug op het eerste blok van de pagina; op een pagina als /net-binnen
+                    is dat de lijst met de nieuwste verhalen, en die is geen ranglijst.
     """
     url = scrape_url or basis_url
 
@@ -65,7 +72,13 @@ def maak_scraper(site_id: str, naam: str, basis_url: str, scrape_url: str | None
         eigen.onthoud_pagina(site_id, soup, url)
 
         # ── Widget zoeken ────────────────────────────────────────
-        widget = _widget(soup) or soup.find('div', class_='groei-wa-list')
+        widget = _widget(soup)
+        if widget is None and alleen_met_kop and soup.find('div', class_='groei-wa-list'):
+            raise ValueError(
+                f"[{naam}] Geen blok met de kop 'Meest gelezen' op {url}. De andere blokken op "
+                "deze pagina zijn geen ranglijst en worden niet gelezen."
+            )
+        widget = widget or soup.find('div', class_='groei-wa-list')
         if not widget:
             groei_klassen = [
                 ' '.join(el.get('class', []))
@@ -132,7 +145,7 @@ def maak_scraper(site_id: str, naam: str, basis_url: str, scrape_url: str | None
                 'titel':          verwerk_titel(ruwe_titel),
                 'url':            artikel_url,
                 'site_id':        site_id,
-                'uitgever':       'regiogroei',
+                'uitgever':       uitgever,
                 'collectie_id':   f'{site_id}_meest_gelezen',
                 'collectie_type': 'meest_gelezen',
                 'scrape_url':     url,

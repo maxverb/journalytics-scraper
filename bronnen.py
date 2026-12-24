@@ -94,6 +94,26 @@ INWONERS = {
     'hellendoorn': 36, 'hof-van-twente': 36, 'twenterand': 34, 'oldenzaal': 32, 'dalfsen': 30,
     'dinkelland': 27, 'borne': 25, 'wierden': 25, 'haaksbergen': 24, 'losser': 23,
     'zwartewaterland': 23, 'tubbergen': 22, 'olst-wijhe': 19, 'ommen': 19, 'staphorst': 18,
+    # Zeeland
+    'terneuzen': 56, 'middelburg': 50, 'vlissingen': 46, 'goes': 40, 'schouwen-duiveland': 34,
+    'hulst': 27, 'tholen': 27, 'borsele': 23, 'reimerswaal': 23, 'sluis': 23, 'veere': 22,
+    'kapelle': 13, 'noord-beveland': 8,
+    # Groningen
+    'groningen': 244, 'westerkwartier': 65, 'midden-groningen': 61, 'het-hogeland': 48,
+    'eemsdelta': 45, 'oldambt': 40, 'stadskanaal': 32, 'veendam': 28, 'westerwolde': 25,
+    'pekela': 13,
+    # Drenthe
+    'emmen': 110, 'assen': 71, 'hoogeveen': 57, 'meppel': 37, 'coevorden': 36, 'tynaarlo': 35,
+    'midden-drenthe': 34, 'noordenveld': 32, 'aa-en-hunze': 26, 'borger-odoorn': 26,
+    'de-wolden': 25, 'westerveld': 20,
+    # Limburg. Beek, Bergen en Stein hebben de provincie in hun sleutel, zoals het AD in het adres
+    'maastricht': 126, 'venlo': 104, 'sittard-geleen': 92, 'heerlen': 88, 'roermond': 61,
+    'weert': 51, 'kerkrade': 46, 'peel-en-maas': 46, 'horst-aan-de-maas': 45, 'venray': 45,
+    'landgraaf': 37, 'beekdaelen': 36, 'leudal': 36, 'echt-susteren': 32, 'brunssum': 27,
+    'eijsden-margraten': 26, 'stein-l': 25, 'maasgouw': 24, 'roerdalen': 21, 'gennep': 18,
+    'meerssen': 18, 'nederweert': 18, 'beek-l': 16, 'valkenburg-aan-de-geul': 16, 'beesel': 14,
+    'gulpen-wittem': 14, 'bergen-l': 13, 'voerendaal': 12, 'simpelveld': 10, 'vaals': 10,
+    'mook-en-middelaar': 8,
 }
 
 # Hoe zwaar een soort titel telt ten opzichte van de AD-gemeentepagina
@@ -159,9 +179,15 @@ SNEL = {
     'omroepflevoland_nl', 'stentor_almere', 'oost_nl', 'stentor_zwolle', 'tubantia_enschede',
     'ad_rotterdam', 'ad_den_haag', 'ad_zoetermeer', 'ad_leiden', 'ad_dordrecht',
     'ad_delft', 'ad_gouda', 'ad_utrecht', 'ad_amersfoort',
+    # Zeeland, Groningen, Drenthe en Limburg (23 december 2026): de eigen sites, en de stad met
+    # een volle lijst
+    'omroepzeeland_nl', 'rtvnoord_nl', 'rtvdrenthe_nl', 'l1_nl', 'ad_groningen', 'ad_venlo',
 }
-# Bronnen die naar hun soort op het langzaamste niveau zouden komen maar op het middelste horen
-MIDDEN = {'leidschdagblad_nl'}
+# Bronnen die naar hun soort op het langzaamste niveau zouden komen maar op het middelste horen:
+# de regionale kranten van Mediahuis. In Groningen, Drenthe en Limburg heeft DPG geen eigen
+# krant en is dit de grootste concurrent. (Het bronnenonderzoek zette ze op twee keer per dag
+# om tijd te sparen; drie keer per dag kost samen zo'n tien seconden per ronde meer.)
+MIDDEN = {'leidschdagblad_nl', 'dvhn_nl', 'limburger_nl'}
 # En andersom: naar hun soort op het middelste niveau, maar één keer per dag is genoeg
 TRAAG = {
     'ad_noordwijk', 'ad_hillegom', 'ad_teylingen', 'ad_oegstgeest', 'ad_voorschoten',
@@ -182,6 +208,17 @@ TRAAG = {
     'stentor_olst_wijhe', 'stentor_ommen', 'stentor_staphorst', 'stentor_steenwijkerland',
     'stentor_urk', 'stentor_voorst', 'stentor_zeewolde', 'stentor_zwartewaterland',
     'tubantia_borne', 'tubantia_tubbergen', 'tubantia_wierden',
+    # Groningen, Drenthe en Limburg: de AD-pagina's die op 23 december 2026 één of twee verhalen
+    # in de lijst hadden. Opnieuw bekijken na een week meten.
+    'ad_het_hogeland', 'ad_oldambt', 'ad_pekela', 'ad_stadskanaal', 'ad_westerkwartier',
+    'ad_westerwolde',
+    'ad_aa_en_hunze', 'ad_borger_odoorn', 'ad_coevorden', 'ad_de_wolden', 'ad_emmen',
+    'ad_hoogeveen', 'ad_midden_drenthe', 'ad_westerveld',
+    'ad_beek_l', 'ad_beekdaelen', 'ad_beesel', 'ad_bergen_l', 'ad_brunssum',
+    'ad_eijsden_margraten', 'ad_gennep', 'ad_gulpen_wittem', 'ad_heerlen',
+    'ad_horst_aan_de_maas', 'ad_kerkrade', 'ad_maasgouw', 'ad_maastricht', 'ad_meerssen',
+    'ad_roerdalen', 'ad_simpelveld', 'ad_stein_l', 'ad_vaals', 'ad_valkenburg_aan_de_geul',
+    'ad_venray', 'ad_voerendaal', 'ad_weert',
 }
 UREN = {'2u': 2, '8u': 8, '24u': 24}
 # Ook als er tijd over is hoeft een bron niet elke ronde mee: zoveel uur zit er minstens tussen
@@ -329,6 +366,58 @@ INDEBUURT_GELDERLAND = [('nijmegen', 'Nijmegen'), ('apeldoorn', 'Apeldoorn'), ('
                         ('ede', 'Ede'), ('doetinchem', 'Doetinchem')]
 
 
+# ─────────────────────────── Zeeland, Groningen, Drenthe en Limburg ───────────────────────────
+#
+# Aangesloten op 23 december 2026, na het bronnenonderzoek van 22 en 23 december. Elke lijst is
+# toen één keer in de browser bekeken. Gemeenten zonder lijst op de dagbladpagina staan er niet
+# in: Eemsdelta en Veendam (Groningen), Noordenveld (Drenthe) en Mook en Middelaar (Limburg).
+#
+# Zeeland: de PZC heeft voor alle dertien gemeenten een pagina met een lijst, overal even lang
+# als of langer dan die van het AD.
+PZC = [
+    ('terneuzen', 'Terneuzen'), ('middelburg', 'Middelburg'), ('vlissingen', 'Vlissingen'),
+    ('goes', 'Goes'), ('schouwen-duiveland', 'Schouwen-Duiveland'), ('hulst', 'Hulst'),
+    ('tholen', 'Tholen'), ('borsele', 'Borsele'), ('reimerswaal', 'Reimerswaal'),
+    ('sluis', 'Sluis'), ('veere', 'Veere'), ('kapelle', 'Kapelle'),
+    ('noord-beveland', 'Noord-Beveland'),
+]
+INDEBUURT_ZEELAND = [('middelburg', 'Middelburg'), ('vlissingen', 'Vlissingen')]
+# In het noorden en in Limburg heeft DPG geen regionale krant; daar is er alleen de pagina van
+# het AD, buiten de steden vaak met één of twee verhalen (zie TRAAG).
+AD_NOORD = [
+    ('groningen', 'Groningen'), ('westerkwartier', 'Westerkwartier'),
+    ('midden-groningen', 'Midden-Groningen'), ('het-hogeland', 'Het Hogeland'),
+    ('oldambt', 'Oldambt'), ('stadskanaal', 'Stadskanaal'), ('westerwolde', 'Westerwolde'),
+    ('pekela', 'Pekela'),
+]
+INDEBUURT_NOORD = [('groningen', 'Groningen')]
+AD_DRENTHE = [
+    ('emmen', 'Emmen'), ('assen', 'Assen'), ('hoogeveen', 'Hoogeveen'), ('meppel', 'Meppel'),
+    ('coevorden', 'Coevorden'), ('tynaarlo', 'Tynaarlo'), ('midden-drenthe', 'Midden-Drenthe'),
+    ('aa-en-hunze', 'Aa en Hunze'), ('borger-odoorn', 'Borger-Odoorn'),
+    ('de-wolden', 'De Wolden'), ('westerveld', 'Westerveld'),
+]
+# Beek, Bergen en Stein heten bij het AD beek-l, bergen-l en stein-l; die sleutel staat ook in INWONERS
+AD_LIMBURG = [
+    ('maastricht', 'Maastricht'), ('venlo', 'Venlo'), ('sittard-geleen', 'Sittard-Geleen'),
+    ('heerlen', 'Heerlen'), ('roermond', 'Roermond'), ('weert', 'Weert'), ('kerkrade', 'Kerkrade'),
+    ('peel-en-maas', 'Peel en Maas'), ('horst-aan-de-maas', 'Horst aan de Maas'),
+    ('venray', 'Venray'), ('landgraaf', 'Landgraaf'), ('beekdaelen', 'Beekdaelen'),
+    ('leudal', 'Leudal'), ('echt-susteren', 'Echt-Susteren'), ('brunssum', 'Brunssum'),
+    ('eijsden-margraten', 'Eijsden-Margraten'), ('stein-l', 'Stein'), ('maasgouw', 'Maasgouw'),
+    ('roerdalen', 'Roerdalen'), ('gennep', 'Gennep'), ('meerssen', 'Meerssen'),
+    ('nederweert', 'Nederweert'), ('beek-l', 'Beek'),
+    ('valkenburg-aan-de-geul', 'Valkenburg aan de Geul'), ('beesel', 'Beesel'),
+    ('gulpen-wittem', 'Gulpen-Wittem'), ('bergen-l', 'Bergen (L)'), ('voerendaal', 'Voerendaal'),
+    ('simpelveld', 'Simpelveld'), ('vaals', 'Vaals'),
+]
+# Voor het bereik van een krant die een hele provincie bedient
+GRONINGEN = ('groningen', 'westerkwartier', 'midden-groningen', 'het-hogeland', 'eemsdelta',
+             'oldambt', 'stadskanaal', 'veendam', 'westerwolde', 'pekela')
+DRENTHE = ('emmen', 'assen', 'hoogeveen', 'meppel', 'coevorden', 'tynaarlo', 'midden-drenthe',
+           'noordenveld', 'aa-en-hunze', 'borger-odoorn', 'de-wolden', 'westerveld')
+LIMBURG = tuple(sleutel for sleutel, _ in AD_LIMBURG) + ('mook-en-middelaar',)
+
 # De dagbladen van DPG Media met gemeentepagina's: voorvoegsel van de site_id, korte naam in de
 # kop van een blok ('AD Delft', 'DG Nijmegen'; 'De Gelderlander Nijmegen' past daar niet) en het
 # domein. De onderste vijf staan klaar voor Brabant, Zeeland en Noord-Holland; ze hebben hetzelfde
@@ -406,20 +495,30 @@ def _indebuurt(regio, lijst):
                     _bereik('indebuurt', sleutel), concern='dpg')
 
 
-def _mediahuis(site_id, naam, regio, domein, *gebied):
-    """De voorpagina van een regionale krant van Mediahuis (sites/mediahuis.py)."""
+def _mediahuis(site_id, naam, regio, domein, *gebied, gewicht='dagblad'):
+    """De voorpagina van een regionale krant van Mediahuis (sites/mediahuis.py). Een stadssite op
+    hetzelfde platform (Sikkom) telt lichter dan een betaalde krant: geef dan een ander gewicht."""
     url = f'https://www.{domein}'
     return _bron(site_id, naam, regio, 'krant', url, mediahuis.maak_scraper(site_id, naam, url),
-                 _bereik('dagblad', *gebied), concern='mediahuis')
+                 _bereik(gewicht, *gebied), concern='mediahuis')
 
 
-def _regiogroei(site_id, regio, scrape_url=None):
+def _regiogroei(site_id, regio, scrape_url=None, uitgever='regiogroei', alleen_met_kop=False):
     """Een eigen site op het platform van Regiogroei. Naam en adres komen uit regios.py. Eigen
-    sites staan altijd vooraan; hun bereik doet voor de volgorde niet mee."""
+    sites staan altijd vooraan; hun bereik doet voor de volgorde niet mee.
+
+    De eerste zes omroepen delen de uitgever 'regiogroei': hun verhalen worden ontdubbeld op die
+    naam plus het artikelnummer. Elke omroep nummert zelf, dus twee omroepen kunnen hetzelfde
+    nummer hebben; de omroepen van 23 december 2026 krijgen daarom elk een eigen uitgever. De
+    eerste zes omzetten zou hun verhalen in de database een nieuw nummer geven en staat nog open.
+
+    Met `alleen_met_kop` leest de scraper alleen het blok met de kop "Meest gelezen" en nooit
+    een ander blok van de pagina (zie sites/regiogroei_omroep.py)."""
     site = regios.eigen_site(site_id)
     return _bron(site_id, site['naam'], regio, 'eigen', scrape_url or site['basis'],
                  regiogroei_omroep.maak_scraper(site_id, site['naam'], site['basis'],
-                                                scrape_url=scrape_url), 0)
+                                                scrape_url=scrape_url, uitgever=uitgever,
+                                                alleen_met_kop=alleen_met_kop), 0)
 
 
 # ─────────────────────────── lokale titels ───────────────────────────
@@ -694,6 +793,25 @@ def _lokaal_oost():
     ]
 
 
+def _lokaal_zeeland():
+    return [
+        # Twee weekbladen op Tholen, allebei op Pubble. De Thoolse Bode is een editie van
+        # Internetbode; de voorpagina van internetbode.nl zelf heeft geen lijst.
+        _pubble('eendrachtbode_nl', 'Eendrachtbode', 'zeeland', 'https://www.eendrachtbode.nl/',
+                'tholen', uitgever='eendrachtbode'),
+        _pubble('internetbode_tholen', 'Thoolse Bode', 'zeeland',
+                'https://www.internetbode.nl/tholen', 'tholen', uitgever='debode'),
+    ]
+
+
+def _lokaal_limburg():
+    return [
+        # Zelfde platform als de WOS: de lijst komt er door JavaScript bij
+        _los('omroepvenlo_nl', 'Omroep Venlo', 'l1', 'lokaal', 'https://omroepvenlo.nl/meest-gelezen',
+             platforms.wos, 'omroep', 'venlo', met_browser=True, wacht_op=platforms.WOS_ITEM),
+    ]
+
+
 def _ook_in(bron, regio, bereik):
     """Zet een bron ook op het bord van een andere regio, onder een eigen site_id."""
     plek = {k: bron[k] for k in ('naam', 'soort', 'ritme', 'scrape_url')}
@@ -751,6 +869,39 @@ def _bouw():
             *_indebuurt('oost', INDEBUURT_OOST),
             *_lokaal_oost(),
         ],
+        # De eigen sites van Zeeland, Noord en Drenthe staan op Regiogroei, maar de lijst "Meest
+        # gelezen" staat daar niet op de voorpagina. Op /net-binnen wel, onder de lijst met de
+        # nieuwste verhalen; daarom telt bij deze vier alleen het blok met die kop. (De voorpagina
+        # van Omroep Zeeland heeft een langere lijst onder het kopje "Dit wordt veel gelezen";
+        # daar zoekt de scraper niet op.)
+        'zeeland': [
+            _regiogroei('omroepzeeland_nl', 'zeeland', uitgever='regiogroei_zeeland', alleen_met_kop=True,
+                        scrape_url='https://www.omroepzeeland.nl/net-binnen'),
+            *_dpg('zeeland', PZC, 'pzc', DPG_ZEELAND),
+            *_indebuurt('zeeland', INDEBUURT_ZEELAND),
+            *_lokaal_zeeland(),
+        ],
+        'noord': [
+            _regiogroei('rtvnoord_nl', 'noord', uitgever='regiogroei_noord', alleen_met_kop=True,
+                        scrape_url='https://www.rtvnoord.nl/net-binnen'),
+            *_ad('noord', AD_NOORD),
+            _mediahuis('dvhn_nl', 'Dagblad van het Noorden', 'noord', 'dvhn.nl', *GRONINGEN),
+            # Stadssite van Mediahuis op hetzelfde platform, met één lijst op de pagina
+            _mediahuis('sikkom_nl', 'Sikkom', 'noord', 'sikkom.nl', 'groningen', gewicht='indebuurt'),
+            *_indebuurt('noord', INDEBUURT_NOORD),
+        ],
+        'drenthe': [
+            _regiogroei('rtvdrenthe_nl', 'drenthe', uitgever='regiogroei_drenthe', alleen_met_kop=True,
+                        scrape_url='https://www.rtvdrenthe.nl/net-binnen'),
+            *_ad('drenthe', AD_DRENTHE),
+        ],
+        'l1': [
+            # hier staat de lijst wel op de voorpagina
+            _regiogroei('l1_nl', 'l1', uitgever='regiogroei_l1', alleen_met_kop=True),
+            *_ad('l1', AD_LIMBURG),
+            _mediahuis('limburger_nl', 'De Limburger', 'l1', 'limburger.nl', *LIMBURG),
+            *_lokaal_limburg(),
+        ],
     }
     onbekend = set(per_regio) - set(regios.ALLE_REGIOS)
     if onbekend:
@@ -762,6 +913,9 @@ def _bouw():
     extra = {regio: [] for regio in per_regio}
     wos = next(b for b in per_regio['west'] if b['site_id'] == 'wos_nl')
     extra['rijnmond'].append(_ook_in(wos, 'rijnmond', _bereik('omroep', 'maassluis', 10)))
+    # Het Dagblad van het Noorden is de krant van Groningen én Drenthe: één voorpagina, twee borden
+    dvhn = next(b for b in per_regio['noord'] if b['site_id'] == 'dvhn_nl')
+    extra['drenthe'].append(_ook_in(dvhn, 'drenthe', _bereik('dagblad', *DRENTHE)))
 
     # De plek op het bord: eigen sites eerst, daarna op geschat bereik. Bij gelijk bereik
     # blijft de volgorde van dit bestand staan.
