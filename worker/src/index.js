@@ -1141,6 +1141,9 @@ async function rondAf(env, ctx, data) {
 /* ───────────────────────── wat wij missen: eigen artikelen en koppelingen ───────────────────────── */
 
 const INTRO_MAX = 320;                 // tekens van de intro die bewaard worden
+// Zo oud mag laatste_gezien van een eigen artikel worden voordat hij opnieuw geschreven wordt.
+// Iets minder dan een dag: elk artikel dat er nog staat wordt dan één keer per dag bijgewerkt.
+const EIGEN_VERS_UREN = 20;
 const ZONDER_INTRO_MAX = 30;           // hooguit zoveel adressen terug om de intro van op te halen
 
 /** Alle artikelen die de scraper op een eigen site zag staan (niet alleen de meest gelezen).
@@ -1187,6 +1190,10 @@ async function ontvangEigen(env, data) {
 
   const opdrachten = [];
   if (!alleenTekst) {
+    // Een artikel dat er al staat wordt alleen geschreven als er iets aan veranderd is, of als
+    // laatste_gezien ouder is dan EIGEN_VERS_UREN: elke geschreven rij telt mee voor de daggrens
+    // van de database, met een extra rij voor de index. Het eerste artikel van de lijst gaat
+    // altijd mee. Zo klopt MAX(laatste_gezien) per site nog steeds op de ronde nauwkeurig.
     opdrachten.push(env.DB.prepare(
       `INSERT INTO eigen_artikelen (sleutel, site_id, regio, url, titel, sectie, publicatie_tijd,
                                     eerste_gezien, laatste_gezien)
@@ -1199,8 +1206,16 @@ async function ontvangEigen(env, data) {
          url = excluded.url, titel = excluded.titel,
          sectie = COALESCE(excluded.sectie, eigen_artikelen.sectie),
          publicatie_tijd = COALESCE(excluded.publicatie_tijd, eigen_artikelen.publicatie_tijd),
-         laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)`,
-    ).bind(JSON.stringify(rijen), siteId, regio, ronde));
+         laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)
+       WHERE excluded.url != eigen_artikelen.url
+          OR excluded.titel != eigen_artikelen.titel
+          OR (excluded.sectie IS NOT NULL AND excluded.sectie IS NOT eigen_artikelen.sectie)
+          OR (excluded.publicatie_tijd IS NOT NULL
+              AND excluded.publicatie_tijd IS NOT eigen_artikelen.publicatie_tijd)
+          OR eigen_artikelen.laatste_gezien < ?5
+          OR excluded.sleutel = ?6`,
+    ).bind(JSON.stringify(rijen), siteId, regio, ronde,
+      isoZonderMillis(new Date(Date.parse(ronde) - EIGEN_VERS_UREN * 3600000)), rijen[0].sleutel));
   }
   if (teksten.length > 0) {
     // Alleen schrijven wat nieuw of anders is: de feed stuurt elke ronde dezelfde vijftig
@@ -1231,10 +1246,10 @@ async function ontvangEigen(env, data) {
   const zonder = await env.DB.prepare(
     `SELECT e.url, e.titel, substr(e.sleutel, ?3) AS publisher_id
      FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
-     WHERE e.site_id = ?1 AND e.laatste_gezien = ?2
+     WHERE e.site_id = ?1 AND e.sleutel IN (SELECT value FROM json_each(?2))
        AND (t.sleutel IS NULL OR (t.intro = '' AND t.pagina_gelezen = 0))
      ORDER BY COALESCE(e.publicatie_tijd, e.eerste_gezien) DESC LIMIT ${ZONDER_INTRO_MAX}`,
-  ).bind(siteId, ronde, siteId.length + 2).all();
+  ).bind(siteId, JSON.stringify(rijen.map((r) => r.sleutel)), siteId.length + 2).all();
   return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length, zonder_intro: zonder.results });
 }
 
