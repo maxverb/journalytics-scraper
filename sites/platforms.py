@@ -283,3 +283,71 @@ def waldnet(soup):
         if kop is not None and _tekst(kop).lower().startswith('meest gelezen'):
             return [(a['href'], _tekst(a)) for a in blok.select('ul.news-list > li > a[href]')]
     return None
+
+
+# ── NH en AT5 (eigen sites) ──
+
+def nh_media(soup):
+    """NH en AT5 hebben hetzelfde platform. De klassenamen hebben een wisselend achtervoegsel."""
+    blok = soup.select_one('section[class*="most-read-articles_container"]')
+    if blok is None:
+        kop = _kopje(soup, ['h2'])
+        blok = kop.find_parent('section') if kop is not None else None
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a.find(class_=re.compile('most-read_title')) or a.find(['h2', 'h3'])) or _tekst(a))
+            for a in blok.select('li a[href]')]
+
+
+# ── Het Parool ──
+
+PAROOL_ITEM = '[data-list-name^="Best gelezen"][data-type="article"]'
+
+
+def parool(soup):
+    """Het blok "Best gelezen". Elk verhaal heeft zijn plek in data-position. De lijst kan er voor
+    telefoon en computer twee keer in staan; sites/lijst.py ontdubbelt op artikelnummer."""
+    items = soup.select(PAROOL_ITEM)
+    if not items:
+        return None
+    def plek(el):
+        waarde = str(el.get('data-position') or '')
+        return int(waarde) if waarde.isdigit() else 999
+    uit = []
+    for el in sorted(items, key=plek):
+        link = el if el.name == 'a' and el.get('href') else el.find('a', href=True) or el.find_parent('a', href=True)
+        if link is not None:
+            kop = el.select_one('[data-teaser-title]') or el.find(['h1', 'h2', 'h3', 'h4']) or link
+            uit.append((link['href'], _tekst(kop)))
+    return uit
+
+
+# ── Losse sites in Noord-Holland ──
+
+def de_orkaan(soup):
+    kop = _kopje(soup, ['h1', 'h2', 'h3'])
+    lijst = kop.find_next('ul', class_='post-number') if kop is not None else None
+    if lijst is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('span.flex-1')) or _tekst(a)) for a in lijst.select('li > a[href]')]
+
+
+def west_friesland(soup):
+    """Streekomroep West-Friesland. Het blok staat er twee keer in, voor telefoon en computer, zonder
+    vaste klasse: de kleinste omhullende van het kopje met minstens twee verhalen is het blok."""
+    for kop in soup.find_all(['h2', 'h3'], class_='brxe-heading'):
+        if not _tekst(kop).lower().startswith('meest gelezen'):
+            continue
+        for ouder in list(kop.parents)[:5]:
+            links = [(a['href'], _tekst(a)) for a in ouder.select('a[href]')
+                     if _tekst(a) and not re.search(r'/(categorie|author|tag)/|^#', a['href'])]
+            if len({href for href, _ in links}) >= 2:
+                return links
+    return None
+
+
+def nivo(soup):
+    for blok in soup.select('div.inner'):
+        if _kopje(blok, ['h3']) is not None and blok.select_one('div.listing-item'):
+            return [(a['href'], _tekst(a)) for a in blok.select('div.listing-item > a.title[href]')]
+    return None

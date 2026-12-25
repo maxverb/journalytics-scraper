@@ -30,6 +30,7 @@ Mislukt hier iets, dan gaat de ronde gewoon door: de meest-gelezen-lijsten zijn 
 """
 import json
 import re
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -55,13 +56,16 @@ INTRO_MAX = 300
 TREFWOORDEN_MAX = 10
 # Hooguit zoveel artikelpagina's per site per ronde om een ontbrekende intro op te halen
 PAGINA_MAX = 12
+# Vraagt een site in robots.txt om een pauze tussen aanvragen ("pauze" in regios.json, in seconden),
+# dan houdt de scraper zich daaraan en leest hij minder artikelpagina's, zodat de ronde niet vastloopt
+PAGINA_MAX_PAUZE = 4
 
 # Een artikeladres op deze sites: /rubriek/1234567/kop-van-het-artikel. Bij Omroep Flevoland
 # staan er ook leestekens in het laatste stuk (een dubbele punt, een gecodeerde apostrof).
 # Omrop Fryslân heeft de taal ervoor staan: /fy/nijs/19057389/kop en /nl/nieuws/19057443/kop.
 _ARTIKEL = re.compile(r'^/(?:(?:fy|nl)/)?([a-z0-9-]+)/(\d{5,})/([^/?#]+)/?$')
 # Rubrieken die alleen "nieuws" betekenen
-_ALGEMEEN = frozenset({'nieuws', 'nijs'})
+_ALGEMEEN = frozenset({'nieuws', 'nijs', 'artikelen'})
 # Rubrieken die geen nieuwsartikelen zijn (uitzendingen en dergelijke)
 _GEEN_NIEUWS = frozenset({'tv', 'radio', 'gemist', 'uitzending', 'uitzendingen', 'programma',
                           'programmas', 'podcast', 'podcasts', 'media', 'video', 'live', 'gids'})
@@ -197,7 +201,8 @@ def _lokaal(element):
 
 
 def lees_feed(site, xml):
-    """Leest een nieuwsfeed, RSS of Atom. Geeft een lege lijst als het geen (bruikbare) feed is.
+    """Leest een nieuwsfeed: RSS, Atom of een nieuws-sitemap (sitemap-news.xml, met per artikel het
+    adres, de kop en de tijd, maar zonder intro). Geeft een lege lijst als het geen (bruikbare) feed is.
     Per artikel: adres, kop, tijd, en als de feed ze geeft de intro en de trefwoorden."""
     try:
         wortel = ET.fromstring(xml)
@@ -205,13 +210,18 @@ def lees_feed(site, xml):
         return []
     uit = []
     for item in wortel.iter():
-        if _lokaal(item) not in ('item', 'entry'):
+        if _lokaal(item) not in ('item', 'entry', 'url'):
             continue
         veld, links, trefwoorden = {}, [], []
-        for kind in item:
+        # In een nieuws-sitemap staan de kop en de tijd een laag dieper, in news:news
+        for kind in item.iter() if _lokaal(item) == 'url' else item:
             naam = _lokaal(kind)
             tekst = (kind.text or '').strip()
-            if naam == 'link':
+            if naam == 'loc' and not links and tekst:
+                links.append(tekst)
+            elif naam == 'publication_date' and tekst:
+                veld['published'] = tekst
+            elif naam == 'link':
                 # RSS: het adres als tekst. Atom: in het attribuut href, en alleen de gewone link
                 if kind.get('href') and kind.get('rel', 'alternate') == 'alternate':
                     links.insert(0, kind.get('href').strip())
@@ -244,7 +254,23 @@ def _feed_op_pagina(soup, pagina_url):
     return None
 
 
+# Per site het moment van de laatste aanvraag hier, voor de sites die om een pauze vragen
+_laatste_aanvraag = {}
+
+
+def _wacht(site):
+    """Wacht zo nodig tot de pauze van de site om is."""
+    pauze = site.get('pauze')
+    if not pauze:
+        return
+    vorige = _laatste_aanvraag.get(site['site_id'])
+    if vorige is not None:
+        time.sleep(max(0, pauze - (time.monotonic() - vorige)))
+    _laatste_aanvraag[site['site_id']] = time.monotonic()
+
+
 def _haal_feed(site, adres):
+    _wacht(site)
     try:
         r = requests.get(adres, timeout=10, headers={'User-Agent': _AGENT})
     except requests.RequestException:
@@ -354,6 +380,8 @@ def vul_aan(site, artikelen, maximum=PAGINA_MAX):
     erbij, voor de pagina's die gelezen konden worden. Een pagina die er wel is maar geen
     beschrijving heeft komt terug met een lege intro: dan hoeft het niet nog eens geprobeerd.
     Stopt na twee mislukte aanvragen achter elkaar: dan wil de site dit kennelijk niet."""
+    if site.get('pauze'):
+        maximum = min(maximum, PAGINA_MAX_PAUZE)
     basis = urlparse(site['basis']).netloc.replace('www.', '')
     algemeen = algemene_beschrijving(site)
     uit, mislukt = [], 0
@@ -361,6 +389,7 @@ def vul_aan(site, artikelen, maximum=PAGINA_MAX):
         url = a.get('url') or ''
         if urlparse(url).netloc.replace('www.', '') != basis:
             continue
+        _wacht(site)
         try:
             r = requests.get(url, timeout=8, headers={'User-Agent': _AGENT})
         except requests.RequestException:
