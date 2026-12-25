@@ -2,15 +2,14 @@
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
 Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
-25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe en L1: 123 gemeentepagina's van het AD
-(Zuid-Holland, Utrecht, Groningen, Drenthe en Limburg), 38 van De Gelderlander, 32 van de
-Stentor, 14 van Tubantia en 13 van de PZC, 26 indebuurt-steden, vier titels van Mediahuis (Leidsch
-Dagblad, Dagblad van het Noorden, De Limburger en Sikkom), zeven lokale omroepen, 80 sites van
-huis-aan-huisbladen en weekkranten en 11 alleen-online titels, plus de elf eigen sites als
-referentie. Samen 359 bronnen in tien regio's (west 61, rijnmond 57, utrecht 53, gelderland 68,
-flevoland 10, oost 35, zeeland 18, noord 12, drenthe 12, l1 33). Omroep Brabant, Omrop Fryslân en
-NH staan al in de lijst met regio's (`worker/src/regios.json`) en krijgen een bord zodra er
-bronnen voor zijn.
+25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant en Omrop Fryslân:
+gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
+het Brabants Dagblad en BN DeStem, indebuurt, titels van Mediahuis, lokale omroepen,
+huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
+Samen 479 bronnen in twaalf regio's (west 61, rijnmond 57, utrecht 53, gelderland 68, flevoland 10,
+oost 35, brabant 97, zeeland 18, fryslan 23, noord 12, drenthe 12, l1 33). Omrop Fryslân heeft zelf
+geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen". NH staat al in de
+lijst met regio's (`worker/src/regios.json`) en krijgt een bord zodra er bronnen voor zijn.
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
 
@@ -30,9 +29,9 @@ beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 28: de elf eigen sites, elf AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor en Enschede van Tubantia | elke ronde |
-| `8u` midden | 120: de andere gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia en de PZC, de lokale omroepen, en drie kranten van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden, De Limburger) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
-| `24u` langzaam | 211: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 93 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 34: de twaalf eigen sites, elf AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor, Enschede van Tubantia, Eindhoven en Helmond van het ED, Tilburg en Den Bosch van het BD en Breda van BN DeStem | elke ronde |
+| `8u` midden | 178: de andere gemeentepagina's van de regionale titels van DPG, de lokale omroepen, en vier kranten van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
+| `24u` langzaam | 267: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 102 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -65,13 +64,14 @@ weekblad, of de bron zelf). De variabele `JL_UIT` van de repo zet alle bronnen v
 (`POST /ingest/uit`), die ze uit `sites` haalt. Daarmee zijn ze weg van het bord en uit alles wat
 daarvan is afgeleid. Zie `uitgezet` in `bronnen.py` en `HANDLEIDING.md`.
 
-**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 300) niet meer aan nieuwe
+**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 400) niet meer aan nieuwe
 bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Tot
 25 december 2026 was het 180: dat kwam uit de tijd dat de repo besloten was en GitHub elke
-begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Met 359 bronnen, tien
-rondes en 300 seconden komt het middelste niveau nagerekend ongeveer zes keer per dag langs en
+begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Voor 359 bronnen was
+300 genoeg: met tien rondes komt het middelste niveau dan nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
-bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Brabant en Fryslân vragen volgens de
+proefronde samen ongeveer 60 seconden per ronde extra; daarom is het 400 geworden. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 
@@ -404,8 +404,10 @@ Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de n
 06:00 tot en met 22:00 lazen samen 252.144 rijen en schreven er 33.649. De site zelf en het
 nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
-bij. Wat dan helpt: een lijst die niet veranderd is niet opnieuw opslaan, eigen artikelen alleen
-schrijven als ze nieuw zijn, en een index op `posities` minder.
+bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
+december 2026 bij, samen dus ongeveer 66.000 tot 76.000. Wat dan helpt: een lijst die niet
+veranderd is niet opnieuw opslaan, eigen artikelen alleen schrijven als ze nieuw zijn,
+en een index op `posities` minder.
 
 ## Lokaal een scraper testen
 

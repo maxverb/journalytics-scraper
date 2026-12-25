@@ -242,8 +242,8 @@ Goed om te weten:
 - Het archief wordt nooit naar een openbare repo geschreven. Vergeet je `JL_ARCHIEF_REPO`, dan
   schrijft de scraper niets weg en staat dat als storing op het statusscherm. De database bewaart
   30 dagen, dus er is ruim tijd om het te herstellen zonder een dag te missen.
-- Een ronde mag sinds 25 december 2026 vijf minuten bronnen toevoegen (`JL_DOEL_SECONDEN`, zonder
-  variabele 300). Heb je de variabele zelf ooit op een lager getal gezet, haal hem dan weg.
+- Een ronde mag sinds 25 december 2026 bijna zeven minuten bronnen toevoegen (`JL_DOEL_SECONDEN`, zonder
+  variabele 400). Heb je de variabele zelf ooit op een lager getal gezet, haal hem dan weg.
 - Een pull request van een onbekende start hier geen workflows met sleutels: `Scrapen` en
   `Worker uitrollen` lopen alleen op het schema, na een wijziging op `main` of met de hand.
 - De gratis machines van GitHub zijn volgens de voorwaarden bedoeld voor het bouwen en testen van
@@ -294,7 +294,7 @@ Een omroep aansluiten gaat zo:
    de pagina mee waar hij wel staat (bij Zeeland, Noord en Drenthe is dat `/net-binnen`). Geef
    een nieuwe omroep ook een eigen `uitgever`, zoals `regiogroei_zeeland`: elke omroep nummert
    zijn eigen artikelen, en zo valt een nummer nooit samen met dat van een andere omroep. Een site met een eigen
-   platform, zoals Omroep Flevoland, krijgt een regel met `_eigen_los` en een functie in
+   platform, zoals Omroep Flevoland en Omroep Brabant, krijgt een regel met `_eigen_los` en een functie in
    `sites/platforms.py` die het blok "Meest gelezen" vindt. Zo'n site heeft meestal geen
    nieuwsfeed: de eigen artikelen komen dan van de voorpagina, en "wat wij missen" kan een verhaal
    noemen dat de omroep wel had maar dat al van de voorpagina af is.
@@ -304,6 +304,10 @@ Een omroep aansluiten gaat zo:
    een feed maar op een ander adres dan `/rss/index.xml`, `/rss` of `/feed`, zet dat adres dan
    bij de site als `"feed": "https://..."`. De proefronde laat bij "Eigen artikelen" zien wat er
    gevonden is: waar de feed staat en hoeveel artikelen een intro hebben.
+
+   Toont de omroep zelf nergens een lijst (Omrop Fryslân), vul dan alleen `regios.json` in en maak
+   geen bron. "Wat wij missen" werkt dan gewoon, er is alleen geen blok van de eigen site. Met
+   `"paginas": ["https://..."]` geef je pagina's op die naast de feed altijd gelezen worden.
 2. **De bronnen** in `bronnen.py`, in `_bouw` onder de regio:
    - gemeentepagina's van een dagblad van DPG Media: een lijst met `(slug, naam)` en één regel met
      `_dpg`. De titels staan in `DPG_TITELS`. Bestaat een gemeentenaam twee keer in het land
@@ -321,10 +325,10 @@ Voor de koppelaar helpt het om de plaatsnamen van het gebied toe te voegen in `k
 beeldmerk wilt geven.
 
 **Hoe lang mag een ronde duren?** Sinds de repo openbaar is rekent GitHub geen minuten. Een
-ronde blijft bronnen toevoegen tot `JL_DOEL_SECONDEN` (standaard 300, genoeg voor de tien
-omroepen van nu) en stopt hoe dan ook na tien minuten. Komen de laatste drie omroepen erbij, zet
-de variabele dan hoger onder *Settings*, *Secrets and variables*, *Actions*, tabblad *Variables*:
-ongeveer 400. Op het statusscherm staat onder *Rondes* hoe lang een ronde duurt en of er bronnen
+ronde blijft bronnen toevoegen tot `JL_DOEL_SECONDEN` (standaard 400, genoeg voor alle dertien
+omroepen) en stopt hoe dan ook na tien minuten. Heb je
+de variabele zelf ooit op een lager getal gezet, haal hem dan weg onder *Settings*, *Secrets and
+variables*, *Actions*, tabblad *Variables*. Op het statusscherm staat onder *Rondes* hoe lang een ronde duurt en of er bronnen
 blijven liggen; duurt een ronde langer dan negen minuten, dan krijg je een melding.
 
 **Hoeveel mag er geschreven worden?** Dat is de krapste grens. Cloudflare geeft gratis 100.000
