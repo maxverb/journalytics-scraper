@@ -42,6 +42,14 @@ geprobeerd (`/ingest/rooster`). Slaat GitHub een ronde over, dan loopt er niets 
 Worker het niet zeggen, dan valt de scraper terug op een vaste indeling op de klok. Welke bron op
 welk niveau staat regel je in `bronnen.py` (`SNEL`, `TRAAG`, `_ritme` en `MIN_WACHT`).
 
+Sinds 25 december 2026 gaat het middelste niveau hooguit om de ronde mee (`MIN_WACHT`), dus vijf
+keer per dag, ook als er tijd over is. De vuistregel is: vier of meer nieuwe verhalen per dag is
+snel, anderhalf tot vier is midden, minder is langzaam. Zes pagina's (Alphen, Westland, Veenendaal,
+Woerden, Almelo en Deventer) en WOS gingen naar snel, AD Leiden naar midden, tien online titels
+(`WISSELEND`) van langzaam naar midden, drie lokale omroepen naar langzaam, en Den Haag Centraal
+gaat één keer per dag mee (`DAGELIJKS`). In de tabel hierboven staan de aantallen van vóór die
+wijziging.
+
 Welke AD-pagina's snel of traag zijn volgt uit het archief. Op 10 en 11 december 2026 kregen
 Delft en Gouda ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam;
 Noordwijk, Hillegom, Teylingen, Oegstgeest en Voorschoten hooguit één per twee dagen. In de week
