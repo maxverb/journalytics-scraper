@@ -467,12 +467,14 @@ def verzamel(site, haal_pagina=None):
     # voorpagina, en de feed bevat maar een beperkt aantal artikelen.
     if haal_pagina and not is_voorpagina:
         try:
+            _wacht(site)
             paginas.append((haal_pagina(site['basis']), site['basis']))
         except Exception as e:      # de browser kan van alles gooien; dit mag de ronde niet breken
             print(f"  Voorpagina van {site['naam']} ophalen lukte niet: {type(e).__name__}: {e}")
     # Pagina's die de site zelf opgeeft ("paginas" in regios.json) gaan altijd mee
     for adres in site.get('paginas', []) if haal_pagina else []:
         try:
+            _wacht(site)
             paginas.append((haal_pagina(adres), adres))
         except Exception as e:
             print(f"  {adres} ophalen lukte niet: {type(e).__name__}: {e}")
