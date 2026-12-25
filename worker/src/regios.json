@@ -23,6 +23,6 @@
     {"site_id": "rtvnoord_nl", "naam": "RTV Noord", "basis": "https://www.rtvnoord.nl"}]},
   {"id": "drenthe", "naam": "RTV Drenthe", "bezit": "RTV Drenthe", "dagblad": "AD", "eigen": [
     {"site_id": "rtvdrenthe_nl", "naam": "RTV Drenthe", "basis": "https://www.rtvdrenthe.nl"}]},
-  {"id": "l1", "naam": "L1", "bezit": "L1", "dagblad": "AD", "eigen": [
-    {"site_id": "l1_nl", "naam": "L1", "basis": "https://www.l1.nl"}]}
+  {"id": "l1", "naam": "L1 Nieuws", "bezit": "L1 Nieuws", "dagblad": "AD", "eigen": [
+    {"site_id": "l1_nl", "naam": "L1 Nieuws", "basis": "https://www.l1.nl"}]}
 ]
