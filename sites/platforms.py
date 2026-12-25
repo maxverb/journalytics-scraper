@@ -194,3 +194,93 @@ def wos(soup):
         return None
     # Zonder items is de pagina niet goed geladen: deze pagina heeft altijd een lijst.
     return [(a['href'], _tekst(a.find('h3'))) for a in soup.select(WOS_ITEM)] or None
+
+
+# ── Omroep Brabant (eigen site) ──
+
+def omroep_brabant(soup):
+    """De pagina /mostviewed van Omroep Brabant: een ranglijst zonder kopje. De klassenamen hebben
+    een wisselend achtervoegsel (article-teaser_title__a1b2c), dus het begin van de naam telt."""
+    uit = []
+    for kop in (soup.find('main') or soup).select('h3[class*="article-teaser_title"]'):
+        link = kop.find_parent('a', href=True) or kop.find('a', href=True)
+        if link is None:
+            kaart = kop.find_parent('article')
+            link = kaart.select_one('a[href^="/nieuws/"]') if kaart is not None else None
+        if link is not None and '/nieuws/' in link['href']:
+            uit.append((link['href'], _tekst(kop)))
+    return uit or None          # deze pagina heeft altijd een lijst
+
+
+# ── Nieuws.nl: een site per plaats ──
+
+def nieuws_nl(soup):
+    """De lijst "Meest Gelezen" in de zijbalk van een artikelpagina."""
+    for blok in soup.select('section[class*="articlesList--ClassicVertical"]'):
+        if _kopje(blok, ['h2', 'h3']) is not None:
+            return [(a['href'], _tekst(a.find('h4'))) for a in blok.find_all('a', href=True) if a.find('h4')]
+    return None
+
+
+_NIEUWSNL_ARTIKEL = re.compile(r'^https?://[a-z-]+\.nieuws\.nl/[a-z0-9-]+/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$')
+
+
+def nieuws_nl_artikelen(soup, hoogstens=3):
+    """De eerste artikelen op de voorpagina: https://dongen.nieuws.nl/gemeente/kop-van-het-artikel"""
+    uit = []
+    for a in soup.find_all('a', href=True):
+        href = a['href'].split('?')[0].split('#')[0]
+        if _NIEUWSNL_ARTIKEL.match(href) and not href.startswith('https://www.') \
+                and '/adverteren/' not in href and href not in uit:
+            uit.append(href)
+            if len(uit) >= hoogstens:
+                break
+    return uit
+
+
+# ── Losse sites in Brabant en Fryslân ──
+
+def tilburgers(soup):
+    """Tilburgers.nl: het blok "Veel gelezen" van een WordPress-plugin (Top 10)."""
+    blok = soup.select_one('section[id^="widget_tptn_pop"]')
+    if blok is None:
+        return None
+    uit = []
+    for li in blok.select('li'):
+        links = li.select('a.tptn_link') or li.select('a[href]')
+        # Een item kan twee links hebben: het plaatje (zonder tekst) en de kop
+        link = next((a for a in links if _tekst(a)), None)
+        if link is not None:
+            uit.append((link['href'], _tekst(link.select_one('.tptn_title')) or _tekst(link)))
+    return uit
+
+
+def rtv_nof(soup):
+    """RTV NOF: de verhalen in de lijst hebben geen link. Het laatste stuk van het adres staat in
+    data-name; het weerbericht staat er altijd tussen en is geen verhaal."""
+    blok = soup.select_one('#sidebar-container-popular-news')
+    if blok is None:
+        return None
+    uit = []
+    for item in blok.select('article'):
+        houder = item if item.get('data-name') else item.select_one('[data-name]')
+        naam = (houder.get('data-name') or '').strip('/ ') if houder is not None else ''
+        if naam and not naam.startswith('weerbericht'):
+            uit.append((f'/{naam}/', _tekst(item.find(['h2', 'h3']))))
+    return uit
+
+
+def fryn(soup):
+    """FRYN: "Meest gelezen deze maand"."""
+    blok = soup.select_one('div.most-read')
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a)) for a in blok.select('a[href]') if re.search(r'/20\d\d/\d\d/', a['href'])]
+
+
+def waldnet(soup):
+    for blok in soup.select('div.widget'):
+        kop = blok.select_one('div.widget-header')
+        if kop is not None and _tekst(kop).lower().startswith('meest gelezen'):
+            return [(a['href'], _tekst(a)) for a in blok.select('ul.news-list > li > a[href]')]
+    return None

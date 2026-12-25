@@ -18,7 +18,13 @@ paar lichte aanvragen per ronde, alleen bij de eigen sites en alleen voor nieuwe
 
 Een nieuwe omroep: zet zijn site in worker/src/regios.json. De feed wordt gezocht op de bekende
 adressen en anders via de verwijzing op de voorpagina. Staat hij ergens anders, zet het adres dan
-bij de site als "feed". De proefronde laat per omroep zien wat er gevonden wordt.
+bij de site als "feed". Met "paginas" geef je pagina's op die er altijd bij
+moeten, ook als de feed genoeg oplevert: bij Omrop Fryslân de Nederlandse voorpagina, omdat een
+Friese kop slecht te vergelijken is met een Nederlandse. De proefronde laat per omroep zien wat er
+gevonden wordt.
+
+Een omroep zonder meest-gelezen-lijst (Omrop Fryslân) staat alleen in regios.json en niet in
+bronnen.py. Zijn artikelen doen dan gewoon mee in de vergelijking, maar er is geen blok van.
 
 Mislukt hier iets, dan gaat de ronde gewoon door: de meest-gelezen-lijsten zijn belangrijker.
 """
@@ -52,7 +58,10 @@ PAGINA_MAX = 12
 
 # Een artikeladres op deze sites: /rubriek/1234567/kop-van-het-artikel. Bij Omroep Flevoland
 # staan er ook leestekens in het laatste stuk (een dubbele punt, een gecodeerde apostrof).
-_ARTIKEL = re.compile(r'^/([a-z0-9-]+)/(\d{5,})/([^/?#]+)/?$')
+# Omrop Fryslân heeft de taal ervoor staan: /fy/nijs/19057389/kop en /nl/nieuws/19057443/kop.
+_ARTIKEL = re.compile(r'^/(?:(?:fy|nl)/)?([a-z0-9-]+)/(\d{5,})/([^/?#]+)/?$')
+# Rubrieken die alleen "nieuws" betekenen
+_ALGEMEEN = frozenset({'nieuws', 'nijs'})
 # Rubrieken die geen nieuwsartikelen zijn (uitzendingen en dergelijke)
 _GEEN_NIEUWS = frozenset({'tv', 'radio', 'gemist', 'uitzending', 'uitzendingen', 'programma',
                           'programmas', 'podcast', 'podcasts', 'media', 'video', 'live', 'gids'})
@@ -107,7 +116,7 @@ def _artikel(site, url, titel, publicatie_tijd=None, uit_feed=False):
         'url': f"{site['basis']}{pad}",
         'titel': titel,
         'publisher_id': eigen_id,
-        'sectie': None if sectie == 'nieuws' else sectie,
+        'sectie': None if sectie in _ALGEMEEN else sectie,
         'publicatie_tijd': publicatie_tijd,
     }
 
@@ -394,6 +403,12 @@ def verzamel(site, haal_pagina=None):
             paginas.append((haal_pagina(site['basis']), site['basis']))
         except Exception as e:      # de browser kan van alles gooien; dit mag de ronde niet breken
             print(f"  Voorpagina van {site['naam']} ophalen lukte niet: {type(e).__name__}: {e}")
+    # Pagina's die de site zelf opgeeft ("paginas" in regios.json) gaan altijd mee
+    for adres in site.get('paginas', []) if haal_pagina else []:
+        try:
+            paginas.append((haal_pagina(adres), adres))
+        except Exception as e:
+            print(f"  {adres} ophalen lukte niet: {type(e).__name__}: {e}")
     for soup, pagina_url in paginas:
         gevonden = uit_pagina(site, soup, pagina_url)
         bronnen.append(f'pagina {len(gevonden)}')

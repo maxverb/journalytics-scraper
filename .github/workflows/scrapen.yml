@@ -109,7 +109,7 @@ jobs:
           # voor de tien omroepen van 23 december 2026; met de opstart erbij duurt een ronde dan
           # een minuut of zes. Deze repo is openbaar, dus GitHub rekent geen minuten. De harde
           # grens staat hierboven (tien minuten) en bij timeout-minutes (vijftien).
-          JL_DOEL_SECONDEN: ${{ vars.JL_DOEL_SECONDEN || '300' }}
+          JL_DOEL_SECONDEN: ${{ vars.JL_DOEL_SECONDEN || '400' }}
           # Bronnen die uit staan: een concern ('dpg'), de naam van een concern of een site_id,
           # gescheiden door komma's. Zie HANDLEIDING.md, Bronnen van één uitgever uitzetten.
           JL_UIT: ${{ vars.JL_UIT }}
