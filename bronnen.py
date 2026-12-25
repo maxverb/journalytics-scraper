@@ -990,6 +990,26 @@ def _lokaal_fryslan():
     ]
 
 
+def _kandidaten():
+    """ALLEEN VOOR EEN PROEFRONDE, niet samenvoegen."""
+    from sites.proef_algemeen import maak
+    return [_bron('kand_' + d.replace('.', '_').replace('-', '_'), d, 'west', 'lokaal', f'https://{d}/',
+                  maak(f'https://{d}/'), _bereik('omroep', 10)) for d in """
+sleutelstad.nl unitynu.nl studioalphen.nl bollenstreekomroep.nl rtvkatwijk.nl gouwestad.nl rtvkrimpenerwaard.nl midvliet.nl
+zoetermeeractief.nl zfmzoetermeer.nl alphens.nl district8.net leidschecourant.nl indekrimpenerwaard.nl goudagoesdigital.nl rtvdiscus.nl
+omroep-pijnacker.nl haagsnieuws.nl katwijk.nieuws.nl noordwijk.nieuws.nl rtvmiddenholland.nl radiozuidplas.nl leidenactueel.nl westlanders.nu
+hartvanhollandonline.nl denhaag.com posthoorn.nl openrotterdam.nl barendrechtnu.nl ridderkerk.nu omroepvoorneputten.nl rtvridderkerk.nl
+alblasserdamsnieuws.nl merwertv.nl omroepstroom.nl sliedrecht24.nl maassluis24.nl rozenburg24.nl hoekvanholland24.nl spijkenisse24.nl
+nissewaard.nu spijkenissenieuws.nl barrtv.nl rtvalbrandswaard.nl krimpen.ijsselenlekstreek.nl schiedam.nieuws.nl versbeton.nl rotterdamvandaag.nl
+hoeksnieuws.nl rtvexact.nl drechtstadfm.nl gorinchem.nieuws.nl hoekschnieuws.nl hoekschewaard.nieuws.nl weekbladvoorne.nl wijktv.nl
+rijnmond24.nl capelle24.nl aladnafm.nl rtv-apeldoorn.nl rtvconnect.nl vrmg.nl omroepbergendal.nl ideaal.org
+voorstveluwezoom.nl xon.nu veluwefm.nl rtvhattem.nl rtv794.nl gl8.nl omroeplingewaard.nl locofm.nl
+leuk.fm 1achterhoek.nl studiorheden.nl rtvslingeland.nl rtvberkelstroom.nl nieuwsuitnijmegen.nl indegraafschap.nl barneveldvandaag.nl
+edestad.nl arnhemdirect.nl eemland1.nl omroepzout.nl nhgooi.nl omroeplekstroom.nl radiostadmontfoort.nl rtvstichtsevecht.nl
+bingofm.nl funx.nl rplwoerden.nl oudewater.net duic.nl nieuws030.nl houtensnieuws.nl zeist.nieuws.nl
+rtvutrecht.nl vechtstroomfm.nl regiotvnieuwegein.nl""".split()]
+
+
 def _ook_in(bron, regio, bereik):
     """Zet een bron ook op het bord van een andere regio, onder een eigen site_id."""
     plek = {k: bron[k] for k in ('naam', 'soort', 'ritme', 'scrape_url')}
@@ -1012,6 +1032,7 @@ def _bouw():
             *_ad('west', AD_WEST),
             *_indebuurt('west', INDEBUURT_WEST),
             *_lokaal_west(),
+            *_kandidaten(),
         ],
         'rijnmond': [
             _regiogroei('rijnmond_nl', 'rijnmond'),
