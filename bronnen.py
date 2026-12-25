@@ -715,7 +715,6 @@ def _lokaal_west():
         _dagblad('zoetermeersdagblad_nl', 'Zoetermeers Dagblad', 'west', 'zoetermeersdagblad.nl',
                  'zoetermeer'),
         _dagblad('goudsdagblad_nl', 'Gouds Dagblad', 'west', 'goudsdagblad.nl', 'gouda'),
-        _dagblad('wassenaarsdagblad_nl', 'Wassenaars Dagblad', 'west', 'wassenaarsdagblad.nl', 'wassenaar'),
     ]
 
 
@@ -862,7 +861,6 @@ def _lokaal_gelderland():
                 'https://www.huisaanhuisoldebroek.nl/', 'oldebroek', uitgever='huisaanhuis_veluwe'),
         _pubble('contactzutphen_nl', 'Contact Zutphen-Warnsveld', 'gelderland',
                 'https://www.contactzutphen.nl/', 'zutphen'),
-        _dagblad('tielsdagblad_nl', 'Tiels Dagblad', 'gelderland', 'tielsdagblad.nl', 'tiel'),
     ]
 
 
@@ -997,7 +995,6 @@ def _lokaal_brabant():
             ('gilze-en-rijen', 'Gilze en Rijen'), ('geertruidenberg', 'Geertruidenberg'))),
         _los('tilburgers_nl', 'Tilburgers.nl', 'brabant', 'online', 'https://www.tilburgers.nl/',
              platforms.tilburgers, 'online', 'tilburg'),
-        _dagblad('tilburgsdagblad_nl', 'Tilburgs Dagblad', 'brabant', 'tilburgsdagblad.nl', 'tilburg'),
     ]
 
 
