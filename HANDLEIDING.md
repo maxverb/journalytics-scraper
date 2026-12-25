@@ -99,15 +99,16 @@ beheerder.
 2. Start *Actions*, *Worker uitrollen*, *Run workflow* en wacht op het groene vinkje.
 3. Log op journalytics.nl uit (onderaan bij de instellingen) en weer in met dat nieuwe wachtwoord.
    Bij de instellingen staat nu het onderdeel **Beheer**.
-4. Klik bij een omroep op **Maak wachtwoord**, kopieer het en stuur het naar die redactie. Je ziet
-   het maar één keer. Kwijt? Dan maak je een nieuw.
+4. Klik bij een omroep op **Kies wachtwoord**, typ er een van minstens 10 tekens, sla het op en stuur
+   het naar die redactie. Neem niet de naam van de omroep: dat raadt een ander zo. Het is daarna
+   nergens terug te lezen. Kwijt? Dan kies je een nieuw.
 5. Heeft elke omroep er een, zet dan bij Beheer het gedeelde wachtwoord uit. Tot dat moment blijft
    het voor iedereen werken, en ziet wie daarmee inlogt nog alles van iedereen.
 
 Een nieuw wachtwoord of **Trek in** logt binnen een minuut of twee iedereen van die ene omroep uit;
 de andere merken niets. Verander je `JOURNALYTICS_BEHEER` en rol je opnieuw uit, dan moet alleen de
 beheerder opnieuw inloggen. Vervang je de API-token van Cloudflare, dan moet iedereen opnieuw
-inloggen, met hetzelfde wachtwoord als eerst.
+inloggen en kies je bij Beheer voor elke omroep opnieuw een wachtwoord (dat mag hetzelfde zijn).
 
 ## Rondes laten starten door Cloudflare (eenmalig, ongeveer vier minuten)
 
