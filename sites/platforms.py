@@ -284,3 +284,99 @@ def waldnet(soup):
         if kop is not None and _tekst(kop).lower().startswith('meest gelezen'):
             return [(a['href'], _tekst(a)) for a in blok.select('ul.news-list > li > a[href]')]
     return None
+
+
+# ── Losse sites, gevonden in de zoekronde van 25 december 2026 ──
+
+def omroep_zout(soup):
+    """Omroep ZOUT: het blok "Meest gelezen" op de voorpagina."""
+    lijst = soup.select_one('ul.ozm-mv__list')
+    if lijst is None:
+        return None
+    uit = []
+    for a in lijst.select('.ozm-mv__item-title a[href]'):
+        for label in a.select('.ozm-title-badge'):      # "Video" achter de kop
+            label.extract()
+        uit.append((a['href'], _tekst(a)))
+    return uit
+
+
+def hollands_midden_112(soup):
+    """112HM: "Meest gelezen berichten" uit het WordPress-thema HitMag."""
+    blok = soup.select_one('div.hitmag-popular-posts')
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a)) for a in blok.select('.hms-title a[href]')]
+
+
+def hv_zeeland(soup):
+    """HVZeeland: de pagina Best bekeken heeft een top 10 per periode; wij nemen de laatste zeven
+    dagen. De site zet het nummer voor de kop en de datum erachter."""
+    kop = _kopje(soup, ['h2'], 'top 10 laatste 7 dagen')
+    lijst = kop.find_next_sibling('div') if kop is not None else None
+    if lijst is None or 'best-viewed' not in (lijst.get('class') or []):
+        return None
+    return [(a['href'], re.sub(r'^\d+\.\s*|\s*\(\d\d-\d\d-\d{4}\)$', '', _tekst(a)))
+            for a in lijst.select('li a[href*="/nieuws/"]')]
+
+
+def gic(soup):
+    """Groninger Internet Courant: "Best gelezen" op de voorpagina."""
+    kop = _kopje(soup, ['h2'], 'best gelezen')
+    blok = kop.parent if kop is not None else None
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a.find('h2'))) for a in blok.select('a[href]') if a.find('h2') is not None]
+
+
+def prepr_blok(soup):
+    """RTV Stichtse Vecht en 1Zuid: het blok "Meest gelezen" naast het nieuws. De opbouw lijkt op die
+    van de WOS, maar deze twee hebben geen pagina /meest-gelezen."""
+    blok = soup.find(attrs={'wire:key': 'most-read-overview-component'})
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a)) for a in blok.select('a[data-prepr-item-id][href]')]
+
+
+def drents_nieuws(soup):
+    """Drents Nieuws en Assen Stad: "Meest gelezen" in de zijbalk. De site kapt lange koppen af."""
+    blok = soup.select_one('div.sidebar-box.mostRead')
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a)) for a in blok.select('a[itemprop="name"][href]')]
+
+
+def menterwolde(soup):
+    """Menterwolde.info: "Meest gelezen" rechts op de pagina."""
+    blok = soup.select_one('div.mostviews')
+    if blok is None:
+        return None
+    uit = []
+    for a in blok.select('.blogjecontent a[href]'):
+        kop = _tekst(a)
+        try:                                            # de site codeert letters als ë en ü dubbel
+            kop = kop.encode('cp1252').decode('utf-8')
+        except UnicodeError:
+            pass
+        uit.append((a['href'], kop))
+    return uit
+
+
+def oog(soup):
+    """OOG Groningen: "Populaire berichten" naast een artikel."""
+    items = soup.select('li.popular-post a.small-post-link[href]')
+    return [(a['href'], _tekst(a.select_one('.small-post-link__title'))) for a in items] or None
+
+
+def oog_artikelen(soup, hoogstens=3):
+    """De eerste artikelen op de voorpagina: https://www.oogtv.nl/2026/12/kop-van-het-artikel/"""
+    adressen = [a['href'] for a in soup.find_all('a', href=re.compile(r'oogtv\.nl/20\d\d/\d\d/[^/]+/?$'))]
+    return list(dict.fromkeys(adressen))[:hoogstens]
+
+
+def vrmg(soup):
+    """VRMG: "Best gelezen" in de zijbalk; voor de kop staat het nummer."""
+    for blok in soup.select('div.sidebar-content-block'):
+        if _kopje(blok, ['div', 'h2', 'h3', 'h4', 'span'], 'best gelezen') is not None:
+            return [(a['href'], re.sub(r'^\d+\s+', '', _tekst(a))) for a in blok.select('a[href]')]
+    return None
