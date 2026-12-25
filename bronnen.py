@@ -914,7 +914,7 @@ def _lokaal_gelderland():
         _los('vrmg_nl', 'VRMG', 'gelderland', 'lokaal', 'https://vrmg.nl/', platforms.vrmg, 'omroep',
              'barneveld', 'elburg', 'ermelo', 'harderwijk', 'nijkerk', 'nunspeet', 'oldebroek', 'putten',
              met_browser=True, wacht_op='div.sidebar-content-block a[href]'),
-        _bdu('barneveldvandaag_nl', 'Barneveld Vandaag', 'barneveldvandaag.nl', 'barneveld', **g),
+        _bdu('barneveldvandaag_nl', 'Barneveldse Krant', 'barneveldvandaag.nl', 'barneveld', **g),
         _pubble('huisaanhuiselburg_nl', 'Huis aan Huis Elburg', 'gelderland',
                 'https://www.huisaanhuiselburg.nl/', 'elburg', uitgever='huisaanhuis_veluwe'),
         _pubble('doetinchemsvizier_nl', 'Doetinchems Vizier', 'gelderland',
