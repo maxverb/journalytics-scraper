@@ -990,6 +990,26 @@ def _lokaal_fryslan():
     ]
 
 
+def _kandidaten():
+    """ALLEEN VOOR EEN PROEFRONDE, niet samenvoegen: sites waarvan nog niet vaststaat of ze een lijst hebben."""
+    prepr = dict(met_browser=True, wacht_op=platforms.WOS_ITEM)
+    uit = [_nieuwsnl(p, p, 'west', 10) for p in (
+        'zoetermeer zuidplas waddinxveen gouda leiden rotterdam gorinchem dordrecht vlaardingen schiedam '
+        'hendrik-ido-ambacht utrecht amersfoort veenendaal woerden arnhem barneveld nijmegen apeldoorn ede '
+        'zwolle kampen noordoostpolder lelystad almere westerveld de-wolden hoogeveen meppel assen emmen '
+        'peel-en-maas leudal roermond weert').split()]
+    for d in ('huisaanhuiselburg.nl vechtdalcentraal.nl hartvanoldenzaal.nl doetinchemsvizier.nl '
+              'achterhoeknieuwswinterswijk.nl maasduinencentraal.nl nuhorstaandemaas.nl zva-online.nl '
+              'hetgelekrantje.nl dezutphengids.nl detielenaar.nl').split():
+        uit.append(_pubble('kand_' + d.split('.')[0].replace('-', '_'), d, 'west', f'https://www.{d}/', 10,
+                           via_artikel=True))
+    for d in ('rn7.nl', 'rtvconnect.nl', 'rtvstichtsevecht.nl', '1zuid.nl', 'omroephorstaandemaas.nl',
+              'omroeppenm.nl'):
+        uit.append(_los('kand_' + d.split('.')[0], d, 'west', 'lokaal', f'https://www.{d}/meest-gelezen',
+                        platforms.wos, 'omroep', 10, **prepr))
+    return uit
+
+
 def _ook_in(bron, regio, bereik):
     """Zet een bron ook op het bord van een andere regio, onder een eigen site_id."""
     plek = {k: bron[k] for k in ('naam', 'soort', 'ritme', 'scrape_url')}
@@ -1012,6 +1032,7 @@ def _bouw():
             *_ad('west', AD_WEST),
             *_indebuurt('west', INDEBUURT_WEST),
             *_lokaal_west(),
+            *_kandidaten(),
         ],
         'rijnmond': [
             _regiogroei('rijnmond_nl', 'rijnmond'),
