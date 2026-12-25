@@ -418,8 +418,19 @@ Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de n
 nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
 bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
-december 2026 bij, samen dus ongeveer 66.000 tot 76.000. Wat dan helpt: een lijst die niet
-veranderd is niet opnieuw opslaan, en een index op `posities` minder.
+december 2026 bij, samen dus ongeveer 66.000 tot 76.000. Wat er sinds 25 december 2026 aan
+gedaan is staat hieronder.
+
+**Ongewijzigde lijsten.** Van 18 tot en met 20 december 2026 was 39 procent van de lijsten gelijk aan
+de vorige meting. Zo'n meting wordt één rij in de tabel `gelijk` (bron, ronde en de ronde waar de
+plekken al staan) in plaats van alle plekken opnieuw in `posities`. Er gaat niets verloren: het
+bord, het verloop, de patronen en het archief tonen elke meting, ook als er niets veranderd was. In
+het archief staat zo'n meting gewoon met alle plekken. Na 72 uur (`ANKER_UREN`) wordt een lijst weer
+helemaal geschreven. Een artikel uit een lijst wordt alleen nog bijgewerkt als er iets aan veranderd
+is of als `laatste_gezien` ouder is dan 20 uur. Nagespeeld met 60 echte rondes van zes omroepen: van
+143.287 naar 94.345 geschreven rijen, en op de laatste dag van 28.096 naar 17.021. Wie een nieuwe
+opdracht op de database schrijft leest dus niet alleen `posities`, maar gebruikt `METINGEN` of
+`STAAT_ONDER` uit `worker/src/index.js`.
 
 **Eigen artikelen.** Sinds 25 december 2026 schrijft de Worker een eigen artikel alleen als het
 nieuw is, als de kop, het adres, de rubriek of het tijdstip veranderd is, of als `laatste_gezien`
