@@ -348,7 +348,16 @@ def west_friesland(soup):
 
 
 def nivo(soup):
-    for blok in soup.select('div.inner'):
-        if _kopje(blok, ['h3']) is not None and blok.select_one('div.listing-item'):
-            return [(a['href'], _tekst(a)) for a in blok.select('div.listing-item > a.title[href]')]
-    return None
+    kop = _kopje(soup, ['h2', 'h3', 'h4'])
+    if kop is None:
+        return None
+    # Het dichtstbijzijnde vak om het kopje heen waar verhalen in staan
+    blok = next((v for v in kop.parents if v.select_one('div.listing-item')), None)
+    if blok is None:
+        return None
+    uit = []
+    for item in blok.select('div.listing-item'):
+        a = item.select_one('a.title[href]') or next((x for x in item.select('a[href]') if _tekst(x)), None)
+        if a is not None:
+            uit.append((a['href'], _tekst(a)))
+    return uit
