@@ -6,8 +6,8 @@ Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oos
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
 het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 575 bronnen in dertien regio's (west 61, rijnmond 57, utrecht 53, gelderland 68, flevoland 10,
-oost 35, nh 96, brabant 97, zeeland 18, fryslan 23, noord 12, drenthe 12, l1 33). Omrop Fryslân heeft zelf
+Samen 627 bronnen in dertien regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 12,
+oost 39, nh 96, brabant 97, zeeland 22, fryslan 23, noord 16, drenthe 17, l1 40). Omrop Fryslân heeft zelf
 geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
@@ -29,8 +29,8 @@ beginnen bij wat het langst wacht:
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
 | `2u` snel | 44: de veertien eigen sites, 29 dagbladpagina's waarvan de lijst het vaakst verandert (onder andere Rotterdam, Den Haag, Utrecht, Nijmegen, Zwolle, Enschede, Eindhoven, Tilburg, Breda, Haarlem en Amsterdam van Het Parool; zie `SNEL`) en de WOS | elke ronde |
-| `8u` midden | 187: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
-| `24u` langzaam | 344: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `8u` midden | 192: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
+| `24u` langzaam | 391: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -71,14 +71,14 @@ weekblad, of de bron zelf). De variabele `JL_UIT` van de repo zet alle bronnen v
 (`POST /ingest/uit`), die ze uit `sites` haalt. Daarmee zijn ze weg van het bord en uit alles wat
 daarvan is afgeleid. Zie `uitgezet` in `bronnen.py` en `HANDLEIDING.md`.
 
-**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 400) niet meer aan nieuwe
+**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 450) niet meer aan nieuwe
 bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Tot
 25 december 2026 was het 180: dat kwam uit de tijd dat de repo besloten was en GitHub elke
 begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Voor 359 bronnen was
 300 genoeg: met tien rondes komt het middelste niveau dan nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
 bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Brabant en Fryslân vragen volgens de
-proefronde samen ongeveer 60 seconden per ronde extra; daarom is het 400 geworden. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 
