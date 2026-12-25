@@ -636,8 +636,9 @@ async function controleerScraper(request, env) {
  *
  * De wachtwoorden per omroep staan als gezouten afdruk in één rij van `meta` ('toegang'), met een
  * versienummer. Dat nummer zit ook in de sessie: een nieuw wachtwoord of intrekken maakt het
- * nummer hoger, en dan vervallen de inlogs van die ene omroep. De Worker maakt de wachtwoorden zelf
- * (bijna tachtig bits toeval), dus een snelle afdruk is genoeg: ze zijn niet te raden. */
+ * nummer hoger, en dan vervallen de inlogs van die ene omroep. De beheerder kiest het wachtwoord
+ * zelf; bij de afdruk hoort dan een geheim dat niet in de database staat (zie afdrukGekozen). Een
+ * wachtwoord dat de Worker maakte (bijna tachtig bits toeval) heeft dat niet nodig. */
 
 const TOEGANG_VERS_MS = 60000;         // zo lang onthoudt een Worker wie er toegang heeft
 const TEKENS = 'abcdefghjkmnpqrstuvwxyz23456789';    // zonder letters en cijfers die op elkaar lijken
@@ -673,6 +674,26 @@ function nieuwWachtwoord() {
 /** Een wachtwoord zoals iemand het overtypt: hoofdletters, spaties en streepjes maken niet uit. */
 const kaalWachtwoord = (w) => String(w).toLowerCase().replace(/[^a-z0-9]/g, '');
 const afdruk = (zout, wachtwoord) => sha256(`${zout}:${kaalWachtwoord(wachtwoord)}`);
+
+/** Een wachtwoord dat de beheerder zelf koos telt precies zoals het getypt is, op spaties eromheen na.
+    Zo'n wachtwoord is wel te raden voor wie de database in handen krijgt. Daarom gaat er een geheim
+    door de afdruk dat niet in de database staat. */
+const gekozenWachtwoord = (w) => String(w).normalize('NFC').trim();
+const afdrukGekozen = (env, zout, wachtwoord) => hmac(`journalytics-omroep:${env.INGEST_TOKEN}`, `${zout}:${gekozenWachtwoord(wachtwoord)}`);
+const MIN_GEKOZEN = 10;
+const MAX_GEKOZEN = 100;
+
+/** Wat er mis is met een zelfgekozen wachtwoord, of null. Het mag nergens anders al bij horen: bij
+    het inloggen wijst het wachtwoord zelf aan wie er binnenkomt. */
+async function bezwaarTegen(env, regio, wachtwoord) {
+  if (!env.INGEST_TOKEN) return 'De Worker mist een geheim. Start Worker uitrollen opnieuw.';
+  if (wachtwoord.length < MIN_GEKOZEN) return `Kies een wachtwoord van minstens ${MIN_GEKOZEN} tekens.`;
+  if (wachtwoord.length > MAX_GEKOZEN) return `Kies een wachtwoord van hoogstens ${MAX_GEKOZEN} tekens.`;
+  const bezet = env.KIJK_WACHTWOORD && await gelijk(wachtwoord, env.KIJK_WACHTWOORD);
+  const van = await wieHoortBij(env, wachtwoord);
+  if (bezet || (van && van.regio !== regio)) return 'Dit wachtwoord is al in gebruik. Kies een ander.';
+  return null;
+}
 
 /** De sleutel waarmee een sessie getekend wordt. Verandert het beheerders- of het gedeelde
     wachtwoord, dan vervallen de inlogs daarmee vanzelf; die van de omroepen blijven geldig. */
@@ -768,7 +789,9 @@ async function wieHoortBij(env, gegeven) {
   }
   if (!env.INGEST_TOKEN) return null;      // zonder dat geheim is een sessie van een omroep niet veilig te tekenen
   for (const [regio, o] of Object.entries(stand.omroepen)) {
-    if (REGIOS.has(regio) && o?.hash && await gelijk(await afdruk(o.zout, gegeven), o.hash)) {
+    if (!REGIOS.has(regio) || !o?.hash) continue;
+    const zijn = o.gekozen ? await afdrukGekozen(env, o.zout, gegeven) : await afdruk(o.zout, gegeven);
+    if (await gelijk(zijn, o.hash)) {
       return { rol: 'omroep', regio, versie: o.versie };
     }
   }
@@ -776,8 +799,9 @@ async function wieHoortBij(env, gegeven) {
 }
 
 /** Het beheerscherm. GET: welke omroepen een wachtwoord hebben. POST: { actie, regio } of
-    { actie: 'gedeeld', aan }. Een nieuw wachtwoord staat één keer in het antwoord en is daarna
-    nergens meer te lezen. */
+    { actie: 'gedeeld', aan }. Bij 'nieuw' geeft de beheerder zelf een wachtwoord mee. Zonder
+    wachtwoord maakt de Worker er een; dat staat één keer in het antwoord en is daarna nergens meer
+    te lezen. */
 async function beheer(request, env) {
   const stand = structuredClone(await leesToegang(env, true));
   let wachtwoord = null;
@@ -787,7 +811,15 @@ async function beheer(request, env) {
       stand.gedeeld_uit = !data.aan;
     } else if ((data?.actie === 'nieuw' || data?.actie === 'intrekken') && REGIOS.has(data.regio)) {
       const versie = (Number(stand.omroepen[data.regio]?.versie) || 0) + 1;
-      if (data.actie === 'nieuw') {
+      if (data.actie === 'nieuw' && data.wachtwoord !== undefined) {
+        const gekozen = typeof data.wachtwoord === 'string' ? gekozenWachtwoord(data.wachtwoord) : '';
+        const bezwaar = await bezwaarTegen(env, data.regio, gekozen);
+        if (bezwaar) return fout(400, bezwaar);
+        const zout = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+        stand.omroepen[data.regio] = {
+          versie, zout, gekozen: true, hash: await afdrukGekozen(env, zout, gekozen), gemaakt: isoZonderMillis(new Date()),
+        };
+      } else if (data.actie === 'nieuw') {
         wachtwoord = nieuwWachtwoord();
         const zout = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
         stand.omroepen[data.regio] = {
