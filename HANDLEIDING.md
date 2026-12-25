@@ -101,7 +101,8 @@ beheerder.
    Bij de instellingen staat nu het onderdeel **Beheer**.
 4. Klik bij een omroep op **Kies wachtwoord**, typ er een van minstens 10 tekens, sla het op en stuur
    het naar die redactie. Neem niet de naam van de omroep: dat raadt een ander zo. Het is daarna
-   nergens terug te lezen. Kwijt? Dan kies je een nieuw.
+   nergens terug te lezen. Kwijt? Dan kies je een nieuw. Meer omroepen mogen hetzelfde
+   wachtwoord hebben: wie ermee inlogt kiest dan zijn omroep, en kan dus ook een van de andere kiezen.
 5. Heeft elke omroep er een, zet dan bij Beheer het gedeelde wachtwoord uit. Tot dat moment blijft
    het voor iedereen werken, en ziet wie daarmee inlogt nog alles van iedereen.
 

@@ -683,15 +683,16 @@ const afdrukGekozen = (env, zout, wachtwoord) => hmac(`journalytics-omroep:${env
 const MIN_GEKOZEN = 10;
 const MAX_GEKOZEN = 100;
 
-/** Wat er mis is met een zelfgekozen wachtwoord, of null. Het mag nergens anders al bij horen: bij
-    het inloggen wijst het wachtwoord zelf aan wie er binnenkomt. */
-async function bezwaarTegen(env, regio, wachtwoord) {
+/** Wat er mis is met een zelfgekozen wachtwoord, of null. Meer omroepen mogen hetzelfde hebben: wie
+    ermee inlogt kiest dan zijn omroep. Alleen dat van de beheerder mag niet, want dan zou de hele
+    redactie beheerder zijn. */
+async function bezwaarTegen(env, wachtwoord) {
   if (!env.INGEST_TOKEN) return 'De Worker mist een geheim. Start Worker uitrollen opnieuw.';
   if (wachtwoord.length < MIN_GEKOZEN) return `Kies een wachtwoord van minstens ${MIN_GEKOZEN} tekens.`;
   if (wachtwoord.length > MAX_GEKOZEN) return `Kies een wachtwoord van hoogstens ${MAX_GEKOZEN} tekens.`;
-  const bezet = env.KIJK_WACHTWOORD && await gelijk(wachtwoord, env.KIJK_WACHTWOORD);
-  const van = await wieHoortBij(env, wachtwoord);
-  if (bezet || (van && van.regio !== regio)) return 'Dit wachtwoord is al in gebruik. Kies een ander.';
+  if (env.BEHEER_WACHTWOORD && await gelijk(wachtwoord, gekozenWachtwoord(env.BEHEER_WACHTWOORD))) {
+    return 'Dit is jouw beheerderswachtwoord. Daarmee zou deze redactie ook beheerder zijn.';
+  }
   return null;
 }
 
@@ -766,7 +767,10 @@ async function login(request, env) {
 
   const data = await leesJson(request);
   const gegeven = typeof data?.wachtwoord === 'string' ? data.wachtwoord.slice(0, 200) : '';
-  const wie = gegeven ? await wieHoortBij(env, gegeven) : null;
+  const passend = gegeven ? await wieHoortBij(env, gegeven) : [];
+  // Hebben meer omroepen dit wachtwoord, dan stuurt de site in tweede instantie mee welke het is
+  const wie = passend.length > 1 && data.regio !== undefined
+    ? passend.find((w) => w.regio === data.regio) : passend[0];
   if (!wie) {
     await env.DB.prepare(
       `INSERT INTO inlogpogingen (wie, venster, n) VALUES (?1, ?2, 1)
@@ -774,28 +778,37 @@ async function login(request, env) {
     ).bind(sleutel, venster).run();
     return fout(401, 'Dat wachtwoord klopt niet.');
   }
+  if (passend.length > 1 && data.regio === undefined) {
+    return antwoord({
+      fout: 'Meer omroepen gebruiken dit wachtwoord. Ververs de pagina en kies je omroep.',
+      kies: passend.map((w) => ({ id: w.regio, naam: REGIO_LIJST.find((r) => r.id === w.regio).naam })),
+    }, 409);
+  }
   const { token, verloopt } = await maakSessie(env, wie);
   return antwoord({
     token, geldig_tot: isoZonderMillis(new Date(verloopt * 1000)), rol: wie.rol, regio: wie.regio,
   });
 }
 
-/** Bij wie hoort dit wachtwoord? null als het nergens bij hoort. */
+/** Bij wie hoort dit wachtwoord? Een lijst: leeg als het nergens bij hoort, en meer dan één als
+    omroepen hetzelfde wachtwoord hebben. Is het ook het gedeelde wachtwoord, dan gaat dat voor
+    zolang het aanstaat. */
 async function wieHoortBij(env, gegeven) {
-  if (env.BEHEER_WACHTWOORD && await gelijk(gegeven, env.BEHEER_WACHTWOORD)) return { rol: 'beheer', regio: null };
+  if (env.BEHEER_WACHTWOORD && await gelijk(gegeven, env.BEHEER_WACHTWOORD)) return [{ rol: 'beheer', regio: null }];
   const stand = await leesToegang(env, true);
   if (!stand.gedeeld_uit && env.KIJK_WACHTWOORD && await gelijk(gegeven, env.KIJK_WACHTWOORD)) {
-    return { rol: 'gedeeld', regio: null };
+    return [{ rol: 'gedeeld', regio: null }];
   }
-  if (!env.INGEST_TOKEN) return null;      // zonder dat geheim is een sessie van een omroep niet veilig te tekenen
+  if (!env.INGEST_TOKEN) return [];      // zonder dat geheim is een sessie van een omroep niet veilig te tekenen
+  const uit = [];
   for (const [regio, o] of Object.entries(stand.omroepen)) {
     if (!REGIOS.has(regio) || !o?.hash) continue;
     const zijn = o.gekozen ? await afdrukGekozen(env, o.zout, gegeven) : await afdruk(o.zout, gegeven);
     if (await gelijk(zijn, o.hash)) {
-      return { rol: 'omroep', regio, versie: o.versie };
+      uit.push({ rol: 'omroep', regio, versie: o.versie });
     }
   }
-  return null;
+  return uit;
 }
 
 /** Het beheerscherm. GET: welke omroepen een wachtwoord hebben. POST: { actie, regio } of
@@ -813,7 +826,7 @@ async function beheer(request, env) {
       const versie = (Number(stand.omroepen[data.regio]?.versie) || 0) + 1;
       if (data.actie === 'nieuw' && data.wachtwoord !== undefined) {
         const gekozen = typeof data.wachtwoord === 'string' ? gekozenWachtwoord(data.wachtwoord) : '';
-        const bezwaar = await bezwaarTegen(env, data.regio, gekozen);
+        const bezwaar = await bezwaarTegen(env, gekozen);
         if (bezwaar) return fout(400, bezwaar);
         const zout = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
         stand.omroepen[data.regio] = {
