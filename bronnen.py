@@ -620,9 +620,10 @@ def _rodi(editie, naam, regio, *gebied):
                    f'https://www.rodi.nl/{editie}', *gebied, uitgever='rodi')
 
 
-def _bdu(site_id, naam, domein, *gebied, regio='utrecht'):
+def _bdu(site_id, naam, domein, *gebied, regio='utrecht', via_artikel=False):
     # De titels van BDU delen één reeks artikelnummers, net als Rodi.
-    return _pubble(site_id, naam, regio, f'https://www.{domein}/', *gebied, uitgever='bdu')
+    return _pubble(site_id, naam, regio, f'https://www.{domein}/', *gebied, uitgever='bdu',
+                   via_artikel=via_artikel)
 
 
 def _kontakt(editie, naam, regio, *gebied):
@@ -714,6 +715,7 @@ def _lokaal_west():
         _dagblad('zoetermeersdagblad_nl', 'Zoetermeers Dagblad', 'west', 'zoetermeersdagblad.nl',
                  'zoetermeer'),
         _dagblad('goudsdagblad_nl', 'Gouds Dagblad', 'west', 'goudsdagblad.nl', 'gouda'),
+        _dagblad('wassenaarsdagblad_nl', 'Wassenaars Dagblad', 'west', 'wassenaarsdagblad.nl', 'wassenaar'),
     ]
 
 
@@ -721,6 +723,9 @@ def _lokaal_rijnmond():
     return [
         _los('rtvdordrecht_nl', 'RTV Dordrecht', 'rijnmond', 'lokaal', 'https://www.rtvdordrecht.nl/',
              platforms.rtv_dordrecht, 'omroep', 'dordrecht'),
+        # Zelfde platform als RTV Dordrecht; de lokale omroep van Voorne-Putten
+        _los('linqmedia_nl', 'LINQ Media', 'rijnmond', 'lokaal', 'https://www.linqmedia.nl/voorne-putten',
+             platforms.rtv_dordrecht, 'omroep', 'nissewaard', 'voorne-aan-zee'),
         _los('omroeparchipel_nl', 'Omroep Archipel', 'rijnmond', 'lokaal', 'https://omroeparchipel.nl/',
              platforms.omroep_archipel, 'omroep', 'goeree-overflakkee', id_patroon=r'/(\d+)/?$'),
         # Twee is de lokale omroep van Vlaardingen en Schiedam (voorheen Schie); "Meest bekeken"
@@ -761,6 +766,12 @@ def _lokaal_rijnmond():
                 'https://www.deschakelalbrandswaard.nl/', 'albrandswaard', uitgever='schakel'),
         _pubble('destadgorinchem_nl', 'De Stad Gorinchem', 'rijnmond',
                 'https://www.destadgorinchem.nl/', 'gorinchem'),
+        # Twee titels van BDU, gevonden op 25 december 2026
+        _bdu('hetkompassliedrecht_nl', 'Het Kompas Sliedrecht', 'hetkompassliedrecht.nl', 'sliedrecht',
+             regio='rijnmond'),
+        _bdu('hetkompashardinxveld_giessendam_nl', 'Het Kompas Hardinxveld-Giessendam',
+             'hetkompashardinxveld-giessendam.nl', 'hardinxveld-giessendam', regio='rijnmond',
+             via_artikel=True),
         _pubble('eilandennieuws_nl', 'Eilanden-Nieuws', 'rijnmond', 'https://www.eilandennieuws.nl/',
                 'goeree-overflakkee', via_artikel=True),
 
@@ -842,6 +853,16 @@ def _lokaal_gelderland():
         # dus telt hij als eigen uitgever.
         _pubble('culemborgsecourant_nl', 'Culemborgse Courant', 'gelderland',
                 'https://www.culemborgsecourant.nl/', 'culemborg'),
+        # Gevonden op 25 december 2026. Nunspeet en Oldebroek nummeren samen door.
+        _bdu('deputtenaer_nl', 'De Puttenaer', 'deputtenaer.nl', 'putten', via_artikel=True, **g),
+        _bdu('rijnenveluwe_nl', 'Rijn en Veluwe', 'rijnenveluwe.nl', 'renkum', **g),
+        _pubble('nunspeethuisaanhuis_nl', 'Nunspeet Huis aan Huis', 'gelderland',
+                'https://www.nunspeethuisaanhuis.nl/', 'nunspeet', uitgever='huisaanhuis_veluwe'),
+        _pubble('huisaanhuisoldebroek_nl', 'Huis aan Huis Oldebroek', 'gelderland',
+                'https://www.huisaanhuisoldebroek.nl/', 'oldebroek', uitgever='huisaanhuis_veluwe'),
+        _pubble('contactzutphen_nl', 'Contact Zutphen-Warnsveld', 'gelderland',
+                'https://www.contactzutphen.nl/', 'zutphen'),
+        _dagblad('tielsdagblad_nl', 'Tiels Dagblad', 'gelderland', 'tielsdagblad.nl', 'tiel'),
     ]
 
 
@@ -865,17 +886,28 @@ def _lokaal_flevoland():
         # De Drontenaar en De Swollenaer (Oost) delen één reeks artikelnummers
         _pubble('dedrontenaar_nl', 'De Drontenaar', 'flevoland', 'https://www.dedrontenaar.nl/',
                 'dronten', uitgever='brugmedia'),
+        _pubble('zeewolde_actueel_nl', 'Zeewolde Actueel', 'flevoland',
+                'https://www.zeewolde-actueel.nl/', 'zeewolde', uitgever='brugmedia', via_artikel=True),
     ]
 
 
 def _lokaal_oost():
-    # Uit het lijstonderzoek van 13 december 2026. Geen lijst: Salland Centraal. Niet nagekeken:
-    # 1Twente, De Toren, Vechtdal Centraal, Hart van Oldenzaal en Hart van Nijverdal.
+    # Uit het lijstonderzoek van 13 december 2026. Geen lijst: Salland Centraal en (25 december
+    # 2026) 1Twente. Vechtdal Centraal heeft wel het kopje, maar zonder verhalen. Bij Hart van
+    # Oldenzaal stond er één verhaal onder. Niet nagekeken: Hart van Nijverdal.
     return [
         _los('eenzwolle_nl', '1Zwolle', 'oost', 'lokaal', 'https://1zwolle.nl/', platforms.een_zwolle,
              'omroep', 'zwolle', id_patroon=r'/nieuws/(\d+)/'),
         _pubble('deswollenaer_nl', 'De Swollenaer', 'oost', 'https://www.deswollenaer.nl/',
                 'zwolle', uitgever='brugmedia'),
+        # Gevonden op 25 december 2026. De Stadskoerier nummert door met Zeewolde Actueel.
+        _pubble('destadskoerier_nl', 'De Stadskoerier', 'oost', 'https://www.destadskoerier.nl/',
+                'kampen', 'zwartewaterland', uitgever='brugmedia', via_artikel=True),
+        _pubble('dekopvan_nl', 'Nieuwsbode De Kop', 'oost', 'https://www.dekopvan.nl/',
+                'steenwijkerland', via_artikel=True),
+        _pubble('detoren_net', 'De Toren', 'oost', 'https://www.detoren.net/', 'hardenberg'),
+        _pubble('hartvanrijssen_nl', 'Hart van Rijssen', 'oost', 'https://www.hartvanrijssen.nl/',
+                'rijssen-holten'),
         # Twee titels van één uitgever met één reeks artikelnummers
         _pubble('huisaanhuisenschede_nl', 'Huis aan Huis Enschede', 'oost',
                 'https://www.huisaanhuisenschede.nl/', 'enschede', uitgever='huisaanhuis_twente'),
@@ -900,6 +932,11 @@ def _lokaal_limburg():
         # Zelfde platform als de WOS: de lijst komt er door JavaScript bij
         _los('omroepvenlo_nl', 'Omroep Venlo', 'l1', 'lokaal', 'https://omroepvenlo.nl/meest-gelezen',
              platforms.wos, 'omroep', 'venlo', met_browser=True, wacht_op=platforms.WOS_ITEM),
+        _nieuwsnl('venlo', 'Venlo', 'l1', 'venlo'),
+        _nieuwsnl('venray', 'Venray', 'l1', 'venray'),
+        _nieuwsnl('sittard-geleen', 'Sittard-Geleen', 'l1', 'sittard-geleen'),
+        _nieuwsnl('parkstad', 'Parkstad', 'l1', 'heerlen', 'kerkrade', 'landgraaf', 'brunssum',
+                  'beekdaelen', 'voerendaal', 'simpelveld'),
     ]
 
 
@@ -960,6 +997,7 @@ def _lokaal_brabant():
             ('gilze-en-rijen', 'Gilze en Rijen'), ('geertruidenberg', 'Geertruidenberg'))),
         _los('tilburgers_nl', 'Tilburgers.nl', 'brabant', 'online', 'https://www.tilburgers.nl/',
              platforms.tilburgers, 'online', 'tilburg'),
+        _dagblad('tilburgsdagblad_nl', 'Tilburgs Dagblad', 'brabant', 'tilburgsdagblad.nl', 'tilburg'),
     ]
 
 
@@ -1067,11 +1105,13 @@ def _bouw():
             # Stadssite van Mediahuis op hetzelfde platform, met één lijst op de pagina
             _mediahuis('sikkom_nl', 'Sikkom', 'noord', 'sikkom.nl', 'groningen', gewicht='indebuurt'),
             *_indebuurt('noord', INDEBUURT_NOORD),
+            _nieuwsnl('groningen', 'Groningen', 'noord', 'groningen'),
         ],
         'drenthe': [
             _regiogroei('rtvdrenthe_nl', 'drenthe', uitgever='regiogroei_drenthe', alleen_met_kop=True,
                         scrape_url='https://www.rtvdrenthe.nl/net-binnen'),
             *_ad('drenthe', AD_DRENTHE),
+            _nieuwsnl('drenthe', 'Drenthe', 'drenthe', *DRENTHE),
         ],
         'l1': [
             # hier staat de lijst wel op de voorpagina
@@ -1155,6 +1195,7 @@ CONCERN_NAMEN = {
     'lokaal24': 'Lokaal24', 'schakel': 'De Schakel', 'koerier': 'De Koerier',
     'debode': 'Uitgeverij de Bode', 'grootmedia': 'GrootMedia', 'kliknieuws': 'Kliknieuws',
     'nieuwsnl': 'Nieuws.nl', 'brugmedia': 'Brugmedia', 'huisaanhuis_twente': 'Huis aan Huis Twente',
+    'huisaanhuis_veluwe': 'Huis aan Huis Veluwe',
 }
 
 
