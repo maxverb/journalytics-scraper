@@ -19,6 +19,11 @@ Twee stappen:
                       0,6 en na 60 uur 0,4
        x 0,5          als het twijfel is of wij het hebben; hebben wij het zeker, dan valt
                       het onderwerp van de lijst
+       x 0,4          voor winkels, horeca, wonen en uittips (zie is_licht)
+
+   Een serie telt als één tip: maakt een uitgever hetzelfde verhaal voor elke gemeente apart
+   ("Stroomnet in Epe is rond etenstijd 62 procent drukker"), dan tellen niet alle lijsten bij
+   elkaar op, maar alleen de lijst waarin het verhaal het zwaarst weegt (zie SERIE_GEMEENTEN).
 
    Waarom zo:
    - Wortel van het bereik: een grote bron weegt zwaarder, maar met het kale bereik zouden
@@ -27,6 +32,9 @@ Twee stappen:
      milde daling: nummer 1 telt dubbel zo zwaar als nummer 4.
    - Optellen over lijsten: een verhaal dat in drie gemeenten in de lijst staat leeft breed in
      de regio, voor een regionale omroep het sterkste signaal.
+   - Licht en series: in de week van 14 tot en met 21 december 2026 gingen 39 van de 160 zwaarste
+     onderwerpen over winkels, horeca, wonen en uitgaan, en stond één serie in 136 lijsten. Ze
+     verdwijnen niet, maar drukken het nieuws niet meer van de lijst.
    - Tijdfactor: langer is niet beter. Een dag in de lijst bewijst dat het leeft; daarna raakt
      het moment om er iets mee te doen voorbij.
 
@@ -36,6 +44,7 @@ Het bereik per bron is een schatting (bronnen.py). De duur is grof: een bron die
 Dit bestand heeft geen afhankelijkheden buiten koppelen.py, zodat het los te testen is.
 """
 import math
+import re
 from datetime import datetime, timezone
 
 import koppelen
@@ -71,6 +80,85 @@ def is_landelijk(artikel):
     delen landelijke kopij in de rubriek 'landelijk'."""
     rubriek = artikel.get('sectie')
     return rubriek == 'landelijk' or (artikel.get('uitgever') == 'ad_nl' and rubriek in LANDELIJK)
+
+
+# Winkels, horeca, wonen en uittips. Geen keuze over goed of slecht: een redactie zoekt in deze
+# lijst eerst nieuws. Het onderwerp blijft staan, alleen lager.
+LICHT_FACTOR = 0.4
+# Koppen van dit soort verhalen in de gewone rubriek van een dagblad
+_LICHTE_KOP = re.compile(
+    r"fundaparel|binnenkijken bij|te koop staan|staan te koop|favorieten van|favoriete plekken|"
+    r"bucketlist|uittips|hotspots?\b|hier scoor je|hier vind je|koopjes scoren|"
+    r"\b\d+ ?x\b|"
+    r"\bnieuwe (?:\w+ )?(?:kleding|woon|schoenen)?(?:winkel|zaak|zaken|kledingzaak|espressobar|restaurant)\b|"
+    r"kerstmarkten|vintagemarkt|oliebollenkraam|horecazaken|terrassen in\b", re.IGNORECASE)
+# Staat een van deze woorden in een kop, dan is het nieuws, ook als het over een winkel gaat
+_TOCH_NIEUWS = re.compile(
+    r"failli|overval|overle[de]|\bdood|gedood|brand\b|explosie|politie|gewond|steek|schiet|rechter|"
+    r"rechtbank|gemeente|wethouder|burgemeester|ontruim|gesloten|\bsluit|aangehouden|opgepakt|inbra",
+    re.IGNORECASE)
+
+# Zoveel gemeenten met dezelfde kop, op de plaatsnaam en de cijfers na, is een serie
+SERIE_GEMEENTEN = 3
+SERIE_WOORDEN = 4           # zoveel woorden aan het begin van de kop moeten gelijk zijn
+
+
+def _is_dpg(url):
+    """indebuurt en de dagbladen van DPG: dezelfde verhalen, over en weer geplaatst."""
+    return bool(re.match(r'https?://(?:www\.)?(?:indebuurt|ad|gelderlander|destentor|tubantia|bd|ed|'
+                         r'bndestem|pzc)\.nl/', url or ''))
+
+
+def is_licht(artikelen):
+    """Gaat dit onderwerp over winkels, horeca, wonen of uitgaan? Te zien aan indebuurt (dat maakt
+    bijna alleen zulke verhalen, en de dagbladen nemen ze over), aan de rubriek of aan de kop.
+    Brengt een andere uitgever het ook, of staat er een nieuwswoord in een kop, dan is het nieuws."""
+    if any(_TOCH_NIEUWS.search(a['titel']) for a in artikelen):
+        return False
+    if any(not _is_dpg(a['url']) for a in artikelen):
+        return False
+    return any('//indebuurt.nl/' in a['url'].replace('www.', '')
+               or (a.get('sectie') or '').startswith('eten-en-drinken')
+               or _LICHTE_KOP.search(a['titel']) for a in artikelen)
+
+
+def _gemeente(artikel):
+    """De gemeente uit het webadres van een dagblad van DPG of indebuurt: /epe/kop~a1b2/"""
+    if not _is_dpg(artikel['url']):
+        return None
+    stukken = [s for s in artikel['url'].split('/')[3:] if s]
+    return stukken[0] if len(stukken) > 1 else None
+
+
+def _seriekop(artikel):
+    """Het begin van de kop zonder plaatsnaam en cijfers; None als er te weinig overblijft."""
+    plaats = _gemeente(artikel)
+    if not plaats:
+        return None
+    kaal = koppelen._zonder_accenten(artikel['titel']).lower()
+    kaal = re.sub(r'[^a-z0-9]+', ' ', kaal).replace(plaats.replace('-', ' '), ' ')
+    kern = [w for w in kaal.split() if not w.isdigit()]
+    return ' '.join(kern[:SERIE_WOORDEN]) if len(kern) >= SERIE_WOORDEN else None
+
+
+def series(artikelen):
+    """De series onder deze artikelen: een lijst van verzamelingen ids."""
+    groepen = {}
+    for a in artikelen:
+        kop = _seriekop(a)
+        if kop:
+            groepen.setdefault(kop, []).append(a)
+    return [{a['id'] for a in g} for g in groepen.values()
+            if len({_gemeente(a) for a in g}) >= SERIE_GEMEENTEN]
+
+
+def voeg_series_samen(onderwerpen, reeksen):
+    """Zet de delen van één serie bij elkaar, ook als de bundeling ze over onderwerpen verdeelde."""
+    for reeks in reeksen:
+        raak = [o for o in onderwerpen if reeks & set(o)]
+        if len(raak) > 1:
+            onderwerpen = [o for o in onderwerpen if not reeks & set(o)] + [sum(raak, [])]
+    return onderwerpen
 
 
 def tijdfactor(uren):
@@ -212,12 +300,19 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
 
     kansen = []
     alle = []
-    onderwerpen = bundel(list(artikelen.values()), gewichten_uit)
+    reeksen = series(artikelen.values())
+    in_serie = set().union(*reeksen)
+    onderwerpen = voeg_series_samen(bundel(list(artikelen.values()), gewichten_uit), reeksen)
     for ids in onderwerpen:
         leden = sorted((artikelen[i] for i in ids), key=lambda a: -a['punten'])
         gehad = max((a for a in leden if a['oordeel'] == 'gehad' and a['eigen_url']),
                     key=lambda a: a['score'], default=None)
         hebben_wij = any(a['oordeel'] == 'gehad' for a in leden)
+        serie = sum(a['id'] in in_serie for a in leden) >= SERIE_GEMEENTEN
+        if serie and 2 * sum(a['oordeel'] == 'gehad' for a in leden) < len(leden):
+            # Van tientallen bijna gelijke koppen wordt er altijd wel een toevallig gekoppeld.
+            # Bij een serie moet daarom minstens de helft "gehad" zijn.
+            hebben_wij, gehad = False, None
         twijfel = max((a for a in leden if a['oordeel'] == 'twijfel' and a['eigen_url']),
                       key=lambda a: a['score'], default=None)
         kop = leden[0]
@@ -249,6 +344,11 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
         if all(is_landelijk(a) for a in leden):
             continue
         punten = sum(a['punten'] for a in leden) * (TWIJFEL_FACTOR if twijfel else 1.0)
+        if serie:
+            punten = (max(l['punten'] * a['factor'] for a in leden for l in a['lijsten'])
+                      * (TWIJFEL_FACTOR if twijfel else 1.0))
+        if is_licht(leden):
+            punten *= LICHT_FACTOR
         kansen.append({
             'punten': round(punten, 1),
             **vast,
