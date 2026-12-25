@@ -6,8 +6,8 @@ Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oos
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
 het Brabants Dagblad en BN DeStem, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 479 bronnen in twaalf regio's (west 61, rijnmond 57, utrecht 53, gelderland 68, flevoland 10,
-oost 35, brabant 97, zeeland 18, fryslan 23, noord 12, drenthe 12, l1 33). Omrop Fryslân heeft zelf
+Samen 531 bronnen in twaalf regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 12,
+oost 39, brabant 97, zeeland 22, fryslan 23, noord 16, drenthe 17, l1 40). Omrop Fryslân heeft zelf
 geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen". NH staat al in de
 lijst met regio's (`worker/src/regios.json`) en krijgt een bord zodra er bronnen voor zijn.
 
@@ -72,14 +72,14 @@ weekblad, of de bron zelf). De variabele `JL_UIT` van de repo zet alle bronnen v
 (`POST /ingest/uit`), die ze uit `sites` haalt. Daarmee zijn ze weg van het bord en uit alles wat
 daarvan is afgeleid. Zie `uitgezet` in `bronnen.py` en `HANDLEIDING.md`.
 
-**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 400) niet meer aan nieuwe
+**Tijdsdoel.** Een ronde begint na `JL_DOEL_SECONDEN` (standaard 450) niet meer aan nieuwe
 bronnen, op de snelle na. De variabele stel je in bij de repo, zonder de code aan te raken. Tot
 25 december 2026 was het 180: dat kwam uit de tijd dat de repo besloten was en GitHub elke
 begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Voor 359 bronnen was
 300 genoeg: met tien rondes komt het middelste niveau dan nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
 bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Brabant en Fryslân vragen volgens de
-proefronde samen ongeveer 60 seconden per ronde extra; daarom is het 400 geworden. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 

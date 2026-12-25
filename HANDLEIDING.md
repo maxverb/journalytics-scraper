@@ -268,7 +268,7 @@ Goed om te weten:
   schrijft de scraper niets weg en staat dat als storing op het statusscherm. De database bewaart
   30 dagen, dus er is ruim tijd om het te herstellen zonder een dag te missen.
 - Een ronde mag sinds 25 december 2026 bijna zeven minuten bronnen toevoegen (`JL_DOEL_SECONDEN`, zonder
-  variabele 400). Heb je de variabele zelf ooit op een lager getal gezet, haal hem dan weg.
+  variabele 450). Heb je de variabele zelf ooit op een lager getal gezet, haal hem dan weg.
 - Een pull request van een onbekende start hier geen workflows met sleutels: `Scrapen` en
   `Worker uitrollen` lopen alleen op het schema, na een wijziging op `main` of met de hand.
 - De gratis machines van GitHub zijn volgens de voorwaarden bedoeld voor het bouwen en testen van
@@ -350,7 +350,7 @@ Voor de koppelaar helpt het om de plaatsnamen van het gebied toe te voegen in `k
 beeldmerk wilt geven.
 
 **Hoe lang mag een ronde duren?** Sinds de repo openbaar is rekent GitHub geen minuten. Een
-ronde blijft bronnen toevoegen tot `JL_DOEL_SECONDEN` (standaard 400, genoeg voor alle dertien
+ronde blijft bronnen toevoegen tot `JL_DOEL_SECONDEN` (standaard 450, genoeg voor alle dertien
 omroepen) en stopt hoe dan ook na tien minuten. Heb je
 de variabele zelf ooit op een lager getal gezet, haal hem dan weg onder *Settings*, *Secrets and
 variables*, *Actions*, tabblad *Variables*. Op het statusscherm staat onder *Rondes* hoe lang een ronde duurt en of er bronnen
