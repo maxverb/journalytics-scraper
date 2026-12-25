@@ -945,7 +945,7 @@ def _eigen_los(site_id, regio, vind, pad='/', **opties):
 def _lokaal_flevoland():
     # Uit het lijstonderzoek van 13 december 2026. Flevopost (ook De Noordoostpolder) heeft geen lijst.
     return [
-        _pubble('almeredezeweek_nl', 'Almere DEZE WEEK', 'flevoland',
+        _pubble('almeredezeweek_nl', 'Almere Deze Week', 'flevoland',
                 'https://www.almeredezeweek.nl/', 'almere'),
         _pubble('heturkerland_nl', 'Het Urkerland', 'flevoland', 'https://www.heturkerland.nl/', 'urk'),
         # De Drontenaar en De Swollenaer (Oost) delen één reeks artikelnummers
