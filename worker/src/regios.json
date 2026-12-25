@@ -9,7 +9,7 @@
   {"id": "gelderland", "naam": "Omroep Gelderland", "bezit": "Omroep Gelderland", "dagblad": "Dagblad", "eigen": [
     {"site_id": "gld_nl", "naam": "Omroep Gelderland", "basis": "https://www.gld.nl"}]},
   {"id": "flevoland", "naam": "Omroep Flevoland", "bezit": "Omroep Flevoland", "dagblad": "de Stentor", "eigen": [
-    {"site_id": "omroepflevoland_nl", "naam": "Omroep Flevoland", "basis": "https://www.omroepflevoland.nl"}]},
+    {"site_id": "omroepflevoland_nl", "naam": "Omroep Flevoland", "basis": "https://www.omroepflevoland.nl", "feed": "https://www.omroepflevoland.nl/sitemap/news.xml"}]},
   {"id": "oost", "naam": "RTV Oost", "bezit": "RTV Oost", "dagblad": "Dagblad", "eigen": [
     {"site_id": "oost_nl", "naam": "RTV Oost", "basis": "https://www.oost.nl"}]},
   {"id": "brabant", "naam": "Omroep Brabant", "bezit": "Omroep Brabant", "dagblad": "Dagblad", "eigen": [
