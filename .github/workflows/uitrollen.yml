@@ -28,6 +28,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       JOURNALYTICS_WACHTWOORD: ${{ secrets.JOURNALYTICS_WACHTWOORD }}
+      JOURNALYTICS_BEHEER: ${{ secrets.JOURNALYTICS_BEHEER }}
       START_TOKEN: ${{ secrets.START_TOKEN }}
     steps:
       - uses: actions/checkout@v6
@@ -143,6 +144,20 @@ jobs:
           else
             zet_secret KIJK_WACHTWOORD "$JOURNALYTICS_WACHTWOORD"
             echo "WACHTWOORD_GEZET=ja" >> "$GITHUB_ENV"
+          fi
+
+      - name: Wachtwoord voor de beheerder instellen
+        run: |
+          if [ -z "$JOURNALYTICS_BEHEER" ]; then
+            echo "::notice::Het secret JOURNALYTICS_BEHEER ontbreekt: wachtwoorden per omroep maken kan nog niet. Zie HANDLEIDING.md, Een wachtwoord per omroep."
+          elif [ "${#JOURNALYTICS_BEHEER}" -lt 14 ]; then
+            echo "::error::Het wachtwoord in JOURNALYTICS_BEHEER is korter dan 14 tekens. Kies een langer wachtwoord."
+            exit 1
+          elif [ "$JOURNALYTICS_BEHEER" = "$JOURNALYTICS_WACHTWOORD" ]; then
+            echo "::error::JOURNALYTICS_BEHEER is hetzelfde als JOURNALYTICS_WACHTWOORD. Dan zou iedereen beheerder zijn. Kies een ander wachtwoord."
+            exit 1
+          else
+            zet_secret BEHEER_WACHTWOORD "$JOURNALYTICS_BEHEER"
           fi
 
       - name: Controleren of de Worker antwoordt

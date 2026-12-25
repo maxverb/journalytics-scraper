@@ -212,6 +212,14 @@ inloggen tien minuten geblokkeerd.
 | `/api/verloop?id=123` | Het verloop van één verhaal: per lijst elke meting met de plek, tot en met de meting waarin het eruit was |
 | `/api/gepubliceerd?regio=west` | Net binnen: wat de dagbladen in de regio de afgelopen twee dagen als nieuw toonden, en of het daarna in een lijst kwam |
 
+**Wie ziet wat.** Er zijn drie soorten inlog: de beheerder (`JOURNALYTICS_BEHEER`), het gedeelde
+wachtwoord (`JOURNALYTICS_WACHTWOORD`) en een wachtwoord per omroep. De eerste twee zien alles. Met
+het wachtwoord van een omroep zijn de lijsten van alle regio's te lezen, maar `/api/missen` en
+`/api/kansen` geven voor een andere regio 403, en bij `/api/onderwerpen` ontbreekt daar of die
+omroep het verhaal heeft. `/api/wie` zegt welke inlog het is. Via `/api/beheer` maakt de beheerder
+wachtwoorden, trekt ze in en zet het gedeelde uit. In de database staat van elk wachtwoord alleen
+een gezouten afdruk, in de tabel `meta` onder `toegang`. Zie *Wie mag wat* in `worker/src/index.js`.
+
 Schrijven kan alleen de scraper, met zijn eigen wachtwoord: `POST /ingest`, `POST /ingest/klaar`,
 `POST /ingest/eigen`, `GET /ingest/koppelstof`, `POST /ingest/koppelingen`, `POST /ingest/uit` en,
 voor het archief, `GET` en `POST /ingest/archief`.
