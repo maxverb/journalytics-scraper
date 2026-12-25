@@ -6,8 +6,8 @@ we zeggen welk verhaal van een concurrent bij ons ontbreekt.
 Twee bronnen, die elkaar aanvullen:
   1. de nieuwsfeed van de site (RSS of Atom), als die bestaat. Kost geen browser en geeft de
      publicatietijd erbij, en meestal ook de intro en de rubrieken of trefwoorden;
-  2. alle artikellinks op de voorpagina. Die pagina is voor de meest-gelezen-lijst meestal al
-     opgehaald, dus dit kost bijna niets extra.
+  2. alle artikellinks op de hele voorpagina, bij elke omroep en elke ronde. Die pagina is voor de
+     meest-gelezen-lijst vaak al opgehaald; anders is het één lichte aanvraag extra.
 
 De intro en de trefwoorden zijn er voor de vergelijking (koppelen.py). Een concurrent kopt
 hetzelfde nieuws vaak anders dan wij; in onze intro staan de naam, de plaats en het onderwerp
@@ -43,8 +43,8 @@ import regios
 from cleaning import verwerk_titel
 
 # De eigen sites van alle omroepen: site_id, naam, regio en basis (het adres). Ze staan in
-# regios.json. Omroep Flevoland heeft een eigen platform zonder nieuwsfeed: daar telt alleen de
-# voorpagina.
+# regios.json. Omroep Flevoland heeft een eigen platform zonder RSS: daar staan de artikelen in een
+# sitemap per week.
 EIGEN_SITES = regios.EIGEN_SITES
 
 FEED_PADEN = ('/rss/index.xml', '/rss', '/feed')
@@ -197,7 +197,8 @@ def _lokaal(element):
 
 
 def lees_feed(site, xml):
-    """Leest een nieuwsfeed, RSS of Atom. Geeft een lege lijst als het geen (bruikbare) feed is.
+    """Leest een nieuwsfeed: RSS, Atom of een nieuws-sitemap (sitemap-news.xml, met per artikel het
+    adres, de kop en de tijd, maar zonder intro). Geeft een lege lijst als het geen (bruikbare) feed is.
     Per artikel: adres, kop, tijd, en als de feed ze geeft de intro en de trefwoorden."""
     try:
         wortel = ET.fromstring(xml)
@@ -205,13 +206,18 @@ def lees_feed(site, xml):
         return []
     uit = []
     for item in wortel.iter():
-        if _lokaal(item) not in ('item', 'entry'):
+        if _lokaal(item) not in ('item', 'entry', 'url'):
             continue
         veld, links, trefwoorden = {}, [], []
-        for kind in item:
+        # In een nieuws-sitemap staan de kop en de tijd een laag dieper, in news:news
+        for kind in item.iter() if _lokaal(item) == 'url' else item:
             naam = _lokaal(kind)
             tekst = (kind.text or '').strip()
-            if naam == 'link':
+            if naam == 'loc' and not links and tekst:
+                links.append(tekst)
+            elif naam == 'publication_date' and tekst:
+                veld['published'] = tekst
+            elif naam == 'link':
                 # RSS: het adres als tekst. Atom: in het attribuut href, en alleen de gewone link
                 if kind.get('href') and kind.get('rel', 'alternate') == 'alternate':
                     links.insert(0, kind.get('href').strip())
@@ -249,9 +255,46 @@ def _haal_feed(site, adres):
         r = requests.get(adres, timeout=10, headers={'User-Agent': _AGENT})
     except requests.RequestException:
         return []
-    if r.ok and r.content[:200].lstrip().startswith(b'<'):
-        return lees_feed(site, r.content)
-    return []
+    if not r.ok or not r.content[:200].lstrip().startswith(b'<'):
+        return []
+    # Flevoland schrijft de tekencodering als "UTF_8"; die naam kent de XML-lezer niet
+    xml = r.content.replace(b'encoding="UTF_8"', b'encoding="UTF-8"', 1)
+    weken = _weekbestanden(adres, xml)
+    if weken:
+        return _nieuwste(a for week in weken for a in _haal_feed(site, week))
+    return lees_feed(site, xml)
+
+
+# Hoeveel artikelen uit een sitemap per week meegaan: evenveel als de feed van de andere omroepen geeft
+SITEMAP_MAX = 50
+_WEEK = re.compile(r'/week/(\d{4})_(\d{1,2})\.xml$')
+
+
+def _weekbestanden(adres, xml):
+    """Omroep Flevoland heeft een overzicht van sitemaps, één per week. Geeft de adressen van de
+    twee nieuwste weken (op maandagochtend is de nieuwste nog bijna leeg), of een lege lijst als
+    dit geen overzicht is. In het overzicht staat het adres zonder https ervoor."""
+    try:
+        wortel = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    if _lokaal(wortel) != 'sitemapindex':
+        return []
+    weken = {}
+    for loc in wortel.iter():
+        m = _WEEK.search((loc.text or '').strip()) if _lokaal(loc) == 'loc' else None
+        if m:
+            pad = re.sub(r'^(?:https?:)?(?://)?[^/]+', '', loc.text.strip())
+            weken[int(m.group(1)), int(m.group(2))] = urljoin(adres, pad)
+    return [weken[w] for w in sorted(weken)[-2:]]
+
+
+def _nieuwste(artikelen):
+    """De nieuwste artikelen, zonder die met een tijd in de toekomst: in de sitemap van Flevoland
+    staan ook artikelen die nog moeten verschijnen."""
+    nu = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    uit = [a for a in artikelen if (a.get('publicatie_tijd') or '') <= nu]
+    return sorted(uit, key=lambda a: a.get('publicatie_tijd') or '', reverse=True)[:SITEMAP_MAX]
 
 
 # Waar de feed van een site deze ronde gevonden is, voor het verslag van de proefronde
@@ -397,8 +440,9 @@ def verzamel(site, haal_pagina=None):
 
     is_voorpagina = bool(bewaard) and urlparse(bewaard[1]).path.strip('/') == ''
     paginas = [bewaard] if bewaard else []
-    # De voorpagina erbij halen als we die nog niet hebben en de feed weinig opleverde
-    if haal_pagina and not is_voorpagina and len(feed) < 15:
+    # De hele voorpagina gaat altijd mee. De meest-gelezen-lijst staat niet bij elke omroep op de
+    # voorpagina, en de feed bevat maar een beperkt aantal artikelen.
+    if haal_pagina and not is_voorpagina:
         try:
             paginas.append((haal_pagina(site['basis']), site['basis']))
         except Exception as e:      # de browser kan van alles gooien; dit mag de ronde niet breken

@@ -280,8 +280,9 @@ maar één lijst en levert dus geen "net binnen".
 ## Wat wij missen
 
 Elke ronde verzamelt de scraper ook alle artikelen van de eigen sites: uit
-de nieuwsfeed als die er is, en uit de artikellinks op de voorpagina (die pagina is voor de
-meest-gelezen-lijst meestal al opgehaald). Daarna haalt hij bij de Worker de koppen van de
+de nieuwsfeed, en uit alle artikellinks op de hele voorpagina. De meest-gelezen-lijst is er niet
+de basis van. Omroep Flevoland heeft geen RSS; daar komen de nieuwste vijftig artikelen uit de
+sitemap van de site. Daarna haalt hij bij de Worker de koppen van de
 afgelopen 48 uur op, zoekt per verhaal van een concurrent het best passende eigen artikel en
 stuurt de uitkomst terug. Het rekenwerk draait dus op GitHub en niet in de Worker, die op het
 gratis abonnement maar heel kort mag rekenen.
@@ -321,7 +322,8 @@ Waar ze vandaan komen, in deze volgorde:
 1. **De feed van de omroep** (RSS of Atom): de beschrijving van elk artikel en de rubrieken. Kost
    geen extra aanvraag. De feed wordt gezocht op de bekende adressen (`/rss/index.xml`, `/rss`,
    `/feed`) en anders via de verwijzing op de voorpagina. Staat hij ergens anders, zet het adres
-   dan bij de site in `regios.json` als `"feed"`.
+   dan bij de site in `regios.json` als `"feed"`. Dat mag ook een nieuws-sitemap zijn; daar staan
+   geen intro's in.
 2. **De artikelpagina zelf**, voor artikelen waar de feed niets over zegt of als de omroep geen
    feed heeft: de beschrijving die elke nieuwssite voor zoekmachines en sociale media in de pagina
    zet. De Worker zegt welke artikelen nog geen intro hebben; de scraper leest er per site hooguit

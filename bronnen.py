@@ -1059,7 +1059,7 @@ def _bouw():
             *_lokaal_gelderland(),
         ],
         'flevoland': [
-            # Omroep Flevoland heeft een eigen platform zonder nieuwsfeed
+            # Omroep Flevoland heeft een eigen platform, met een sitemap in plaats van RSS
             _eigen_los('omroepflevoland_nl', 'flevoland', platforms.omroep_flevoland,
                        id_patroon=r'/nieuws/(\d+)/'),
             *_stentor('flevoland', STENTOR_FLEVOLAND),
