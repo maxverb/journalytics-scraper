@@ -284,3 +284,46 @@ def waldnet(soup):
         if kop is not None and _tekst(kop).lower().startswith('meest gelezen'):
             return [(a['href'], _tekst(a)) for a in blok.select('ul.news-list > li > a[href]')]
     return None
+
+
+# ── Losse sites in Utrecht, West, Zeeland en Noord ──
+
+def omroep_zout(soup):
+    """Omroep ZOUT: het blok "Meest gelezen" op de voorpagina."""
+    lijst = soup.select_one('ul.ozm-mv__list')
+    if lijst is None:
+        return None
+    uit = []
+    for a in lijst.select('.ozm-mv__item-title a[href]'):
+        for label in a.select('.ozm-title-badge'):      # "Video" achter de kop
+            label.extract()
+        uit.append((a['href'], _tekst(a)))
+    return uit
+
+
+def hollands_midden_112(soup):
+    """112HM: "Meest gelezen berichten" uit het WordPress-thema HitMag."""
+    blok = soup.select_one('div.hitmag-popular-posts')
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a)) for a in blok.select('.hms-title a[href]')]
+
+
+def hv_zeeland(soup):
+    """HVZeeland: de pagina Best bekeken heeft een top 10 per periode; wij nemen de laatste zeven
+    dagen. De site zet het nummer voor de kop en de datum erachter."""
+    kop = _kopje(soup, ['h2'], 'top 10 laatste 7 dagen')
+    lijst = kop.find_next_sibling('div') if kop is not None else None
+    if lijst is None or 'best-viewed' not in (lijst.get('class') or []):
+        return None
+    return [(a['href'], re.sub(r'^\d+\.\s*|\s*\(\d\d-\d\d-\d{4}\)$', '', _tekst(a)))
+            for a in lijst.select('li a[href*="/nieuws/"]')]
+
+
+def gic(soup):
+    """Groninger Internet Courant: "Best gelezen" op de voorpagina."""
+    kop = _kopje(soup, ['h2'], 'best gelezen')
+    blok = kop.parent if kop is not None else None
+    if blok is None:
+        return None
+    return [(a['href'], _tekst(a.find('h2'))) for a in blok.select('a[href]') if a.find('h2') is not None]

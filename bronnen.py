@@ -992,14 +992,24 @@ def _lokaal_fryslan():
 
 def _kandidaten():
     """ALLEEN VOOR EEN PROEFRONDE, niet samenvoegen."""
-    from sites.proef_algemeen import maak
-    return [_bron('kand_' + d.replace('.', '_').replace('-', '_'), d, 'west', 'lokaal', f'https://{d}/',
-                  maak(f'https://{d}/'), _bereik('omroep', 10)) for d in """
-drentsnieuws.nl assenstad.nl zo34.nl rtvborger-odoorn.nl dekrantnieuws.nl roderjournaal.nl dekrantvanmiddendrenthe.nl rtvemmen.nl
-radioemmen.nl hoogeveen.nieuws.nl rtvgo.nl parkstadveendam.nl radioparkstad.nl rtvwesterwolde.nl rtvnoordoost.nl regionoord.nl
-eemsdeltanieuws.nl marnenieuws.nl menterwolde.info oogtv.nl gic.nl flevonieuws.nl radiolelystad.nl lokaleomroepzeewolde.nl
-dalfsennet.nl kampenonline.nl rtvslos.nl hartvannijverdal.nl wfm96.nl hvzeeland.nl ditishelmond.nl omroepzilt.nl
-omroepzvl.nl 1zuid.nl""".split()]
+    from sites import proef_datum as d
+    uit = []
+
+    def bij(naam, scrape):
+        uit.append(_bron('kand_' + naam.replace('.', '_').replace('-', '_'), naam, 'west', 'online',
+                         f'https://{naam}/', scrape, 1))
+    for n in ('midvliet.nl openrotterdam.nl vrmg.nl omroeplekstroom.nl rtvstichtsevecht.nl eemland1.nl '
+              'drentsnieuws.nl assenstad.nl menterwolde.info 1zuid.nl').split():
+        bij(n, d.blok(f'https://{n}/', None))
+    bij('oogtv.nl', d.blok('https://www.oogtv.nl/', None, artikel=True))
+    bij('maassluis24.nl', d.met_vind('https://maassluis24.nl/', platforms.lokaal24))
+    for n in ('utrecht amersfoort veenendaal arnhem barneveld nijmegen apeldoorn ede noordoostpolder westerveld '
+              'de-wolden hoogeveen meppel emmen peel-en-maas roermond').split():
+        bij(f'{n}.nieuws.nl', d.met_vind(f'https://{n}.nieuws.nl/', platforms.nieuws_nl, platforms.nieuws_nl_artikelen))
+    for n in ('huisaanhuiselburg.nl doetinchemsvizier.nl achterhoeknieuwswinterswijk.nl maasduinencentraal.nl '
+              'zva-online.nl hetgelekrantje.nl barneveldvandaag.nl').split():
+        bij(n, d.met_vind(f'https://www.{n}/', platforms.pubble, platforms.pubble_artikelen))
+    return uit
 
 
 def _ook_in(bron, regio, bereik):
