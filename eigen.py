@@ -397,8 +397,9 @@ def verzamel(site, haal_pagina=None):
 
     is_voorpagina = bool(bewaard) and urlparse(bewaard[1]).path.strip('/') == ''
     paginas = [bewaard] if bewaard else []
-    # De voorpagina erbij halen als we die nog niet hebben en de feed weinig opleverde
-    if haal_pagina and not is_voorpagina and len(feed) < 15:
+    # De hele voorpagina gaat altijd mee. De meest-gelezen-lijst staat niet bij elke omroep op de
+    # voorpagina, en de feed bevat maar een beperkt aantal artikelen.
+    if haal_pagina and not is_voorpagina:
         try:
             paginas.append((haal_pagina(site['basis']), site['basis']))
         except Exception as e:      # de browser kan van alles gooien; dit mag de ronde niet breken
