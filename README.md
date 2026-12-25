@@ -162,6 +162,14 @@ hooguit 400; een regio met zestig bronnen heeft er rond de tweehonderd.
   het nieuws over de clubs uit de regio bij. Op het bord en in Nu ("wat de regio nu leest") blijft
   landelijk nieuws gewoon meetellen.
 
+- *Winkels, horeca, wonen en uittips* tellen voor 0,4 mee: ze blijven staan, maar onder het
+  nieuws. Te zien aan indebuurt, de rubriek of de kop; brengt een andere uitgever het ook, of staat
+  er een nieuwswoord in de kop ("failliet", "politie"), dan telt het onderwerp gewoon vol.
+- *Series.* Maakt een uitgever hetzelfde verhaal voor drie of meer gemeenten apart ("Stroomnet in
+  Epe is rond etenstijd 62 procent drukker"), dan is dat samen één onderwerp met de punten van de
+  zwaarste lijst, niet van alle lijsten bij elkaar. "Hebben we" geldt pas als dat bij minstens de
+  helft van de koppen zo is. In Nu en op het bord blijft een serie wel op volle breedte staan.
+
 De redenen achter die keuzes staan bovenaan `kansen.py`. Het bereik per bron is een schatting
 (`INWONERS` en `GEWICHT` in `bronnen.py`); wie betere cijfers heeft, past ze daar aan.
 
