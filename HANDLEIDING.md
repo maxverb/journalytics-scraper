@@ -320,9 +320,10 @@ Een omroep aansluiten gaat zo:
    een nieuwe omroep ook een eigen `uitgever`, zoals `regiogroei_zeeland`: elke omroep nummert
    zijn eigen artikelen, en zo valt een nummer nooit samen met dat van een andere omroep. Een site met een eigen
    platform, zoals Omroep Flevoland en Omroep Brabant, krijgt een regel met `_eigen_los` en een functie in
-   `sites/platforms.py` die het blok "Meest gelezen" vindt. Zo'n site heeft meestal geen
-   nieuwsfeed: de eigen artikelen komen dan van de voorpagina, en "wat wij missen" kan een verhaal
-   noemen dat de omroep wel had maar dat al van de voorpagina af is.
+   `sites/platforms.py` die het blok "Meest gelezen" vindt. Heeft zo'n
+   site geen RSS, kijk dan in `robots.txt` of er een nieuws-sitemap is en zet die als `"feed"` in
+   `regios.json` (zoals bij Omroep Flevoland). Is er ook geen sitemap, dan komen de eigen artikelen
+   alleen van de voorpagina, en kan "wat wij missen" een verhaal noemen dat de omroep wel had.
 
    Voor de vergelijking leest de scraper van elk eigen artikel ook de intro en de trefwoorden: uit
    de feed, en anders van de artikelpagina. Daar hoef je niets voor te doen. Heeft de omroep wel
