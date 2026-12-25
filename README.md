@@ -115,8 +115,8 @@ klaar is, leegt de Worker die cache, zodat de site meteen de nieuwe lijsten krij
 De termijn staat in `worker/wrangler.toml` (`BEWAAR_DAGEN`).
 
 **Archief.** Wat de database weggooit blijft bewaard als CSV op de branch `archief-data`: per
-afgeronde dag (Nederlandse tijd) een bestand met elke meting en een bestand met de eigen
-artikelen. De scraper doet dat aan het eind van elke ronde (`dagarchief.py`): hij kijkt welke
+afgeronde dag (Nederlandse tijd) een bestand met elke meting, een met de eigen artikelen, een met
+hun intro's en een met wat de dagbladen als nieuw toonden (Net binnen). De scraper doet dat aan het eind van elke ronde (`dagarchief.py`): hij kijkt welke
 dagen nog ontbreken, haalt die per ronde op bij de Worker en zet ze via de GitHub-API op de
 branch. Het kost geen extra run. De branch deelt geen geschiedenis met `main` en wordt de eerste
 keer vanzelf aangemaakt.
@@ -148,6 +148,11 @@ hooguit 400; een regio met zestig bronnen heeft er rond de tweehonderd.
   onderwerp. Tot 36 uur na de eerste keer gezien tellen de punten vol, daarna 0,8, na 48 uur
   0,6 en na 60 uur 0,4. Bij twijfel of wij het hebben tellen ze half; hebben wij het zeker, dan
   valt het onderwerp van de lijst.
+
+- *Landelijk nieuws.* Een onderwerp dat elke titel in een landelijke rubriek heeft staan
+  (binnenland, politiek, show) is geen kans. Sport en voetbal blijven wel staan, want daar zit ook
+  het nieuws over de clubs uit de regio bij. Op het bord en in Nu ("wat de regio nu leest") blijft
+  landelijk nieuws gewoon meetellen.
 
 De redenen achter die keuzes staan bovenaan `kansen.py`. Het bereik per bron is een schatting
 (`INWONERS` en `GEWICHT` in `bronnen.py`); wie betere cijfers heeft, past ze daar aan.
