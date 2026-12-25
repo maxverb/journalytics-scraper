@@ -230,7 +230,8 @@ def nieuws_nl_artikelen(soup, hoogstens=3):
     uit = []
     for a in soup.find_all('a', href=True):
         href = a['href'].split('?')[0].split('#')[0]
-        if _NIEUWSNL_ARTIKEL.match(href) and not href.startswith('https://www.') and href not in uit:
+        if _NIEUWSNL_ARTIKEL.match(href) and not href.startswith('https://www.') \
+                and '/adverteren/' not in href and href not in uit:
             uit.append(href)
             if len(uit) >= hoogstens:
                 break
