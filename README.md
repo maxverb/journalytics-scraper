@@ -404,7 +404,8 @@ Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de n
 nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
 bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
-december 2026 bij, samen dus ongeveer 66.000 tot 76.000. Wat dan helpt: een lijst die niet
+december 2026 bij, samen dus ongeveer 66.000 tot 76.000. NH vraagt er
+ongeveer 10.000, en dan is het 76.000 tot 86.000: vanaf 80.000 meldt het alarm het. Wat dan helpt: een lijst die niet
 veranderd is niet opnieuw opslaan, eigen artikelen alleen schrijven als ze nieuw zijn,
 en een index op `posities` minder.
 
