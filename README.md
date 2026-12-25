@@ -185,6 +185,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
   trefwoorden voor de vergelijking.
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
+- `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`, voor West en Rijnmond.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
@@ -194,7 +195,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), het
   alarm (`src/alarm.js`), de regio's (`src/regios.json`), de tabellen (`schema.sql`) en de
   instellingen.
-- `.github/workflows/`: `scrapen.yml` (het schema), `uitrollen.yml` (zet Worker en database klaar),
+- `.github/workflows/`: `scrapen.yml` (het schema), `taalmodel.yml` (het taalmodel, na elke ronde), `uitrollen.yml` (zet Worker en database klaar),
   `bewaking.yml` (het alarm: mislukt met opzet als er iets te melden is, zodat GitHub mailt) en
   `proefronde.yml` (probeert nieuwe bronnen bij een pull request, zonder iets op te slaan).
 
@@ -287,7 +288,8 @@ afgelopen 48 uur op, zoekt per verhaal van een concurrent het best passende eige
 stuurt de uitkomst terug. Het rekenwerk draait dus op GitHub en niet in de Worker, die op het
 gratis abonnement maar heel kort mag rekenen.
 
-De vergelijking (`koppelen.py`) gebruikt geen taalmodel. Ze kijkt naar twee dingen:
+De vergelijking in de ronde (`koppelen.py`) gebruikt geen taalmodel; voor West en Rijnmond kijkt er
+daarna wel een mee (zie hieronder). `koppelen.py` kijkt naar twee dingen:
 
 - **Gelijkenis:** welk deel van de koppen (en de woorden in het webadres) gedeeld wordt. Zeldzame
   woorden tellen zwaar, woorden die in veel koppen staan nauwelijks.
@@ -366,6 +368,42 @@ alleen op de koppen.
 
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
+
+### Een taalmodel kijkt mee (West en Rijnmond)
+
+De vergelijking op woorden mist verhalen die wij onder een heel andere kop hebben, en zet soms twee
+verschillende verhalen bij elkaar. Daarom kijkt voor de regio's in `JL_TAALMODEL` een taalmodel mee:
+Gemma 4 bij Cloudflare (Workers AI). Dat gebeurt na elke ronde in een eigen workflow
+(`taalmodel.yml`, `taalmodel.py`), zodat een ronde er niet langer door duurt. Tot die klaar is geldt
+voor een nieuw verhaal het oordeel van `koppelen.py`.
+
+Per verhaal kiest `taalmodel.py` de eigen artikelen die er het meest op lijken. De Worker vraagt het
+model dan in drie stappen: welke kop past het best, gaan die twee over precies dezelfde gebeurtenis,
+en bij een "ja" dezelfde vraag nog eens met denkstap. Alleen twee keer ja is "hebben wij ook". Het
+model ziet alleen koppen. Zegt het nee terwijl `koppelen.py` de overeenkomst in onze intro vond, dan
+wordt het twijfel. Het oordeel blijft bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag
+als er een nieuw eigen artikel verschijnt dat erop lijkt.
+
+| 502 koppen van West en Rijnmond, 18 tot en met 20 december 2026 | alleen `koppelen.py` | met taalmodel |
+|---|---|---|
+| "Hebben wij ook" | 27, waarvan 6 fout | 31, waarvan 0 fout en 3 niet te beoordelen |
+| Van de 53 verhalen die wij echt hadden: zeker herkend | 21 | 28 |
+| als twijfel | 14 | 24 |
+| gemist | 18 | 1 |
+
+De goede antwoorden zijn door Claude bepaald, niet door een redacteur. De twijfellijst wordt langer:
+53 in plaats van 36.
+
+**Het mag niets kosten.** Cloudflare geeft 10.000 neurons per dag gratis. Een dag van West en
+Rijnmond kost naar schatting rond de 2.000. De Worker reserveert vóór elk verhaal het duurste geval
+en stopt bij 8.000 (`NEURONS_PER_DAG`); tot 00:00 UTC gelden dan de regels van `koppelen.py`. Het
+verslag van de workflow noemt het verbruik van de dag. De stop telt alleen wat deze Worker
+gebruikt: ga je Workers AI in hetzelfde Cloudflare-account ook ergens anders voor gebruiken, verlaag
+de grens dan.
+
+`JL_TAALMODEL` is een variabele van de repo: leeg is `west,rijnmond`, `uit` zet het model uit en
+laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
+een oordeel van het model een vaste gelijkenis (0,9 of 0,4).
 
 ## Gelezen en geschreven rijen: de krapste grens
 
@@ -473,3 +511,4 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
   Met 30 dagen bewaren blijft de database naar schatting onder de 30 MB. De rijen per dag zijn de
   krapste grens: zie het hoofdstuk hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.
+- Cloudflare Workers AI: 10.000 neurons per dag. De Worker stopt zelf bij 8.000.
