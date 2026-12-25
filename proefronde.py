@@ -53,11 +53,11 @@ AANDEEL = {'2u': 1, '8u': 1 / 3, '24u': 1 / 5}
 PER_DAG = {'2u': 10, '8u': 5, '24u': 2}
 # Wat een meting aan geschreven rijen kost bij Cloudflare (gratis: 100.000 per dag), gemeten op
 # de lokale Worker op 23 december 2026: drie rijen vast, vier per verhaal dat er al stond en
-# vijf per nieuw verhaal. Een omroep met een eigen site schrijft daarnaast elke ronde zijn eigen
-# artikelen (zo'n zestig, twee rijen elk) en de koppelingen voor "wat wij missen".
+# vijf per nieuw verhaal. Een omroep met een eigen site schrijft daarnaast zijn nieuwe en veranderde
+# eigen artikelen (de rest één keer per dag) en de koppelingen voor "wat wij missen".
 RIJEN_VAST = 3
 RIJEN_PER_VERHAAL = 4.5
-RIJEN_PER_OMROEP = 2200
+RIJEN_PER_OMROEP = 1200
 
 _STAND_VAN_BASIS = '''
 import json, bronnen

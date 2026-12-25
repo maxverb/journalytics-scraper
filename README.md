@@ -397,7 +397,7 @@ plekken) op 23 december 2026:
 | Verzoek | Gelezen | Geschreven |
 |---|---|---|
 | een bron opslaan (gemiddeld 4,7 verhalen) | 21 | 24 |
-| de eigen artikelen van één site opslaan (60 stuks) | 109 | 119 |
+| de eigen artikelen van één site opslaan (60 stuks, waarvan 2 nieuw en 1 veranderd) | ongeveer 400 | ongeveer 30 (was 129) |
 | grondstof voor de koppelaar, per regio | 1.200 tot 5.200 | 0 |
 | grondstof voor de kansenlijst, per regio | 700 tot 1.300 | 0 |
 | de kansenlijst en alle onderwerpen van één regio opslaan | 0 | 2 |
@@ -419,8 +419,15 @@ nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tie
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
 bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
 december 2026 bij, samen dus ongeveer 66.000 tot 76.000. Wat dan helpt: een lijst die niet
-veranderd is niet opnieuw opslaan, eigen artikelen alleen schrijven als ze nieuw zijn,
-en een index op `posities` minder.
+veranderd is niet opnieuw opslaan, en een index op `posities` minder.
+
+**Eigen artikelen.** Sinds 25 december 2026 schrijft de Worker een eigen artikel alleen als het
+nieuw is, als de kop, het adres, de rubriek of het tijdstip veranderd is, of als `laatste_gezien`
+ouder is dan 20 uur (`EIGEN_VERS_UREN`). Daarvoor werd elk artikel elke ronde opnieuw geschreven.
+Nagespeeld met 21 rondes van één site ging het van 2.705 naar 579 rijen; voor dertien eigen sites
+en tien rondes per dag is dat ongeveer 13.000 rijen per dag minder. `laatste_gezien` van één artikel
+kan daardoor bijna een dag achterlopen; per site klopt het op de ronde nauwkeurig, want het eerste
+artikel van de lijst wordt altijd geschreven.
 
 ## Lokaal een scraper testen
 
