@@ -2,14 +2,13 @@
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
 Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
-25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant en Omrop Fryslân:
+25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant, Omrop Fryslân en NH (met AT5):
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
-het Brabants Dagblad en BN DeStem, indebuurt, titels van Mediahuis, lokale omroepen,
+het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 479 bronnen in twaalf regio's (west 61, rijnmond 57, utrecht 53, gelderland 68, flevoland 10,
-oost 35, brabant 97, zeeland 18, fryslan 23, noord 12, drenthe 12, l1 33). Omrop Fryslân heeft zelf
-geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen". NH staat al in de
-lijst met regio's (`worker/src/regios.json`) en krijgt een bord zodra er bronnen voor zijn.
+Samen 575 bronnen in dertien regio's (west 61, rijnmond 57, utrecht 53, gelderland 68, flevoland 10,
+oost 35, nh 96, brabant 97, zeeland 18, fryslan 23, noord 12, drenthe 12, l1 33). Omrop Fryslân heeft zelf
+geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
 
@@ -29,9 +28,9 @@ beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 34: de twaalf eigen sites, elf AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor, Enschede van Tubantia, Eindhoven en Helmond van het ED, Tilburg en Den Bosch van het BD en Breda van BN DeStem | elke ronde |
-| `8u` midden | 178: de andere gemeentepagina's van de regionale titels van DPG, de lokale omroepen, en vier kranten van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
-| `24u` langzaam | 267: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 102 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 38: de veertien eigen sites, twaalf AD-pagina's (Haarlem, Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor, Enschede van Tubantia, Eindhoven en Helmond van het ED, Tilburg en Den Bosch van het BD en Breda van BN DeStem en Amsterdam van Het Parool | elke ronde |
+| `8u` midden | 186: de andere gemeentepagina's van de regionale titels van DPG, de lokale omroepen, en vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
+| `24u` langzaam | 351: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
