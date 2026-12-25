@@ -29,6 +29,11 @@ type = "worker"
 [exports.Data.cache]
 enabled = true
 
+# Het taalmodel voor "hebben we dit ook" (Workers AI). Geen sleutel nodig. De Worker stopt zelf ruim
+# onder het gratis dagtegoed (NEURONS_PER_DAG in src/index.js).
+[ai]
+binding = "AI"
+
 [observability]
 enabled = true
 

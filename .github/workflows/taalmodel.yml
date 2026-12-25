@@ -1,0 +1,60 @@
+name: Taalmodel
+
+# Laat na elke ronde een taalmodel meekijken bij "wat wij missen" (taalmodel.py), voor de regio's in
+# de variabele JL_TAALMODEL. In een eigen workflow, zodat een ronde er niet langer door duurt en een
+# storing van het model de ronde niet raakt.
+on:
+  workflow_run:
+    workflows: [Scrapen]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: taalmodel
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  taalmodel:
+    # Alleen na een ronde op main; vars.JL_TAALMODEL = 'uit' zet deze stap uit
+    if: ${{ vars.JL_TAALMODEL != 'uit' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Zelfde stap als in scrapen.yml
+      - name: Zoek het adres van de Worker
+        run: |
+          antwoord=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
+          subdomein=$(echo "$antwoord" | jq -r '.result.subdomain // empty')
+          if [ -z "$subdomein" ]; then
+            echo "::error::Kon het workers.dev-adres niet opvragen bij Cloudflare. Klopt de API-token? Antwoord: $(echo "$antwoord" | jq -c '.errors')"
+            exit 1
+          fi
+          echo "JL_WORKER_URL=https://journalytics.$subdomein.workers.dev" >> "$GITHUB_ENV"
+          wachtwoord=$(printf 'journalytics-ingest:%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$wachtwoord"
+          echo "JL_INGEST_TOKEN=$wachtwoord" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Installeer de scraper
+        run: pip install -r requirements.txt
+
+      - name: Het taalmodel laten meekijken
+        env:
+          JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
+          JL_INTRO: ${{ vars.JL_INTRO }}
+        run: python taalmodel.py

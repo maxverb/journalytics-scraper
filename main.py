@@ -25,6 +25,8 @@ Instellingen (omgevingsvariabelen):
   JL_ZONDER_MISSEN=1               sla "wat wij missen" over (eigen artikelen en koppelen)
   JL_UIT=dpg,ad_delft              bronnen die uit staan: een concern, de naam van een concern of
                                    een site_id, gescheiden door komma's (zie uitgezet in bronnen.py)
+  JL_TAALMODEL=west,rijnmond       regio's waar het taalmodel meekijkt bij "wat wij missen"; 'uit' =
+                                   nergens (zie taalmodel.py)
   JL_ARCHIEF_REPO, JL_ARCHIEF_TOKEN  waar het archief heen gaat (zie dagarchief.py); zonder: geen archief
 """
 import os
@@ -41,6 +43,7 @@ import licht
 import netbinnen
 import opslag
 import dagarchief
+import taalmodel
 from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, concern_naam, drang, groep_voor, kies_bronnen,
                      plekken, uitgezet)
 from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toestemming
@@ -178,10 +181,10 @@ def _koppel():
             stof = opslag.haal_koppelstof(regio)
             _recent[regio] = stof.get('concurrent', [])
             uitkomst = koppelen.koppel(stof.get('concurrent', []), stof.get('eigen', []))
-            vorige = {a['id']: (a.get('vorige_eigen_id'), a.get('vorig_oordeel'), a.get('vorige_score'))
-                      for a in stof.get('concurrent', [])}
-            gewijzigd = [k for k in uitkomst
-                         if vorige.get(k['artikel_id']) != (k['eigen_id'], k['oordeel'], k['score'])]
+            # Wat het taalmodel na een eerdere ronde al beoordeelde blijft gelden. Het model zelf
+            # draait pas na de ronde, in een eigen workflow (taalmodel.py).
+            uitkomst = taalmodel.voeg_samen(regio, stof.get('concurrent', []), uitkomst)
+            gewijzigd = taalmodel.gewijzigd(stof.get('concurrent', []), uitkomst)
             opslag.stuur_koppelingen(regio, gewijzigd)
             telling = {o: sum(1 for k in uitkomst if k['oordeel'] == o)
                        for o in ('gemist', 'twijfel', 'gehad')}
