@@ -43,7 +43,7 @@ def _tel(antwoord):
             geschreven += n
 
 
-def _post(pad, data, pogingen=3, methode='POST'):
+def _post(pad, data, pogingen=3, methode='POST', wachttijd=30):
     laatste = None
     for poging in range(1, pogingen + 1):
         try:
@@ -52,7 +52,7 @@ def _post(pad, data, pogingen=3, methode='POST'):
                 f'{WORKER_URL}{pad}',
                 json=data if methode == 'POST' else None,
                 headers={'Authorization': f'Bearer {INGEST_TOKEN}'},
-                timeout=30,
+                timeout=wachttijd,
             )
             if r.status_code == 401:
                 raise OpslagFout(
@@ -126,6 +126,24 @@ def stuur_koppelingen(regio, koppelingen):
     if not ACTIEF:
         return {'opgeslagen': len(koppelingen), 'droogloop': True}
     return _post('/ingest/koppelingen', {'regio': regio, 'koppelingen': koppelingen})
+
+
+def vraag_model(regio, artikel_id, kandidaten):
+    """Laat het taalmodel één verhaal van een concurrent beoordelen. `kandidaten` zijn de id's van
+    eigen artikelen, de best passende eerst. Eén poging: een vraag die te lang duurt kan bij
+    Cloudflare gewoon doorlopen, en opnieuw vragen kost dan twee keer tegoed."""
+    if not ACTIEF:
+        return {'ok': False, 'reden': 'droogloop'}
+    return _post('/ingest/taalmodel', {'regio': regio, 'artikel_id': artikel_id, 'kandidaten': kandidaten},
+                 pogingen=1, wachttijd=120)
+
+
+def model_klaar():
+    """Meldt dat de stap met het taalmodel klaar is. De Worker leegt zijn cache en zegt hoeveel van
+    het dagtegoed er gebruikt is."""
+    if not ACTIEF:
+        return {}
+    return _post('/ingest/taalmodel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
 
 
 def haal_archief(**vraag):

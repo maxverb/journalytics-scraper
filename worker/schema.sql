@@ -174,3 +174,23 @@ CREATE TABLE IF NOT EXISTS oordelen (
   PRIMARY KEY (artikel_id, regio)
 ) WITHOUT ROWID;
 
+-- Wat het taalmodel vond, apart van `oordelen`: daar schrijft de vergelijking op woorden elke ronde
+-- overheen. koppelen.py en dit oordeel worden samengevoegd in taalmodel.py.
+CREATE TABLE IF NOT EXISTS modeloordelen (
+  artikel_id INTEGER NOT NULL,
+  regio      TEXT NOT NULL,
+  eigen_id   INTEGER,                      -- leeg bij 'gemist'
+  oordeel    TEXT NOT NULL,                -- 'gehad', 'twijfel' of 'gemist'
+  gezien     TEXT NOT NULL,                -- JSON: de eigen artikelen die het model al voorgelegd kreeg
+  bijgewerkt TEXT NOT NULL,
+  PRIMARY KEY (artikel_id, regio)
+) WITHOUT ROWID;
+
+-- Hoeveel neurons het taalmodel per dag (UTC) gebruikte, met wat er gereserveerd is. Hierop stopt
+-- de Worker voordat het gratis dagtegoed op is.
+CREATE TABLE IF NOT EXISTS modelverbruik (
+  dag      TEXT PRIMARY KEY,
+  neurons  REAL NOT NULL,
+  verhalen INTEGER NOT NULL
+) WITHOUT ROWID;
+
