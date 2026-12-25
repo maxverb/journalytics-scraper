@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS artikelen (
   sectie              TEXT,
   eerste_gezien       TEXT NOT NULL,
   laatste_gezien      TEXT NOT NULL,
-  aantal_keren_gezien INTEGER NOT NULL DEFAULT 1
+  aantal_keren_gezien INTEGER NOT NULL DEFAULT 1   -- niet meer bijgehouden sinds 25 december 2026
 );
 
 CREATE TABLE IF NOT EXISTS posities (
@@ -42,6 +42,15 @@ CREATE TABLE IF NOT EXISTS posities (
 CREATE INDEX IF NOT EXISTS posities_artikel ON posities (artikel_id);
 -- Voor het archief (alle plekken van één ronde) en voor het opschonen op datum
 CREATE INDEX IF NOT EXISTS posities_tijdstip ON posities (tijdstip);
+
+-- Een meting waarop de lijst precies gelijk was aan een eerdere: één rij in plaats van alle plekken
+-- opnieuw. De plekken staan in `posities` onder tijdstip `van` (zie METINGEN in src/index.js).
+CREATE TABLE IF NOT EXISTS gelijk (
+  site_id  TEXT NOT NULL,
+  tijdstip TEXT NOT NULL,                  -- de ronde
+  van      TEXT NOT NULL,                  -- de ronde waar de plekken van in `posities` staan
+  PRIMARY KEY (site_id, tijdstip)
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS scrape_log (
   id            INTEGER PRIMARY KEY,

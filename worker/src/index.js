@@ -962,6 +962,52 @@ async function gebruikscijfers(env) {
 
 /* ───────────────────────── schrijven ───────────────────────── */
 
+/* Een lijst die niet veranderd is.
+ *
+ * Vier op de tien lijsten zijn gelijk aan de vorige meting. Zo'n meting komt niet nog eens in
+ * `posities` (drie geschreven rijen per verhaal, met de indexen), maar als één rij in `gelijk`: op
+ * dit tijdstip was de lijst dezelfde als op tijdstip `van`. `van` wijst altijd naar een meting die
+ * wel in `posities` staat. Er gaat dus niets verloren: elke meting is terug te lezen, ook dat er
+ * gekeken is en er niets veranderd was. Lees daarom nooit alleen `posities`:
+ *   METINGEN    alle plekken van de bronnen die aan `waar` voldoen, van beide soorten
+ *   STAAT_ONDER onder welk tijdstip de plekken van een meting in `posities` staan
+ *
+ * Na ANKER_UREN wordt een lijst toch weer helemaal geschreven. Het opschonen bewaart `posities`
+ * zoveel langer dan `gelijk`, zodat `van` altijd ergens naar wijst.
+ */
+const ANKER_UREN = 72;
+// Zo oud mag laatste_gezien van een artikel uit een lijst worden voordat hij opnieuw geschreven wordt
+const ARTIKEL_VERS_UREN = 20;
+
+const METINGEN = (waar) => `(
+  SELECT s.site_id, s.naam, s.soort, s.ritme, s.laatste_tijdstip, p.tijdstip, p.positie, p.artikel_id
+  FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
+  WHERE ${waar('p')}
+  UNION ALL
+  SELECT s.site_id, s.naam, s.soort, s.ritme, s.laatste_tijdstip, g.tijdstip, p.positie, p.artikel_id
+  FROM sites s CROSS JOIN gelijk g ON g.site_id = s.site_id
+  CROSS JOIN posities p ON p.site_id = g.site_id AND p.tijdstip = g.van
+  WHERE ${waar('g')})`;
+
+const STAAT_ONDER = (siteId, tijdstip) =>
+  `COALESCE((SELECT g.van FROM gelijk g WHERE g.site_id = ${siteId} AND g.tijdstip = ${tijdstip}), ${tijdstip})`;
+
+const eerder = (ronde, uren) => isoZonderMillis(new Date(Date.parse(ronde) - uren * 3600000));
+
+/** Het tijdstip van de meting waar deze lijst precies gelijk aan is, of null. De laatste meting in
+ * `posities` is altijd de laatste die anders was, dus daarmee vergelijken is genoeg. */
+async function gelijkAan(env, siteId, ronde, rijen) {
+  const { results } = await env.DB.prepare(
+    `SELECT p.tijdstip, p.positie, a.sleutel
+     FROM posities p JOIN artikelen a ON a.id = p.artikel_id
+     WHERE p.site_id = ?1 AND p.tijdstip = (
+       SELECT MAX(tijdstip) FROM posities WHERE site_id = ?1 AND tijdstip < ?2)`,
+  ).bind(siteId, ronde).all();
+  if (results.length !== rijen.length || results[0].tijdstip < eerder(ronde, ANKER_UREN)) return null;
+  const vorige = new Map(results.map((r) => [r.positie, r.sleutel]));
+  return rijen.every((r) => vorige.get(r.positie) === r.sleutel) ? results[0].tijdstip : null;
+}
+
 async function ontvangBron(env, data) {
   const ronde = data.ronde;
   if (typeof ronde !== 'string' || !RONDE_PATROON.test(ronde)) {
@@ -1001,6 +1047,7 @@ async function ontvangBron(env, data) {
   const duur = Number.isFinite(Number(data.duur_seconden)) ? Number(data.duur_seconden) : null;
   const lijst = JSON.stringify(rijen);
   const db = env.DB;
+  const van = gelukt ? await gelijkAan(env, siteId, ronde, rijen) : null;
 
   const opdrachten = [
     db.prepare(
@@ -1048,10 +1095,17 @@ async function ontvangBron(env, data) {
            url = excluded.url, titel = excluded.titel, premium = excluded.premium,
            publicatie_tijd = COALESCE(excluded.publicatie_tijd, artikelen.publicatie_tijd),
            sectie = COALESCE(excluded.sectie, artikelen.sectie),
-           laatste_gezien = MAX(excluded.laatste_gezien, artikelen.laatste_gezien),
-           aantal_keren_gezien = artikelen.aantal_keren_gezien + 1`,
-      ).bind(lijst, siteId, ronde),
-      db.prepare(
+           laatste_gezien = MAX(excluded.laatste_gezien, artikelen.laatste_gezien)
+         WHERE excluded.url != artikelen.url OR excluded.titel != artikelen.titel
+            OR excluded.premium != artikelen.premium
+            OR (excluded.publicatie_tijd IS NOT NULL
+                AND excluded.publicatie_tijd IS NOT artikelen.publicatie_tijd)
+            OR (excluded.sectie IS NOT NULL AND excluded.sectie IS NOT artikelen.sectie)
+            OR artikelen.laatste_gezien < ?4`,
+      ).bind(lijst, siteId, ronde, eerder(ronde, ARTIKEL_VERS_UREN)),
+      van ? db.prepare(
+        'INSERT OR IGNORE INTO gelijk (site_id, tijdstip, van) VALUES (?1, ?2, ?3)',
+      ).bind(siteId, ronde, van) : db.prepare(
         `INSERT OR IGNORE INTO posities (site_id, tijdstip, positie, artikel_id)
          SELECT ?2, ?3, json_extract(j.value, '$.positie'), a.id
          FROM json_each(?1) AS j
@@ -1141,6 +1195,9 @@ async function rondAf(env, ctx, data) {
 /* ───────────────────────── wat wij missen: eigen artikelen en koppelingen ───────────────────────── */
 
 const INTRO_MAX = 320;                 // tekens van de intro die bewaard worden
+// Zo oud mag laatste_gezien van een eigen artikel worden voordat hij opnieuw geschreven wordt.
+// Iets minder dan een dag: elk artikel dat er nog staat wordt dan één keer per dag bijgewerkt.
+const EIGEN_VERS_UREN = 20;
 const ZONDER_INTRO_MAX = 30;           // hooguit zoveel adressen terug om de intro van op te halen
 
 /** Alle artikelen die de scraper op een eigen site zag staan (niet alleen de meest gelezen).
@@ -1187,6 +1244,10 @@ async function ontvangEigen(env, data) {
 
   const opdrachten = [];
   if (!alleenTekst) {
+    // Een artikel dat er al staat wordt alleen geschreven als er iets aan veranderd is, of als
+    // laatste_gezien ouder is dan EIGEN_VERS_UREN: elke geschreven rij telt mee voor de daggrens
+    // van de database, met een extra rij voor de index. Het eerste artikel van de lijst gaat
+    // altijd mee. Zo klopt MAX(laatste_gezien) per site nog steeds op de ronde nauwkeurig.
     opdrachten.push(env.DB.prepare(
       `INSERT INTO eigen_artikelen (sleutel, site_id, regio, url, titel, sectie, publicatie_tijd,
                                     eerste_gezien, laatste_gezien)
@@ -1199,8 +1260,16 @@ async function ontvangEigen(env, data) {
          url = excluded.url, titel = excluded.titel,
          sectie = COALESCE(excluded.sectie, eigen_artikelen.sectie),
          publicatie_tijd = COALESCE(excluded.publicatie_tijd, eigen_artikelen.publicatie_tijd),
-         laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)`,
-    ).bind(JSON.stringify(rijen), siteId, regio, ronde));
+         laatste_gezien = MAX(excluded.laatste_gezien, eigen_artikelen.laatste_gezien)
+       WHERE excluded.url != eigen_artikelen.url
+          OR excluded.titel != eigen_artikelen.titel
+          OR (excluded.sectie IS NOT NULL AND excluded.sectie IS NOT eigen_artikelen.sectie)
+          OR (excluded.publicatie_tijd IS NOT NULL
+              AND excluded.publicatie_tijd IS NOT eigen_artikelen.publicatie_tijd)
+          OR eigen_artikelen.laatste_gezien < ?5
+          OR excluded.sleutel = ?6`,
+    ).bind(JSON.stringify(rijen), siteId, regio, ronde,
+      eerder(ronde, EIGEN_VERS_UREN), rijen[0].sleutel));
   }
   if (teksten.length > 0) {
     // Alleen schrijven wat nieuw of anders is: de feed stuurt elke ronde dezelfde vijftig
@@ -1231,10 +1300,10 @@ async function ontvangEigen(env, data) {
   const zonder = await env.DB.prepare(
     `SELECT e.url, e.titel, substr(e.sleutel, ?3) AS publisher_id
      FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
-     WHERE e.site_id = ?1 AND e.laatste_gezien = ?2
+     WHERE e.site_id = ?1 AND e.sleutel IN (SELECT value FROM json_each(?2))
        AND (t.sleutel IS NULL OR (t.intro = '' AND t.pagina_gelezen = 0))
      ORDER BY COALESCE(e.publicatie_tijd, e.eerste_gezien) DESC LIMIT ${ZONDER_INTRO_MAX}`,
-  ).bind(siteId, ronde, siteId.length + 2).all();
+  ).bind(siteId, JSON.stringify(rijen.map((r) => r.sleutel)), siteId.length + 2).all();
   return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length, zonder_intro: zonder.results });
 }
 
@@ -1250,8 +1319,7 @@ async function koppelstof(env, url) {
        FROM artikelen a
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        WHERE a.id IN (
-         SELECT DISTINCT p.artikel_id FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
-         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2)
+         SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} m)
        LIMIT 3000`,
     ).bind(regio, urenGeleden(KOPPEL_UREN)),
     // De intro en de trefwoorden gaan mee: de koppelaar gebruikt ze als extra bewijs
@@ -1321,7 +1389,8 @@ async function kansstof(env, url) {
               a.uitgever, a.eerste_gezien, k.oordeel, k.score,
               e.titel AS eigen_titel, e.url AS eigen_url
        FROM sites s
-       JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = s.laatste_tijdstip
+       CROSS JOIN posities p ON p.site_id = s.site_id
+         AND p.tijdstip = ${STAAT_ONDER('s.site_id', 's.laatste_tijdstip')}
        JOIN artikelen a ON a.id = p.artikel_id
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        LEFT JOIN eigen_artikelen e ON e.id = k.eigen_id
@@ -1661,17 +1730,16 @@ async function archiefstof(env, url) {
   if (ronde) {
     if (!RONDE_PATROON.test(ronde)) return fout(400, 'ronde heeft niet de vorm 2026-12-09T14:17:00Z.');
     const rijen = await db.prepare(
-      `SELECT p.tijdstip, s.regio, s.site_id, s.naam AS bron, s.soort, p.positie,
+      `SELECT ?1 AS tijdstip, s.regio, s.site_id, s.naam AS bron, s.soort, p.positie,
               a.id AS artikel_id, a.titel, a.url, a.premium, a.sectie, a.uitgever,
               a.publicatie_tijd, a.eerste_gezien,
               k.oordeel, k.score, e.url AS eigen_url
-       FROM posities p
-       JOIN sites s ON s.site_id = p.site_id
+       FROM sites s
+       CROSS JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = ${STAAT_ONDER('s.site_id', '?1')}
        JOIN artikelen a ON a.id = p.artikel_id
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = s.regio
        LEFT JOIN eigen_artikelen e ON e.id = k.eigen_id
-       WHERE p.tijdstip = ?1
-       ORDER BY s.regio, s.volgorde, p.positie
+       ORDER BY s.regio, s.volgorde, s.site_id, p.positie
        LIMIT 5000`,
     ).bind(ronde).all();
     return antwoord({ ronde, rijen: rijen.results });
@@ -1716,16 +1784,17 @@ async function archiefstof(env, url) {
     // van de dag te lezen om er een stuk of tien rondes uit te halen
     const rondes = await db.prepare(
       `WITH RECURSIVE stap(tijdstip) AS (
-         SELECT MIN(tijdstip) FROM posities WHERE tijdstip >= ?1 AND tijdstip < ?2
+         SELECT MIN(ronde) FROM scrape_log WHERE ronde >= ?1 AND ronde < ?2
          UNION ALL
-         SELECT (SELECT MIN(p.tijdstip) FROM posities p WHERE p.tijdstip > stap.tijdstip AND p.tijdstip < ?2)
+         SELECT (SELECT MIN(l.ronde) FROM scrape_log l WHERE l.ronde > stap.tijdstip AND l.ronde < ?2)
          FROM stap WHERE stap.tijdstip IS NOT NULL)
        SELECT tijdstip FROM stap WHERE tijdstip IS NOT NULL ORDER BY tijdstip`,
     ).bind(van, tot).all();
     return antwoord({ van, tot, rondes: rondes.results.map((r) => r.tijdstip) });
   }
 
-  const oudste = await db.prepare('SELECT MIN(tijdstip) AS t FROM posities').first();
+  const oudste = await db.prepare('SELECT MIN(tijdstip) AS t FROM posities WHERE tijdstip >= ?1')
+    .bind(dagenGeleden(bewaarDagen(env))).first();
   return antwoord({ oudste: oudste?.t ?? null, bewaar_dagen: bewaarDagen(env) });
 }
 
@@ -1768,8 +1837,10 @@ async function schoonOp(env) {
   const grens = dagenGeleden(dagen);
   const db = env.DB;
   const verwijderen = await db.batch([
-    db.prepare('DELETE FROM posities WHERE tijdstip < ?1').bind(grens),
-    db.prepare('DELETE FROM artikelen WHERE laatste_gezien < ?1').bind(grens),
+    // De plekken blijven ANKER_UREN langer staan: `gelijk` kan er nog naar wijzen. Hun artikelen nog
+    // iets langer, want laatste_gezien van een artikel kan ARTIKEL_VERS_UREN achterlopen
+    db.prepare('DELETE FROM posities WHERE tijdstip < ?1').bind(eerder(grens, ANKER_UREN + 1)),
+    db.prepare('DELETE FROM artikelen WHERE laatste_gezien < ?1').bind(eerder(grens, ANKER_UREN + ARTIKEL_VERS_UREN + 2)),
     db.prepare('DELETE FROM scrape_log WHERE ronde < ?1').bind(grens),
     db.prepare('DELETE FROM rondes WHERE ronde < ?1').bind(grens),
     db.prepare('DELETE FROM inlogpogingen WHERE venster < ?1')
@@ -1779,7 +1850,9 @@ async function schoonOp(env) {
     db.prepare('DELETE FROM oordelen WHERE artikel_id NOT IN (SELECT id FROM artikelen)'),
     db.prepare('DELETE FROM gebruik WHERE dag < ?1').bind(dagTerug(GEBRUIK_BEWAAR_DAGEN)),
     db.prepare('DELETE FROM gebruik_tel WHERE dag < ?1').bind(dagTerug(TELLING_BEWAAR_DAGEN)),
-    // Als laatste, zodat de volgorde hierboven gelijk blijft: de intro's van eigen artikelen die weg zijn
+    // Als laatste, zodat de volgorde hierboven gelijk blijft
+    db.prepare('DELETE FROM gelijk WHERE tijdstip < ?1').bind(grens),
+    // De intro's van eigen artikelen die weg zijn
     db.prepare('DELETE FROM eigen_tekst WHERE sleutel NOT IN (SELECT sleutel FROM eigen_artikelen)'),
   ]);
   const [pos, art, log, rondes, , eigen, koppel] = verwijderen;
@@ -1829,10 +1902,9 @@ async function berekenPatronen(env, regio) {
     db.prepare(
       `WITH per_bron AS (
          SELECT p.artikel_id, p.site_id,
-                COUNT(*) * (CASE s.ritme WHEN '2u' THEN 2 WHEN '8u' THEN 8 WHEN '24u' THEN 24 ELSE 6 END) AS uren,
+                COUNT(*) * (CASE p.ritme WHEN '2u' THEN 2 WHEN '8u' THEN 8 WHEN '24u' THEN 24 ELSE 6 END) AS uren,
                 MIN(p.positie) AS beste, MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste
-         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
-         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
+         FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} p
          GROUP BY p.artikel_id, p.site_id),
        per_verhaal AS (
          SELECT b.artikel_id, MAX(b.uren) AS uren, COUNT(*) AS bronnen, MIN(b.beste) AS beste,
@@ -1846,10 +1918,9 @@ async function berekenPatronen(env, regio) {
     ).bind(regio, vanaf),
     db.prepare(
       `WITH per_soort AS (
-         SELECT p.artikel_id, s.soort, COUNT(*) AS plekken
-         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
-         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
-         GROUP BY p.artikel_id, s.soort)
+         SELECT p.artikel_id, p.soort, COUNT(*) AS plekken
+         FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} p
+         GROUP BY p.artikel_id, p.soort)
        SELECT COALESCE(a.sectie, 'onbekend') AS rubriek, b.soort,
               SUM(b.plekken) AS plekken, COUNT(*) AS verhalen
        FROM per_soort b JOIN artikelen a ON a.id = b.artikel_id
@@ -1859,8 +1930,7 @@ async function berekenPatronen(env, regio) {
       `WITH per_bron AS (
          SELECT p.site_id, p.artikel_id, COUNT(*) AS plekken,
                 MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste
-         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
-         WHERE s.regio = ?1 AND p.tijdstip >= ?2
+         FROM ${METINGEN((t) => `s.regio = ?1 AND ${t}.tijdstip >= ?2`)} p
          GROUP BY p.site_id, p.artikel_id),
        per_site AS (
          SELECT b.site_id, COUNT(*) AS verhalen, SUM(b.plekken) AS plekken,
@@ -1870,7 +1940,8 @@ async function berekenPatronen(env, regio) {
          GROUP BY b.site_id)
        SELECT s.site_id, s.naam, s.soort, s.ritme,
               (SELECT COUNT(DISTINCT p2.tijdstip) FROM posities p2
-               WHERE p2.site_id = s.site_id AND p2.tijdstip >= ?2) AS metingen,
+               WHERE p2.site_id = s.site_id AND p2.tijdstip >= ?2)
+              + (SELECT COUNT(*) FROM gelijk g WHERE g.site_id = s.site_id AND g.tijdstip >= ?2) AS metingen,
               t.verhalen, t.plekken, t.premium_plekken, t.eerste, t.laatste
        FROM per_site t JOIN sites s ON s.site_id = t.site_id
        ORDER BY s.volgorde`,
@@ -2096,10 +2167,9 @@ async function missen(env, url) {
     db.prepare(
       `WITH recent AS (
          SELECT p.artikel_id, COUNT(DISTINCT p.site_id) AS bronnen, MIN(p.positie) AS beste,
-                MAX(p.tijdstip) AS laatste, GROUP_CONCAT(DISTINCT s.naam) AS namen,
-                MAX(CASE WHEN p.tijdstip = s.laatste_tijdstip THEN 1 ELSE 0 END) AS nu
-         FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
-         WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND p.tijdstip >= ?2
+                MAX(p.tijdstip) AS laatste, GROUP_CONCAT(DISTINCT p.naam) AS namen,
+                MAX(CASE WHEN p.tijdstip = p.laatste_tijdstip THEN 1 ELSE 0 END) AS nu
+         FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} p
          GROUP BY p.artikel_id)
        SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien,
               r.bronnen, r.beste, r.laatste, r.namen, r.nu,
@@ -2158,19 +2228,25 @@ async function nu(env, url) {
       `SELECT s.site_id, p.positie, a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever,
               a.publicatie_tijd, a.eerste_gezien
        FROM sites s
-       CROSS JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = s.laatste_tijdstip
+       CROSS JOIN posities p ON p.site_id = s.site_id
+         AND p.tijdstip = ${STAAT_ONDER('s.site_id', 's.laatste_tijdstip')}
        JOIN artikelen a ON a.id = p.artikel_id
        WHERE (?1 = 'alle' OR s.regio = ?1)
        ORDER BY s.site_id, p.positie`,
     ).bind(regio),
     // De meting vóór de laatste, per bron: daarmee bepaalt de site stijgers en nieuwkomers.
     db.prepare(
-      `SELECT s.site_id, p.tijdstip, p.positie, p.artikel_id
-       FROM sites s
-       CROSS JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = (
-         SELECT MAX(p2.tijdstip) FROM posities p2
-         WHERE p2.site_id = s.site_id AND p2.tijdstip < s.laatste_tijdstip)
-       WHERE (?1 = 'alle' OR s.regio = ?1)`,
+      `WITH vorige AS MATERIALIZED (
+         SELECT s.site_id, MAX(
+           COALESCE((SELECT MAX(p2.tijdstip) FROM posities p2
+                     WHERE p2.site_id = s.site_id AND p2.tijdstip < s.laatste_tijdstip), ''),
+           COALESCE((SELECT MAX(g2.tijdstip) FROM gelijk g2
+                     WHERE g2.site_id = s.site_id AND g2.tijdstip < s.laatste_tijdstip), '')) AS tijdstip
+         FROM sites s WHERE (?1 = 'alle' OR s.regio = ?1))
+       SELECT v.site_id, v.tijdstip, p.positie, p.artikel_id
+       FROM vorige v
+       CROSS JOIN posities p ON p.site_id = v.site_id
+         AND p.tijdstip = ${STAAT_ONDER('v.site_id', 'v.tijdstip')}`,
     ).bind(regio),
   ]);
 
@@ -2227,14 +2303,15 @@ async function posities(env, url) {
   const db = env.DB;
   const [pos, art] = await db.batch([
     db.prepare(
-      `SELECT tijdstip, positie, artikel_id FROM posities
-       WHERE site_id = ?1 AND tijdstip >= ?2 ORDER BY tijdstip DESC, positie LIMIT 5000`,
+      `SELECT tijdstip, positie, artikel_id
+       FROM ${METINGEN((t) => `s.site_id = ?1 AND ${t}.tijdstip >= ?2`)}
+       ORDER BY tijdstip DESC, positie LIMIT 5000`,
     ).bind(siteId, sinds),
     db.prepare(
       `SELECT id, titel, url, premium, sectie, uitgever, publicatie_tijd,
               eerste_gezien, laatste_gezien
        FROM artikelen WHERE id IN (
-         SELECT DISTINCT artikel_id FROM posities WHERE site_id = ?1 AND tijdstip >= ?2)`,
+         SELECT artikel_id FROM ${METINGEN((t) => `s.site_id = ?1 AND ${t}.tijdstip >= ?2`)})`,
     ).bind(siteId, sinds),
   ]);
   return json({
@@ -2272,12 +2349,25 @@ async function verloop(env, url) {
     if (!perBron.has(p.site_id)) perBron.set(p.site_id, new Map());
     perBron.get(p.site_id).set(p.tijdstip, p.positie);
   }
+  // Metingen waarop de lijst niet veranderd was: het verhaal stond daar nog op dezelfde plek
+  if (pos.results.length > 0) {
+    const gelijk = await db.prepare(
+      `SELECT g.site_id, g.tijdstip, g.van FROM json_each(?1) j
+       CROSS JOIN gelijk g ON g.site_id = j.value AND g.tijdstip > ?2 ORDER BY g.tijdstip LIMIT 20000`,
+    ).bind(JSON.stringify([...perBron.keys()]), pos.results[0].tijdstip).all();
+    for (const g of gelijk.results) {
+      const plek = perBron.get(g.site_id).get(g.van);
+      if (plek !== undefined) perBron.get(g.site_id).set(g.tijdstip, plek);
+    }
+  }
+  const laatstGezien = [...perBron.values()].flatMap((m) => [...m.keys()])
+    .reduce((max, t) => (t > max ? t : max), artikel.laatste_gezien);
   const ids = [...perBron.keys()].slice(0, 80);
   let bronnen = [];
   if (ids.length > 0) {
     const lijst = JSON.stringify(ids);
     // Tot een dag na de laatste keer: zo is te zien dat het verhaal daarna uit de lijst was
-    const tot = isoZonderMillis(new Date(Date.parse(artikel.laatste_gezien) + 86400000));
+    const tot = isoZonderMillis(new Date(Date.parse(laatstGezien) + 86400000));
     const [namen, metingen] = await db.batch([
       db.prepare(
         'SELECT site_id, naam, regio, soort FROM sites WHERE site_id IN (SELECT value FROM json_each(?1))',
@@ -2370,7 +2460,7 @@ async function artikelen(env, url) {
   const vraagtekens = ids.map((_, i) => `?${i + 1}`).join(',');
   const { results } = await env.DB.prepare(
     `SELECT id, titel, url, site_id, premium, sectie, uitgever, publicatie_tijd,
-            eerste_gezien, laatste_gezien, aantal_keren_gezien
+            eerste_gezien, laatste_gezien
      FROM artikelen WHERE id IN (${vraagtekens})`,
   ).bind(...ids).all();
   return json({ artikelen: results.map((a) => ({ ...a, premium: a.premium === 1 })) },

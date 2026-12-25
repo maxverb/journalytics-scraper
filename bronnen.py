@@ -12,7 +12,7 @@ Een bron is één pagina met een meest-gelezen-lijst. Elke bron heeft:
   concern    wie de bron uitgeeft: 'dpg', 'mediahuis', de keten van een weekblad, of de site_id
              van de bron zelf. Met JL_UIT zet je alle bronnen van één concern in één keer uit
              (zie uitgezet hieronder).
-  ritme      '2u' (elke ronde), '8u' (minstens drie keer per dag) of '24u' (ongeveer twee keer per
+  ritme      '2u' (elke ronde), '8u' (om de ronde, vijf keer per dag) of '24u' (ongeveer twee keer per
              dag); zie SNEL hieronder
   volgorde   plek op het bord: eigen sites eerst, daarna op geschat bereik (zie BEREIK hieronder)
   scrape_url de pagina die wordt opgehaald
@@ -167,8 +167,9 @@ def _bron(site_id, naam, regio, soort, scrape_url, scrape, bereik, concern=None)
 #
 # Drie niveaus. Hoe vaker een lijst verandert en hoe groter het bereik, hoe vaker hij langskomt.
 #   2u   elke ronde: de eigen sites en de dagbladpagina's waarvan de lijst het vaakst verandert
-#   8u   minstens drie keer per dag: de andere dagbladpagina's, de lokale omroepen en het
-#        Leidsch Dagblad
+#   8u   om de ronde, vijf keer per dag, en bij krappe tijd minstens drie keer: de andere
+#        dagbladpagina's, de lokale omroepen, het Leidsch Dagblad (zie MEDIAHUIS_WACHT) en een
+#        paar online titels waarvan de lijst steeds anders is (WISSELEND)
 #   24u  ongeveer twee keer per dag: huis-aan-huisbladen, weekkranten, alleen-online titels en
 #        indebuurt; hun lijsten veranderen traag. Ook de dagbladpagina's van gemeenten waar de
 #        lijst zelden verandert of meestal ontbreekt (TRAAG)
@@ -178,6 +179,11 @@ def _bron(site_id, naam, regio, soort, scrape_url, scrape, bereik, concern=None)
 # Rotterdam) en dat 48 gemeentepagina's minder dan anderhalf nieuw verhaal per dag kregen. Die
 # gaan sinds 22 december 2026 twee keer per dag mee. Nagespeeld op die week had dat 14 van de 782
 # verhalen in die lijsten gekost.
+#
+# Vuistregel sinds 25 december 2026, uit dezelfde week: vier of meer nieuwe verhalen per dag is
+# elke ronde, anderhalf tot vier is om de ronde, minder is twee keer per dag. De eigen sites gaan
+# altijd elke ronde mee. De omroepen die op 25 december 2026 of later bijkwamen hadden toen nog
+# geen geschiedenis; hun bronnen staan voorlopig op het niveau van hun groep.
 #
 # Welke AD-pagina's snel of traag zijn komt uit het archief van 10 en 11 december 2026. Delft en
 # Gouda kregen ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam.
@@ -196,7 +202,11 @@ SNEL = {
     'omroepwest_nl', 'denhaagfm_nl', 'rijnmond_nl', 'rtvutrecht_nl', 'gld_nl',
     'gelderlander_nijmegen', 'gelderlander_arnhem', 'stentor_apeldoorn',
     'omroepflevoland_nl', 'stentor_almere', 'oost_nl', 'stentor_zwolle', 'tubantia_enschede',
-    'ad_rotterdam', 'ad_den_haag', 'ad_zoetermeer', 'ad_leiden', 'ad_dordrecht',
+    'ad_rotterdam', 'ad_den_haag', 'ad_zoetermeer', 'ad_dordrecht',
+    # Vier of meer nieuwe verhalen per dag in de week van 14 tot en met 20 december 2026. AD Leiden
+    # had er 1,6 en staat sindsdien op het middelste niveau.
+    'ad_alphen_aan_den_rijn', 'ad_westland', 'ad_veenendaal', 'ad_woerden', 'tubantia_almelo',
+    'stentor_deventer', 'wos_nl',
     'ad_delft', 'ad_gouda', 'ad_utrecht', 'ad_amersfoort',
     # Zeeland, Groningen, Drenthe en Limburg (23 december 2026): de eigen sites, en de stad met
     # een volle lijst
@@ -229,6 +239,7 @@ TRAAG = {
     'stentor_olst_wijhe', 'stentor_ommen', 'stentor_staphorst', 'stentor_steenwijkerland',
     'stentor_urk', 'stentor_voorst', 'stentor_zeewolde', 'stentor_zwartewaterland',
     'tubantia_borne', 'tubantia_tubbergen', 'tubantia_wierden',
+    'rtvdordrecht_nl', 'eenzwolle_nl', 'ditistwee_nl',
     # Groningen, Drenthe en Limburg: de AD-pagina's die op 23 december 2026 één of twee verhalen
     # in de lijst hadden. Opnieuw bekijken na een week meten.
     'ad_het_hogeland', 'ad_oldambt', 'ad_pekela', 'ad_stadskanaal', 'ad_westerkwartier',
@@ -248,8 +259,10 @@ TRAAG = {
 }
 UREN = {'2u': 2, '8u': 8, '24u': 24}
 # Ook als er tijd over is hoeft een bron niet elke ronde mee: zoveel uur zit er minstens tussen
-# twee keer ophalen. Voor de snelle bronnen geldt dat niet, die gaan altijd mee.
-MIN_WACHT = {'8u': 1.5, '24u': 11}
+# twee keer ophalen. Voor de snelle bronnen geldt dat niet, die gaan altijd mee. Het middelste
+# niveau gaat om de ronde mee: tot 25 december 2026 was dit 1,5 uur en ging het elke ronde mee
+# zolang er tijd over was, vaker dan nodig is bij gemiddeld twee tot drie nieuwe verhalen per dag.
+MIN_WACHT = {'8u': 3.5, '24u': 11}
 # Het Leidsch Dagblad zet in een verse browser vaak eerst een wachtpagina voor (in de eerste dag
 # 8 van de 12 rondes). Het eerste bezoek kost dan 38 seconden en de lijst komt pas bij de
 # herkansing. Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
@@ -257,12 +270,24 @@ MIN_WACHT = {'8u': 1.5, '24u': 11}
 # andere kranten van Mediahuis hebben dezelfde voorpagina en krijgen dezelfde regel: zie
 # MIN_WACHT_BRON en ALTIJD_HERKANSEN onderaan, die uit het concern van de bron volgen.
 MEDIAHUIS_WACHT = 5.5
+# Titels die naar hun soort op het langzaamste niveau zouden komen, maar waarvan de lijst in de week
+# van 14 tot en met 20 december 2026 bij elke meting (om de twaalf uur) anders was: Digitaal Dagblad
+# en Almere De Zeeweek. Zij gaan om de ronde mee.
+WISSELEND = {
+    'dagblad010_nl', 'dagblad070_nl', 'barendrechtsdagblad_nl', 'ridderkerksdagblad_nl',
+    'albrandswaardsdagblad_nl', 'zoetermeersdagblad_nl', 'voorburgsdagblad_nl', 'goudsdagblad_nl',
+    'rijswijksdagblad_nl', 'almeredezeweek_nl',
+}
+# Eén keer per dag is genoeg: ongeveer één nieuw verhaal per week, en ophalen duurde op 24 december
+# 2026 gemiddeld twintig seconden
+DAGELIJKS = {'denhaagcentraal_net'}
+DAGELIJKS_WACHT = 23
 
 
 def _ritme(bron):
     if bron['site_id'] in SNEL:
         return '2u'
-    if bron['site_id'] in MIDDEN:
+    if bron['site_id'] in MIDDEN or bron['site_id'] in WISSELEND:
         return '8u'
     if bron['site_id'] in TRAAG or bron['soort'] in ('krant', 'online', 'indebuurt'):
         return '24u'
@@ -1176,6 +1201,7 @@ REGIOS = tuple(dict.fromkeys(b['regio'] for b in BRONNEN))
 # De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans
 MIN_WACHT_BRON = {b['site_id']: MEDIAHUIS_WACHT for b in BRONNEN if b['concern'] == 'mediahuis'}
 ALTIJD_HERKANSEN = set(MIN_WACHT_BRON)
+MIN_WACHT_BRON.update({site_id: DAGELIJKS_WACHT for site_id in DAGELIJKS})
 
 
 # ─────────────────────────── uitzetten per uitgever ───────────────────────────
@@ -1237,7 +1263,7 @@ def groep_voor(tijd_utc):
 
 
 # Voor de vaste indeling: in hoeveel groepen een niveau verdeeld is. Met tien rondes per dag komt
-# het middenniveau zo drie of vier keer per dag langs en het langzame twee keer.
+# het middelste niveau zo drie of vier keer per dag langs en het langzame twee keer.
 GROEPEN = {'2u': 1, '8u': 3, '24u': 5}
 
 
