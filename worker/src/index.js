@@ -1438,7 +1438,8 @@ function alarmSamenvatting(alarm) {
  *   ?van=...&tot=...         welke rondes er in dat tijdvak zijn
  *   ?ronde=...               alle plekken van die ronde, met artikel, bron en oordeel
  *   ?eigen=1&van=...&tot=... de eigen artikelen die in dat tijdvak voor het eerst gezien zijn
- * Een antwoord gaat nooit over meer dan één ronde, zodat het klein blijft.
+ *   ?netbinnen=1&van=...&tot=... wat uitgevers in dat tijdvak als nieuw toonden (Net binnen)
+ * Metingen gaan per ronde, zodat een antwoord klein blijft.
  */
 async function archiefstof(env, url) {
   const db = env.DB;
@@ -1470,12 +1471,33 @@ async function archiefstof(env, url) {
     if (!tijdvak) return fout(400, 'van en tot ontbreken of hebben niet de vorm 2026-12-09T14:17:00Z.');
     const rijen = await db.prepare(
       `SELECT e.eerste_gezien, e.regio, e.site_id, s.naam AS site, e.titel, e.url, e.sectie,
-              e.publicatie_tijd
+              e.publicatie_tijd, COALESCE(t.intro, '') AS intro, COALESCE(t.trefwoorden, '') AS trefwoorden
        FROM eigen_artikelen e LEFT JOIN sites s ON s.site_id = e.site_id
+       LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
        WHERE e.eerste_gezien >= ?1 AND e.eerste_gezien < ?2
        ORDER BY e.eerste_gezien, e.site_id, e.id
        LIMIT 5000`,
     ).bind(van, tot).all();
+    return antwoord({ van, tot, rijen: rijen.results });
+  }
+
+  if (url.searchParams.get('netbinnen')) {
+    if (!tijdvak) return fout(400, 'van en tot ontbreken of hebben niet de vorm 2026-12-09T14:17:00Z.');
+    // Met de regio's erbij gebruikt de database de index (regio, eerste_gezien) in plaats van
+    // alle rijen langs te lopen
+    const regios = [...REGIOS];
+    const rijen = await db.prepare(
+      `SELECT g.eerste_gezien, g.regio, g.site_id, s.naam AS bron, g.titel, g.url, g.premium,
+              g.sectie, g.publicatie_tijd, g.publicatie_dag, a.id AS artikel_id,
+              a.eerste_gezien AS in_lijst
+       FROM gepubliceerd g
+       LEFT JOIN sites s ON s.site_id = g.site_id
+       LEFT JOIN artikelen a ON a.sleutel = g.sleutel
+       WHERE g.regio IN (${regios.map((_, i) => `?${i + 3}`).join(', ')})
+         AND g.eerste_gezien >= ?1 AND g.eerste_gezien < ?2
+       ORDER BY g.eerste_gezien, g.regio, g.site_id, g.url
+       LIMIT 10000`,
+    ).bind(van, tot, ...regios).all();
     return antwoord({ van, tot, rijen: rijen.results });
   }
 

@@ -9,6 +9,8 @@ scraper het archief niet.
 
   posities/2026/2026-12-09.csv   elke meting: welke kop stond wanneer op welke plek bij welke bron
   eigen/2026/2026-12-09.csv      de artikelen die die dag op de eigen sites verschenen
+  netbinnen/2026/2026-12-09.csv  wat de dagbladen die dag als nieuw toonden (het blok Net binnen)
+  intros/2026/2026-12-09.csv     de intro en trefwoorden van de eigen artikelen van die dag
   LEESMIJ.md                     uitleg van de kolommen
 
 Waarom een eigen branch en niet een map op main: zo haalt een scrape-ronde het groeiende
@@ -18,7 +20,8 @@ heeft geen gedeelde geschiedenis met main en wordt de eerste keer vanzelf aangem
 Een dag loopt van middernacht tot middernacht, Nederlandse tijd. Elke ronde kijkt de scraper
 welke dagen nog ontbreken en vult ze aan, de oudste eerst. Valt het archief een tijd stil, dan
 haalt hij dat dus vanzelf in, zolang de Worker de metingen nog heeft. Een bestand dat er al
-staat wordt nooit overschreven.
+staat wordt nooit overschreven. Net binnen en de intro's kwamen er op 25 december 2026 bij; voor
+dagen die al in het archief stonden vult de scraper ze apart aan.
 
 Instellingen (omgevingsvariabelen, gezet in .github/workflows/scrapen.yml):
   JL_ARCHIEF_REPO     de repo, bijvoorbeeld maxverb/journalytics-scraper
@@ -62,6 +65,11 @@ EIGEN_KOLOMMEN = (
     'datum', 'tijd', 'eerste_gezien_utc', 'regio', 'site', 'site_id', 'titel', 'url', 'rubriek',
     'gepubliceerd',
 )
+NETBINNEN_KOLOMMEN = (
+    'datum', 'tijd', 'eerste_gezien_utc', 'regio', 'bron', 'bron_id', 'titel', 'url', 'premium',
+    'rubriek', 'gepubliceerd', 'publicatiedag', 'artikel_id', 'in_lijst_utc',
+)
+INTRO_KOLOMMEN = ('datum', 'regio', 'site_id', 'url', 'intro', 'trefwoorden')
 
 LEESMIJ = """# Journalytics-archief
 
@@ -69,7 +77,7 @@ Dit archief wordt automatisch bijgehouden door de scraper van Journalytics. De d
 Journalytics zelf bewaart metingen maar ongeveer een maand; hier blijft alles staan. Deze branch
 bevat alleen gegevens; de code staat op de branch main.
 
-Per dag komen er twee bestanden bij, in CSV (komma als scheidingsteken, UTF-8). Een dag loopt
+Per dag komen er vier bestanden bij, in CSV (komma als scheidingsteken, UTF-8). Een dag loopt
 van middernacht tot middernacht, Nederlandse tijd.
 
 ## posities/JAAR/JJJJ-MM-DD.csv
@@ -112,7 +120,30 @@ Den Haag FM, Rijnmond). Dit zijn alle artikelen, niet alleen de meest gelezen.
 | titel, url, rubriek | De kop, het adres en de rubriek |
 | gepubliceerd | Publicatietijd, als de site die geeft |
 
-Een dag zonder metingen (bijvoorbeeld door een storing) heeft geen bestand.
+## netbinnen/JAAR/JJJJ-MM-DD.csv
+
+Eén rij per verhaal per regio dat die dag voor het eerst in het blok "Net binnen" van een dagblad
+stond: wat de concurrent publiceert, ook als het nooit in een meest-gelezen-lijst komt.
+
+| Kolom | Betekenis |
+|---|---|
+| datum, tijd | Wanneer Journalytics het verhaal voor het eerst zag, Nederlandse tijd |
+| eerste_gezien_utc | Hetzelfde moment in UTC |
+| regio, bron, bron_id | Op welke pagina het in die regio het eerst stond |
+| titel, url, premium, rubriek | Zoals bij posities |
+| gepubliceerd | Tijdstip van de uitgever; die toont dat alleen op de dag zelf |
+| publicatiedag | De dag die de uitgever toont |
+| artikel_id | Hetzelfde nummer als in posities, als het verhaal in een lijst kwam |
+| in_lijst_utc | Wanneer het voor het eerst in een lijst stond, voor zover bekend bij het wegschrijven |
+
+## intros/JAAR/JJJJ-MM-DD.csv
+
+De intro (hooguit 320 tekens) en de trefwoorden van de eigen artikelen van die dag. Hoort bij
+eigen/ via de kolom url. Alleen artikelen waarvan een intro of trefwoord bekend is.
+
+Een dag zonder metingen (bijvoorbeeld door een storing) heeft geen bestand in posities. In
+netbinnen en intros betekent een bestand met alleen de kolomnamen: voor die dag was er niets
+bewaard.
 """
 
 
@@ -194,6 +225,28 @@ def eigen_csv(rijen):
             'rubriek': r.get('sectie'), 'gepubliceerd': r.get('publicatie_tijd'),
         })
     return _csv(EIGEN_KOLOMMEN, regels)
+
+
+def netbinnen_csv(rijen):
+    regels = []
+    for r in rijen:
+        datum, tijd = _nl(r.get('eerste_gezien'))
+        regels.append({
+            'datum': datum, 'tijd': tijd, 'eerste_gezien_utc': r.get('eerste_gezien'),
+            'regio': r.get('regio'), 'bron': r.get('bron') or r.get('site_id'),
+            'bron_id': r.get('site_id'), 'titel': r.get('titel'), 'url': r.get('url'),
+            'premium': 1 if r.get('premium') else 0, 'rubriek': r.get('sectie'),
+            'gepubliceerd': r.get('publicatie_tijd'), 'publicatiedag': r.get('publicatie_dag'),
+            'artikel_id': r.get('artikel_id'), 'in_lijst_utc': r.get('in_lijst'),
+        })
+    return _csv(NETBINNEN_KOLOMMEN, regels)
+
+
+def intros_csv(rijen):
+    return _csv(INTRO_KOLOMMEN, [{
+        'datum': _nl(r.get('eerste_gezien'))[0], 'regio': r.get('regio'), 'site_id': r.get('site_id'),
+        'url': r.get('url'), 'intro': r.get('intro'), 'trefwoorden': r.get('trefwoorden'),
+    } for r in rijen if r.get('intro') or r.get('trefwoorden')])
 
 
 # ─────────────────────────── GitHub ───────────────────────────
@@ -290,6 +343,24 @@ def zet(pad, inhoud, melding):
     raise ArchiefFout(_uitleg(r))
 
 
+def ververs_uitleg():
+    """Zet de uitleg van nu in het archief als die veranderd is. Het enige bestand dat wordt
+    overschreven."""
+    r = _github('GET', 'contents/LEESMIJ.md', zoek={'ref': BRANCH} if BRANCH else None)
+    data = {'message': 'Uitleg van het archief',
+            'content': base64.b64encode(LEESMIJ.encode('utf-8')).decode('ascii')}
+    if r.ok:
+        oud = r.json()
+        if base64.b64decode(oud.get('content') or '').decode('utf-8', 'replace') == LEESMIJ:
+            return
+        data['sha'] = oud['sha']
+    elif r.status_code != 404:
+        raise ArchiefFout(_uitleg(r))
+    if BRANCH:
+        data['branch'] = BRANCH
+    _moet(_github('PUT', 'contents/LEESMIJ.md', data))
+
+
 def plek():
     """Waar het archief staat, voor het verslag en het statusscherm."""
     return f'{REPO}, branch {BRANCH}' if BRANCH else REPO
@@ -306,6 +377,40 @@ def _haal_dag(dag):
         posities += opslag.haal_archief(ronde=ronde).get('rijen', [])
     eigen = opslag.haal_archief(eigen=1, van=van, tot=tot).get('rijen', [])
     return posities, eigen
+
+
+def _vul_aan(dagen):
+    """Net binnen en de intro's van de dagen die ze nog niet hebben, de oudste eerst. Los van de
+    metingen, zodat ook dagen die al in het archief stonden ze alsnog krijgen. Een dag waarvan
+    niets bewaard is krijgt een bestand met alleen de kolomnamen; anders zou de scraper er elke
+    ronde opnieuw naar vragen. Geeft het aantal dagen terug waarvoor er iets bij kwam."""
+    staat_er = {(soort, jaar): aanwezig(soort, jaar)
+                for soort in ('netbinnen', 'intros') for jaar in sorted({d.year for d in dagen})}
+    aantal = 0
+    for dag in dagen:
+        naam = dag.isoformat()
+        mist = [s for s in ('netbinnen', 'intros') if naam not in staat_er[(s, dag.year)]]
+        if not mist:
+            continue
+        if aantal >= MAX_DAGEN:
+            break
+        van, tot = (_iso(m) for m in grenzen(dag))
+        nieuw = False
+        if 'netbinnen' in mist:
+            rijen = opslag.haal_archief(netbinnen=1, van=van, tot=tot).get('rijen')
+            if rijen is None:
+                return aantal       # een Worker van voor deze uitbreiding: volgende ronde weer kijken
+            nieuw |= zet(f'netbinnen/{dag.year}/{naam}.csv', netbinnen_csv(rijen),
+                         f'Net binnen van {naam} ({len(rijen)})')
+        if 'intros' in mist:
+            rijen = opslag.haal_archief(eigen=1, van=van, tot=tot).get('rijen', [])
+            if rijen and 'intro' not in rijen[0]:
+                return aantal
+            nieuw |= zet(f'intros/{dag.year}/{naam}.csv', intros_csv(rijen), f"Intro's van {naam}")
+        aantal += 1 if nieuw else 0
+    if aantal:
+        ververs_uitleg()
+    return aantal
 
 
 def werk_bij(nu_utc=None):
@@ -349,6 +454,7 @@ def werk_bij(nu_utc=None):
                 f'Metingen van {naam} ({len(posities)} rijen)')
             geschreven.append(naam)
             laatste = max(laatste, dag) if laatste else dag
+        extra = _vul_aan(dagen)
 
         opslag.meld_archief(laatste.isoformat() if laatste else None, plek())
     except (ArchiefFout, opslag.OpslagFout, requests.RequestException, ValueError, KeyError) as e:
@@ -359,8 +465,9 @@ def werk_bij(nu_utc=None):
             pass
         return f'mislukt: {fout}'
 
+    erbij = f"; net binnen en intro's van {extra} dag(en) erbij" if extra else ''
     achter = len(ontbreekt) - len(geschreven)
     if geschreven:
         staart = f', nog {achter} dagen na te lopen' if achter > 0 and len(geschreven) >= MAX_DAGEN else ''
-        return f'{len(geschreven)} dag(en) weggeschreven naar {plek()} ({", ".join(geschreven)}){staart}'
-    return f'bijgewerkt tot en met {laatste.isoformat()}' if laatste else 'nog niets weg te schrijven'
+        return f'{len(geschreven)} dag(en) weggeschreven naar {plek()} ({", ".join(geschreven)}){staart}{erbij}'
+    return f'bijgewerkt tot en met {laatste.isoformat()}{erbij}' if laatste else 'nog niets weg te schrijven'
