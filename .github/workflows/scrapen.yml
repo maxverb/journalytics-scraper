@@ -37,8 +37,9 @@ permissions:
 jobs:
   scrapen:
     runs-on: ubuntu-latest
-    # Harde bovengrens, zodat een vastgelopen ronde je gratis minuten niet opeet
-    timeout-minutes: 15
+    # Harde bovengrens, zodat een vastgelopen ronde je gratis minuten niet opeet. Een testrun met
+    # alle bronnen krijgt meer tijd: na de lijsten komen nog de eigen artikelen en het archief.
+    timeout-minutes: ${{ inputs.alles && 30 || 15 }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -103,8 +104,8 @@ jobs:
       - name: Scrapen
         env:
           JL_ALLES: ${{ inputs.alles && '1' || '' }}
-          # Een gewone ronde stopt na 10 minuten met nieuwe bronnen, een testrun met alles na 12
-          JL_MAX_SECONDEN: ${{ inputs.alles && '720' || '600' }}
+          # Een gewone ronde stopt na 10 minuten met nieuwe bronnen, een testrun met alles na 20
+          JL_MAX_SECONDEN: ${{ inputs.alles && '1200' || '600' }}
           # Hoe lang een ronde bronnen blijft toevoegen (seconden). Zonder variabele 300, genoeg
           # voor de tien omroepen van 23 december 2026; met de opstart erbij duurt een ronde dan
           # een minuut of zes. Deze repo is openbaar, dus GitHub rekent geen minuten. De harde
