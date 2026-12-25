@@ -113,6 +113,8 @@ jobs:
           # Bronnen die uit staan: een concern ('dpg'), de naam van een concern of een site_id,
           # gescheiden door komma's. Zie HANDLEIDING.md, Bronnen van één uitgever uitzetten.
           JL_UIT: ${{ vars.JL_UIT }}
+          # 'uit' = de intro van onze eigen artikelen telt niet mee bij "wat wij missen" (koppelen.py)
+          JL_INTRO: ${{ vars.JL_INTRO }}
           # Het archief: elke afgeronde dag als CSV naar de branch archief-data. Zonder instelling
           # is dat deze repo, met de toegang die GitHub de run zelf meegeeft. Met de variabele
           # JL_ARCHIEF_REPO (bijvoorbeeld maxverb/journalytics-scraper-oud) en het geheim

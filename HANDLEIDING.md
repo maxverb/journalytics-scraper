@@ -87,6 +87,28 @@ opnieuw. Iedereen die ingelogd was moet daarna opnieuw inloggen. Inloggen blijft
 De site zelf staat in de repo `journalytics-frontend` en wordt door Vercel uitgerold zodra je daar
 de pull request samenvoegt.
 
+## Een wachtwoord per omroep
+
+Elke omroep kan een eigen wachtwoord krijgen. Daarmee ziet een redactie de lijsten van alle
+omroepen, maar kansen en "wat wij missen" alleen van zichzelf. Jij maakt de wachtwoorden als
+beheerder.
+
+1. Maak bij de [secrets](https://github.com/maxverb/journalytics-scraper/settings/secrets/actions)
+   het secret `JOURNALYTICS_BEHEER`: een nieuw wachtwoord van minstens 14 tekens, alleen voor jou.
+   Het moet een ander zijn dan `JOURNALYTICS_WACHTWOORD`.
+2. Start *Actions*, *Worker uitrollen*, *Run workflow* en wacht op het groene vinkje.
+3. Log op journalytics.nl uit (onderaan bij de instellingen) en weer in met dat nieuwe wachtwoord.
+   Bij de instellingen staat nu het onderdeel **Beheer**.
+4. Klik bij een omroep op **Maak wachtwoord**, kopieer het en stuur het naar die redactie. Je ziet
+   het maar één keer. Kwijt? Dan maak je een nieuw.
+5. Heeft elke omroep er een, zet dan bij Beheer het gedeelde wachtwoord uit. Tot dat moment blijft
+   het voor iedereen werken, en ziet wie daarmee inlogt nog alles van iedereen.
+
+Een nieuw wachtwoord of **Trek in** logt binnen een minuut of twee iedereen van die ene omroep uit;
+de andere merken niets. Verander je `JOURNALYTICS_BEHEER` en rol je opnieuw uit, dan moet alleen de
+beheerder opnieuw inloggen. Vervang je de API-token van Cloudflare, dan moet iedereen opnieuw
+inloggen, met hetzelfde wachtwoord als eerst.
+
 ## Rondes laten starten door Cloudflare (eenmalig, ongeveer vier minuten)
 
 GitHub kan een workflow zelf op een schema starten, maar slaat geplande runs geregeld over. Op
@@ -196,6 +218,7 @@ nieuwe `journalytics-scraper` naar **Settings**, **Secrets and variables**, **Ac
 | `CLOUDFLARE_ACCOUNT_ID` | hetzelfde Account ID als eerst (stap 1 van deze handleiding) |
 | `CLOUDFLARE_API_TOKEN` | de token uit stap 1 als je die bewaard hebt; anders een nieuwe, op dezelfde manier gemaakt, waarna je de oude in Cloudflare weggooit |
 | `JOURNALYTICS_WACHTWOORD` | het wachtwoord waarmee de redacties inloggen |
+| `JOURNALYTICS_BEHEER` | het wachtwoord van de beheerder, als je wachtwoorden per omroep gebruikt |
 | `START_TOKEN` | een nieuwe sleutel, zie hieronder |
 | `JL_ARCHIEF_TOKEN` | een nieuwe sleutel, zie hieronder |
 

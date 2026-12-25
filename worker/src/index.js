@@ -17,7 +17,9 @@
  *   POST /ingest/alarm                   wat er te melden is; de workflow bewaking.yml vraagt dit op
  *
  * Inloggen (de site):
- *   POST /api/login       { wachtwoord } → { token, geldig_tot }
+ *   POST /api/login       { wachtwoord } → { token, geldig_tot, rol, regio }
+ *   GET  /api/wie         { rol, regio } van deze inlog
+ *   GET, POST /api/beheer de wachtwoorden per omroep, alleen voor de beheerder
  *
  * Lezen (de site, alleen met een geldige inlog):
  *   GET /api/nu?regio=west            actuele lijst per bron, plus de vorige meting
@@ -107,6 +109,9 @@ const LEESPADEN = {
   '/api/artikelen': ['id'],
 };
 
+// Wat een omroep mist: met het wachtwoord van een omroep alleen voor de eigen regio (magMissers)
+const ALLEEN_EIGEN = new Set(['/api/missen', '/api/kansen']);
+
 /* ───────────────────────── de gecachete binnenkant ───────────────────────── */
 
 export class Data extends WorkerEntrypoint {
@@ -186,9 +191,23 @@ const binnen = {
 
       if (pad === '/api/gebruik') {
         if (request.method !== 'POST') return fout(405, 'Gebruik POST.');
-        const nietBinnen = await controleerSessie(request, env);
-        if (nietBinnen) return nietBinnen;
+        const { geweigerd } = await wieIsDit(request, env);
+        if (geweigerd) return geweigerd;
         return await meldGebruik(request, env);
+      }
+
+      if (pad === '/api/wie') {
+        if (request.method !== 'GET') return fout(405, 'Gebruik GET.');
+        const wie = await wieIsDit(request, env);
+        return wie.geweigerd ?? antwoord({ rol: wie.rol, regio: wie.regio });
+      }
+
+      if (pad === '/api/beheer') {
+        if (request.method !== 'GET' && request.method !== 'POST') return fout(405, 'Gebruik GET of POST.');
+        const wie = await wieIsDit(request, env);
+        if (wie.geweigerd) return wie.geweigerd;
+        if (wie.rol !== 'beheer') return fout(403, 'Alleen de beheerder kan dit.');
+        return await beheer(request, env);
       }
 
       if (pad === '/') {
@@ -203,8 +222,12 @@ const binnen = {
       if (!(pad in LEESPADEN)) return fout(404, 'Dit pad bestaat niet.');
       if (request.method !== 'GET' && request.method !== 'HEAD') return fout(405, 'Gebruik GET.');
 
-      const nietBinnen = await controleerSessie(request, env);
-      if (nietBinnen) return nietBinnen;
+      const wie = await wieIsDit(request, env);
+      if (wie.geweigerd) return wie.geweigerd;
+      const gevraagd = url.searchParams.get('regio') || '';
+      if (ALLEEN_EIGEN.has(pad) && !magMissers(wie, gevraagd)) {
+        return fout(403, 'Wat een omroep mist is alleen te zien met het wachtwoord van die omroep.');
+      }
 
       // Leest de gecachete binnenkant niet (dan rekent dit verzoek zelf), dan telt dit verzoek
       // het lezen zelf; anders heeft de binnenkant het al bijgeschreven.
@@ -216,13 +239,23 @@ const binnen = {
       // In de kop: wat het uitrekenen van dit antwoord kostte (bij een antwoord uit de cache: wat
       // het de eerste keer kostte)
       if (env.teller) env.teller.gelezen += Number(gelezen.headers.get(GELEZEN_KOP)) || 0;
+      // Van een andere omroep: wel welke verhalen er leven, niet of die omroep ze heeft
+      let inhoud = gelezen.body;
+      if (pad === '/api/onderwerpen' && gelezen.ok && !magMissers(wie, gevraagd)) {
+        const data = await gelezen.json();
+        inhoud = JSON.stringify({
+          ...data, onderwerpen: (data.onderwerpen || []).map((o) => ({ ...o, oordeel: null, eigen: null })),
+        });
+      }
       // Naar buiten toe nooit deelbaar cachen: het antwoord hoort bij een ingelogde bezoeker.
-      return new Response(gelezen.body, {
+      return new Response(inhoud, {
         status: gelezen.status,
         headers: {
           ...CORS_KOPPEN,
           'Content-Type': gelezen.headers.get('Content-Type') || 'application/json; charset=utf-8',
           'Cache-Control': gelezen.ok ? 'private, max-age=30' : 'no-store',
+          // Een andere inlog kan een ander antwoord krijgen: de browser mag ze niet verwisselen
+          Vary: 'Authorization',
         },
       });
     } catch (e) {
@@ -591,58 +624,190 @@ async function controleerScraper(request, env) {
   return (await gelijk(bearer(request), env.INGEST_TOKEN)) ? null : fout(401, 'Onjuist wachtwoord.');
 }
 
-function sessieSleutel(env) {
-  // Verandert het wachtwoord, dan vervallen alle bestaande inlogs vanzelf.
-  return `journalytics-sessie:${env.KIJK_WACHTWOORD}:${env.INGEST_TOKEN || ''}`;
+/* Wie mag wat. Er zijn drie soorten inlog:
+ *
+ *   beheer    BEHEER_WACHTWOORD (secret JOURNALYTICS_BEHEER). Ziet alles en maakt in het
+ *             beheerscherm van de site de wachtwoorden per omroep.
+ *   gedeeld   KIJK_WACHTWOORD (secret JOURNALYTICS_WACHTWOORD), het oude wachtwoord voor iedereen.
+ *             Ziet alles, maar kan niets beheren. De beheerder zet het uit zodra elke omroep een
+ *             eigen wachtwoord heeft.
+ *   omroep    een eigen wachtwoord per regio. Ziet de lijsten van alle regio's, maar de kansen,
+ *             "wat wij missen" en het oordeel of de omroep een verhaal heeft alleen van de eigen.
+ *
+ * De wachtwoorden per omroep staan als gezouten afdruk in één rij van `meta` ('toegang'), met een
+ * versienummer. Dat nummer zit ook in de sessie: een nieuw wachtwoord of intrekken maakt het
+ * nummer hoger, en dan vervallen de inlogs van die ene omroep. De Worker maakt de wachtwoorden zelf
+ * (bijna tachtig bits toeval), dus een snelle afdruk is genoeg: ze zijn niet te raden. */
+
+const TOEGANG_VERS_MS = 60000;         // zo lang onthoudt een Worker wie er toegang heeft
+const TEKENS = 'abcdefghjkmnpqrstuvwxyz23456789';    // zonder letters en cijfers die op elkaar lijken
+let toegangBewaard = null;
+
+async function leesToegang(env, vers = false) {
+  if (!vers && toegangBewaard && Date.now() - toegangBewaard.op < TOEGANG_VERS_MS) return toegangBewaard.stand;
+  const ruw = await leesMeta(env, 'toegang');
+  const stand = {
+    gedeeld_uit: ruw?.gedeeld_uit === true,
+    omroepen: ruw?.omroepen && typeof ruw.omroepen === 'object' ? ruw.omroepen : {},
+  };
+  toegangBewaard = { op: Date.now(), stand };
+  return stand;
 }
 
-async function maakSessie(env) {
-  const verloopt = Math.floor(Date.now() / 1000) + SESSIE_DAGEN * 86400;
-  const basis = `v1.${verloopt}`;
-  return { token: `${basis}.${await hmac(sessieSleutel(env), basis)}`, verloopt };
+async function bewaarToegang(env, stand) {
+  await zetMeta(env, 'toegang', stand);
+  toegangBewaard = { op: Date.now(), stand };
 }
 
-async function controleerSessie(request, env) {
-  if (!env.KIJK_WACHTWOORD) {
-    return fout(503, 'Er is nog geen wachtwoord ingesteld voor Journalytics.');
-  }
-  const delen = bearer(request).split('.');
-  if (delen.length === 3 && delen[0] === 'v1' && /^\d{9,11}$/.test(delen[1])) {
-    const verloopt = Number(delen[1]);
-    if (verloopt > Date.now() / 1000) {
-      const verwacht = await hmac(sessieSleutel(env), `v1.${delen[1]}`);
-      if (await gelijk(delen[2], verwacht)) return null;
+function nieuwWachtwoord() {
+  const uit = [];
+  while (uit.length < 16) {
+    for (const b of crypto.getRandomValues(new Uint8Array(32))) {
+      // Bytes boven het laatste hele veelvoud weggooien, anders komen sommige tekens vaker voor
+      if (b < 256 - (256 % TEKENS.length) && uit.length < 16) uit.push(TEKENS[b % TEKENS.length]);
     }
   }
-  return fout(401, 'Log in om Journalytics te bekijken.');
+  return uit.join('').match(/.{4}/g).join('-');
 }
 
+/** Een wachtwoord zoals iemand het overtypt: hoofdletters, spaties en streepjes maken niet uit. */
+const kaalWachtwoord = (w) => String(w).toLowerCase().replace(/[^a-z0-9]/g, '');
+const afdruk = (zout, wachtwoord) => sha256(`${zout}:${kaalWachtwoord(wachtwoord)}`);
+
+/** De sleutel waarmee een sessie getekend wordt. Verandert het beheerders- of het gedeelde
+    wachtwoord, dan vervallen de inlogs daarmee vanzelf; die van de omroepen blijven geldig. */
+function sessieSleutel(env, rol) {
+  const geheim = rol === 'gedeeld' ? env.KIJK_WACHTWOORD : rol === 'beheer' ? env.BEHEER_WACHTWOORD : '';
+  return `journalytics-${rol === 'gedeeld' ? 'sessie' : rol}:${geheim}:${env.INGEST_TOKEN || ''}`;
+}
+
+/** Maakt een sessie. De gedeelde inlog houdt zijn oude vorm (v1), zodat wie al ingelogd was dat blijft. */
+async function maakSessie(env, wie) {
+  const verloopt = Math.floor(Date.now() / 1000) + SESSIE_DAGEN * 86400;
+  const basis = wie.rol === 'gedeeld' ? `v1.${verloopt}`
+    : `v2.${verloopt}.${wie.rol}.${wie.regio ?? ''}.${wie.versie ?? 0}`;
+  return { token: `${basis}.${await hmac(sessieSleutel(env, wie.rol), basis)}`, verloopt };
+}
+
+/** Wie er bij deze sessie hoort: { rol, regio }. Of { geweigerd } met het antwoord. */
+async function wieIsDit(request, env) {
+  const nee = { geweigerd: fout(401, 'Log in om Journalytics te bekijken.') };
+  const token = bearer(request);
+  const punt = token.lastIndexOf('.');
+  const basis = token.slice(0, Math.max(0, punt));
+  const delen = basis.split('.');
+  let wie = null;
+  if (delen[0] === 'v1' && delen.length === 2) wie = { rol: 'gedeeld', regio: null };
+  if (delen[0] === 'v2' && delen.length === 5) {
+    if (delen[2] === 'beheer') wie = { rol: 'beheer', regio: null };
+    if (delen[2] === 'omroep' && REGIOS.has(delen[3])) wie = { rol: 'omroep', regio: delen[3], versie: delen[4] };
+  }
+  if (!wie || !/^\d{9,11}$/.test(delen[1]) || Number(delen[1]) <= Date.now() / 1000) return nee;
+  if (wie.rol === 'gedeeld' && !env.KIJK_WACHTWOORD) return nee;
+  if (wie.rol === 'beheer' && !env.BEHEER_WACHTWOORD) return nee;
+  if (wie.rol === 'omroep' && !env.INGEST_TOKEN) return nee;
+  if (!(await gelijk(token.slice(punt + 1), await hmac(sessieSleutel(env, wie.rol), basis)))) return nee;
+  if (wie.rol === 'beheer') return wie;
+
+  let stand;
+  try {
+    stand = await leesToegang(env);
+  } catch (e) {
+    // De database geeft geen antwoord (een storing of de daglimiet). De handtekening klopt, dus wie
+    // was ingelogd blijft dat: anders vliegt bij elke storing iedereen eruit. Intrekken werkt dan
+    // pas weer als de database terug is.
+    console.error('Toegang niet te lezen:', e);
+    stand = toegangBewaard?.stand;
+    if (!stand) return wie;
+  }
+  if (wie.rol === 'gedeeld') return stand.gedeeld_uit ? nee : wie;
+  const omroep = stand.omroepen[wie.regio];
+  return omroep?.hash && String(omroep.versie) === wie.versie ? wie : nee;
+}
+
+/** Mag deze bezoeker zien wat deze omroep mist? */
+const magMissers = (wie, regio) => wie.rol !== 'omroep' || wie.regio === regio;
+
 async function login(request, env) {
-  if (!env.KIJK_WACHTWOORD) {
+  if (!env.KIJK_WACHTWOORD && !env.BEHEER_WACHTWOORD) {
     return fout(503, 'Er is nog geen wachtwoord ingesteld voor Journalytics.');
   }
   const adres = request.headers.get('CF-Connecting-IP') || 'onbekend';
-  const wie = (await sha256(`${adres}:${env.INGEST_TOKEN || ''}`)).slice(0, 24);
+  const sleutel = (await sha256(`${adres}:${env.INGEST_TOKEN || ''}`)).slice(0, 24);
   const venster = Math.floor(Date.now() / 600000);
 
   const eerder = await env.DB.prepare(
     'SELECT n FROM inlogpogingen WHERE wie = ?1 AND venster = ?2',
-  ).bind(wie, venster).first();
+  ).bind(sleutel, venster).first();
   if (eerder && eerder.n >= MAX_INLOGPOGINGEN) {
     return fout(429, 'Te veel pogingen. Probeer het over tien minuten opnieuw.');
   }
 
   const data = await leesJson(request);
-  const gegeven = typeof data?.wachtwoord === 'string' ? data.wachtwoord : '';
-  if (!gegeven || !(await gelijk(gegeven, env.KIJK_WACHTWOORD))) {
+  const gegeven = typeof data?.wachtwoord === 'string' ? data.wachtwoord.slice(0, 200) : '';
+  const wie = gegeven ? await wieHoortBij(env, gegeven) : null;
+  if (!wie) {
     await env.DB.prepare(
       `INSERT INTO inlogpogingen (wie, venster, n) VALUES (?1, ?2, 1)
        ON CONFLICT(wie, venster) DO UPDATE SET n = n + 1`,
-    ).bind(wie, venster).run();
+    ).bind(sleutel, venster).run();
     return fout(401, 'Dat wachtwoord klopt niet.');
   }
-  const { token, verloopt } = await maakSessie(env);
-  return antwoord({ token, geldig_tot: isoZonderMillis(new Date(verloopt * 1000)) });
+  const { token, verloopt } = await maakSessie(env, wie);
+  return antwoord({
+    token, geldig_tot: isoZonderMillis(new Date(verloopt * 1000)), rol: wie.rol, regio: wie.regio,
+  });
+}
+
+/** Bij wie hoort dit wachtwoord? null als het nergens bij hoort. */
+async function wieHoortBij(env, gegeven) {
+  if (env.BEHEER_WACHTWOORD && await gelijk(gegeven, env.BEHEER_WACHTWOORD)) return { rol: 'beheer', regio: null };
+  const stand = await leesToegang(env, true);
+  if (!stand.gedeeld_uit && env.KIJK_WACHTWOORD && await gelijk(gegeven, env.KIJK_WACHTWOORD)) {
+    return { rol: 'gedeeld', regio: null };
+  }
+  if (!env.INGEST_TOKEN) return null;      // zonder dat geheim is een sessie van een omroep niet veilig te tekenen
+  for (const [regio, o] of Object.entries(stand.omroepen)) {
+    if (REGIOS.has(regio) && o?.hash && await gelijk(await afdruk(o.zout, gegeven), o.hash)) {
+      return { rol: 'omroep', regio, versie: o.versie };
+    }
+  }
+  return null;
+}
+
+/** Het beheerscherm. GET: welke omroepen een wachtwoord hebben. POST: { actie, regio } of
+    { actie: 'gedeeld', aan }. Een nieuw wachtwoord staat één keer in het antwoord en is daarna
+    nergens meer te lezen. */
+async function beheer(request, env) {
+  const stand = structuredClone(await leesToegang(env, true));
+  let wachtwoord = null;
+  if (request.method === 'POST') {
+    const data = await leesJson(request);
+    if (data?.actie === 'gedeeld' && typeof data.aan === 'boolean') {
+      stand.gedeeld_uit = !data.aan;
+    } else if ((data?.actie === 'nieuw' || data?.actie === 'intrekken') && REGIOS.has(data.regio)) {
+      const versie = (Number(stand.omroepen[data.regio]?.versie) || 0) + 1;
+      if (data.actie === 'nieuw') {
+        wachtwoord = nieuwWachtwoord();
+        const zout = hex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+        stand.omroepen[data.regio] = {
+          versie, zout, hash: await afdruk(zout, wachtwoord), gemaakt: isoZonderMillis(new Date()),
+        };
+      } else {
+        stand.omroepen[data.regio] = { versie };       // het nummer blijft, zodat oude inlogs nooit terugkomen
+      }
+    } else {
+      return fout(400, 'Onbekende opdracht.');
+    }
+    await bewaarToegang(env, stand);
+  }
+  return antwoord({
+    ...(wachtwoord ? { wachtwoord } : {}),
+    gedeeld: { ingesteld: Boolean(env.KIJK_WACHTWOORD), aan: Boolean(env.KIJK_WACHTWOORD) && !stand.gedeeld_uit },
+    omroepen: REGIO_LIJST.map((r) => ({
+      id: r.id, naam: r.naam, heeft: Boolean(stand.omroepen[r.id]?.hash), gemaakt: stand.omroepen[r.id]?.gemaakt ?? null,
+    })),
+  });
 }
 
 /* ───────────────────────── gebruik van de site ─────────────────────────
@@ -1438,7 +1603,8 @@ function alarmSamenvatting(alarm) {
  *   ?van=...&tot=...         welke rondes er in dat tijdvak zijn
  *   ?ronde=...               alle plekken van die ronde, met artikel, bron en oordeel
  *   ?eigen=1&van=...&tot=... de eigen artikelen die in dat tijdvak voor het eerst gezien zijn
- * Een antwoord gaat nooit over meer dan één ronde, zodat het klein blijft.
+ *   ?netbinnen=1&van=...&tot=... wat uitgevers in dat tijdvak als nieuw toonden (Net binnen)
+ * Metingen gaan per ronde, zodat een antwoord klein blijft.
  */
 async function archiefstof(env, url) {
   const db = env.DB;
@@ -1470,12 +1636,33 @@ async function archiefstof(env, url) {
     if (!tijdvak) return fout(400, 'van en tot ontbreken of hebben niet de vorm 2026-12-09T14:17:00Z.');
     const rijen = await db.prepare(
       `SELECT e.eerste_gezien, e.regio, e.site_id, s.naam AS site, e.titel, e.url, e.sectie,
-              e.publicatie_tijd
+              e.publicatie_tijd, COALESCE(t.intro, '') AS intro, COALESCE(t.trefwoorden, '') AS trefwoorden
        FROM eigen_artikelen e LEFT JOIN sites s ON s.site_id = e.site_id
+       LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
        WHERE e.eerste_gezien >= ?1 AND e.eerste_gezien < ?2
        ORDER BY e.eerste_gezien, e.site_id, e.id
        LIMIT 5000`,
     ).bind(van, tot).all();
+    return antwoord({ van, tot, rijen: rijen.results });
+  }
+
+  if (url.searchParams.get('netbinnen')) {
+    if (!tijdvak) return fout(400, 'van en tot ontbreken of hebben niet de vorm 2026-12-09T14:17:00Z.');
+    // Met de regio's erbij gebruikt de database de index (regio, eerste_gezien) in plaats van
+    // alle rijen langs te lopen
+    const regios = [...REGIOS];
+    const rijen = await db.prepare(
+      `SELECT g.eerste_gezien, g.regio, g.site_id, s.naam AS bron, g.titel, g.url, g.premium,
+              g.sectie, g.publicatie_tijd, g.publicatie_dag, a.id AS artikel_id,
+              a.eerste_gezien AS in_lijst
+       FROM gepubliceerd g
+       LEFT JOIN sites s ON s.site_id = g.site_id
+       LEFT JOIN artikelen a ON a.sleutel = g.sleutel
+       WHERE g.regio IN (${regios.map((_, i) => `?${i + 3}`).join(', ')})
+         AND g.eerste_gezien >= ?1 AND g.eerste_gezien < ?2
+       ORDER BY g.eerste_gezien, g.regio, g.site_id, g.url
+       LIMIT 10000`,
+    ).bind(van, tot, ...regios).all();
     return antwoord({ van, tot, rijen: rijen.results });
   }
 

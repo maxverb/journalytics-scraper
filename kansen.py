@@ -55,6 +55,23 @@ TWIJFEL_FACTOR = 0.5
 # bronnen heeft er rond de tweehonderd.
 ALLE_MAX = 400
 
+# Rubrieken van het AD die over het hele land gaan. Een verhaal daaruit is voor een regionale
+# omroep geen kans. Het is de lijst van "Wat wij missen" in de site (LANDELIJK in app.js) zonder
+# sport en voetbal: daar staat ook het nieuws over de clubs uit de regio in, en de kansenlijst
+# heeft geen knop om het terug te halen.
+LANDELIJK = frozenset((
+    'binnenland', 'buitenland', 'politiek', 'economie', 'geld', 'show', 'sterren', 'royalty',
+    'formule-1', 'olympische-spelen', 'auto', 'koken-en-eten', 'wonen', 'gezond', 'psychologie',
+    'familie', 'werk', 'tech', 'wetenschap', 'bizar', 'reizen', 'dieren', 'video', 'podcasts',
+    'opinie', 'cultuur', 'film', 'tv', 'muziek', 'boeken', 'games', 'klimaat', 'weer', 'mezza'))
+
+
+def is_landelijk(artikel):
+    """Landelijk nieuws, te zien aan de rubriek in het webadres. De sites van Digitaal Dagblad
+    delen landelijke kopij in de rubriek 'landelijk'."""
+    rubriek = artikel.get('sectie')
+    return rubriek == 'landelijk' or (artikel.get('uitgever') == 'ad_nl' and rubriek in LANDELIJK)
+
 
 def tijdfactor(uren):
     """Volle punten tot 36 uur, daarna aflopend."""
@@ -176,6 +193,7 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
             continue
         a = artikelen.setdefault(r['artikel_id'], {
             'id': r['artikel_id'], 'titel': r['titel'], 'url': r['url'], 'sectie': r.get('sectie'),
+            'uitgever': r.get('uitgever'),
             'premium': bool(r.get('premium')), 'eerste_gezien': r.get('eerste_gezien'),
             'oordeel': r.get('oordeel') or 'gemist', 'score': r.get('score') or 0.0,
             'eigen_titel': r.get('eigen_titel'), 'eigen_url': r.get('eigen_url'),
@@ -226,6 +244,10 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
         })
         if hebben_wij:
             continue                                    # dit onderwerp hebben wij: geen kans
+        # Alleen als elke titel het landelijk brengt: staat het ook in een regionale rubriek of
+        # bij een lokale titel, dan speelt het hier
+        if all(is_landelijk(a) for a in leden):
+            continue
         punten = sum(a['punten'] for a in leden) * (TWIJFEL_FACTOR if twijfel else 1.0)
         kansen.append({
             'punten': round(punten, 1),
