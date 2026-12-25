@@ -28,9 +28,9 @@ beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 38: de veertien eigen sites, twaalf AD-pagina's (Haarlem, Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor, Enschede van Tubantia, Eindhoven en Helmond van het ED, Tilburg en Den Bosch van het BD en Breda van BN DeStem en Amsterdam van Het Parool | elke ronde |
-| `8u` midden | 186: de andere gemeentepagina's van de regionale titels van DPG, de lokale omroepen, en vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
-| `24u` langzaam | 351: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 44: de veertien eigen sites, 29 dagbladpagina's waarvan de lijst het vaakst verandert (onder andere Rotterdam, Den Haag, Utrecht, Nijmegen, Zwolle, Enschede, Eindhoven, Tilburg, Breda, Haarlem en Amsterdam van Het Parool; zie `SNEL`) en de WOS | elke ronde |
+| `8u` midden | 187: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
+| `24u` langzaam | 344: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -40,6 +40,14 @@ mee naarmate de bronnen sneller gaan. De Worker houdt bij wanneer elke bron voor
 geprobeerd (`/ingest/rooster`). Slaat GitHub een ronde over, dan loopt er niets scheef. Kan de
 Worker het niet zeggen, dan valt de scraper terug op een vaste indeling op de klok. Welke bron op
 welk niveau staat regel je in `bronnen.py` (`SNEL`, `TRAAG`, `_ritme` en `MIN_WACHT`).
+
+Sinds 25 december 2026 gaat het middelste niveau hooguit om de ronde mee (`MIN_WACHT`), dus vijf
+keer per dag, ook als er tijd over is. De vuistregel is: vier of meer nieuwe verhalen per dag is
+snel, anderhalf tot vier is midden, minder is langzaam. Zes pagina's (Alphen, Westland, Veenendaal,
+Woerden, Almelo en Deventer) en WOS gingen naar snel, AD Leiden naar midden, tien online titels
+(`WISSELEND`) van langzaam naar midden, drie lokale omroepen naar langzaam, en Den Haag Centraal
+gaat één keer per dag mee (`DAGELIJKS`). In de tabel hierboven staan de aantallen van vóór die
+wijziging.
 
 Welke AD-pagina's snel of traag zijn volgt uit het archief. Op 10 en 11 december 2026 kregen
 Delft en Gouda ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam;
@@ -396,7 +404,7 @@ plekken) op 23 december 2026:
 | Verzoek | Gelezen | Geschreven |
 |---|---|---|
 | een bron opslaan (gemiddeld 4,7 verhalen) | 21 | 24 |
-| de eigen artikelen van één site opslaan (60 stuks) | 109 | 119 |
+| de eigen artikelen van één site opslaan (60 stuks, waarvan 2 nieuw en 1 veranderd) | ongeveer 400 | ongeveer 30 (was 129) |
 | grondstof voor de koppelaar, per regio | 1.200 tot 5.200 | 0 |
 | grondstof voor de kansenlijst, per regio | 700 tot 1.300 | 0 |
 | de kansenlijst en alle onderwerpen van één regio opslaan | 0 | 2 |
@@ -417,10 +425,28 @@ Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de n
 nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
 bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
-december 2026 bij, samen dus ongeveer 66.000 tot 76.000. NH vraagt er
-ongeveer 10.000, en dan is het 76.000 tot 86.000: vanaf 80.000 meldt het alarm het. Wat dan helpt: een lijst die niet
-veranderd is niet opnieuw opslaan, eigen artikelen alleen schrijven als ze nieuw zijn,
-en een index op `posities` minder.
+december 2026 bij, samen dus ongeveer 66.000 tot 76.000.
+NH vraagt er zonder de besparingen hieronder ongeveer 10.000. Wat er sinds 25 december 2026 aan
+gedaan is staat hieronder.
+
+**Ongewijzigde lijsten.** Van 18 tot en met 20 december 2026 was 39 procent van de lijsten gelijk aan
+de vorige meting. Zo'n meting wordt één rij in de tabel `gelijk` (bron, ronde en de ronde waar de
+plekken al staan) in plaats van alle plekken opnieuw in `posities`. Er gaat niets verloren: het
+bord, het verloop, de patronen en het archief tonen elke meting, ook als er niets veranderd was. In
+het archief staat zo'n meting gewoon met alle plekken. Na 72 uur (`ANKER_UREN`) wordt een lijst weer
+helemaal geschreven. Een artikel uit een lijst wordt alleen nog bijgewerkt als er iets aan veranderd
+is of als `laatste_gezien` ouder is dan 20 uur. Nagespeeld met 60 echte rondes van zes omroepen: van
+143.287 naar 94.345 geschreven rijen, en op de laatste dag van 28.096 naar 17.021. Wie een nieuwe
+opdracht op de database schrijft leest dus niet alleen `posities`, maar gebruikt `METINGEN` of
+`STAAT_ONDER` uit `worker/src/index.js`.
+
+**Eigen artikelen.** Sinds 25 december 2026 schrijft de Worker een eigen artikel alleen als het
+nieuw is, als de kop, het adres, de rubriek of het tijdstip veranderd is, of als `laatste_gezien`
+ouder is dan 20 uur (`EIGEN_VERS_UREN`). Daarvoor werd elk artikel elke ronde opnieuw geschreven.
+Nagespeeld met 21 rondes van één site ging het van 2.705 naar 579 rijen; voor dertien eigen sites
+en tien rondes per dag is dat ongeveer 13.000 rijen per dag minder. `laatste_gezien` van één artikel
+kan daardoor bijna een dag achterlopen; per site klopt het op de ronde nauwkeurig, want het eerste
+artikel van de lijst wordt altijd geschreven.
 
 ## Lokaal een scraper testen
 
