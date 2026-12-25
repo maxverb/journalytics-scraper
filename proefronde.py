@@ -1,7 +1,7 @@
 """Tijdelijke proef: eigen artikelen per omroep, en staat de voorpagina van Flevoland in de sitemap?"""
 import eigen, licht
 from browser import BrowserSessie, haal_pagina_op
-for site in eigen.EIGEN_SITES:
+for site in [s for s in eigen.EIGEN_SITES if 'flevoland' in s['site_id']]:
     a = eigen.verzamel(site, haal_pagina=licht.haal)
     if 'flevoland' in site['site_id']:
         tijden = sorted(x['publicatie_tijd'] or '' for x in a)

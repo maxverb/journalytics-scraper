@@ -289,10 +289,12 @@ def _haal_feed(site, adres):
         return []
     if not r.ok or not r.content[:200].lstrip().startswith(b'<'):
         return []
-    weken = _weekbestanden(adres, r.content)
+    # Flevoland schrijft de tekencodering als "UTF_8"; die naam kent de XML-lezer niet
+    xml = r.content.replace(b'encoding="UTF_8"', b'encoding="UTF-8"', 1)
+    weken = _weekbestanden(adres, xml)
     if weken:
         return _nieuwste(a for week in weken for a in _haal_feed(site, week))
-    return lees_feed(site, r.content)
+    return lees_feed(site, xml)
 
 
 # Waar de feed van een site deze ronde gevonden is, voor het verslag van de proefronde
