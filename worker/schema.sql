@@ -188,11 +188,3 @@ CREATE TABLE IF NOT EXISTS modeloordelen (
   PRIMARY KEY (artikel_id, regio)
 ) WITHOUT ROWID;
 
--- Hoeveel neurons het taalmodel per dag (UTC) gebruikte, met wat er gereserveerd is. Hierop stopt
--- de Worker voordat het gratis dagtegoed op is.
-CREATE TABLE IF NOT EXISTS modelverbruik (
-  dag      TEXT PRIMARY KEY,
-  neurons  REAL NOT NULL,
-  verhalen INTEGER NOT NULL
-) WITHOUT ROWID;
-

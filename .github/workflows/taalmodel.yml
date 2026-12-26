@@ -1,8 +1,11 @@
 name: Taalmodel
 
-# Laat na elke ronde een taalmodel meekijken bij "wat wij missen" (taalmodel.py), voor alle
-# regio's of alleen die in de variabele JL_TAALMODEL. In een eigen workflow, zodat een ronde er niet langer door duurt en een
-# storing van het model de ronde niet raakt.
+# Laat na elke ronde een taalmodel meekijken bij "wat wij missen" (taalmodel.py), voor alle regio's of
+# alleen die in de variabele JL_TAALMODEL. In een eigen workflow, zodat een ronde er niet langer door
+# duurt en een storing van het model de ronde niet raakt.
+#
+# Het model (Gemma 4, een open model van Google) draait op de machine van GitHub zelf. Voor een
+# openbare repo is die gratis en zonder daglimiet. Het werk wordt over een paar machines verdeeld.
 on:
   workflow_run:
     workflows: [Scrapen]
@@ -16,22 +19,29 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
+  JL_INTRO: ${{ vars.JL_INTRO }}
+
 jobs:
-  taalmodel:
+  plan:
     # Alleen na een ronde op main; vars.JL_TAALMODEL = 'uit' zet deze stap uit
     if: ${{ vars.JL_TAALMODEL != 'uit' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      delen: ${{ steps.plan.outputs.delen }}
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
-
       # Zelfde stap als in scrapen.yml
-      - name: Zoek het adres van de Worker
+      - &worker
+        name: Zoek het adres van de Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           antwoord=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")
@@ -44,17 +54,63 @@ jobs:
           wachtwoord=$(printf 'journalytics-ingest:%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)
           echo "::add-mask::$wachtwoord"
           echo "JL_INGEST_TOKEN=$wachtwoord" >> "$GITHUB_ENV"
-
-      - uses: actions/setup-python@v6
+      - &python
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
-
-      - name: Installeer de scraper
+      - &installeer
+        name: Installeer de scraper
         run: pip install -r requirements.txt
+      - id: plan
+        name: Hoeveel verhalen wachten er
+        run: python taalmodel.py plan
 
-      - name: Het taalmodel laten meekijken
+  vraag:
+    needs: plan
+    if: ${{ needs.plan.outputs.delen != '[]' }}
+    # Een storing hier mag geen mislukte run geven: dan mailt GitHub elke ronde
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        deel: ${{ fromJSON(needs.plan.outputs.delen) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - *checkout
+      # Vaste versies met controlegetal. Deze stap staat vóór die met de sleutels: het programma dat
+      # het model draait krijgt ze niet te zien.
+      - name: Start het model
         env:
-          JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
-          JL_INTRO: ${{ vars.JL_INTRO }}
-        run: python taalmodel.py
+          LLAMA: https://github.com/ggml-org/llama.cpp/releases/download/b13718/llama-b13718-bin-ubuntu-x64.tar.gz
+          LLAMA_SHA: 0aeb71e7a2227da4e52ce64b9af50a5eb7d232730f846cd3d586392cbd50e0ff
+          MODEL: https://huggingface.co/unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/7b92b5b28818151e8669af2e45e88d6086f490dd/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf
+          MODEL_SHA: a7c5bc715f5ff8e99a3e8901ce7d2b42b402c669bf24f7c5250747633d0f5891
+        run: |
+          curl -sSfL --retry 3 -o llama.tgz "$LLAMA"
+          curl -sSfL --retry 3 -o model.gguf "$MODEL"
+          echo "$LLAMA_SHA  llama.tgz" | sha256sum -c && echo "$MODEL_SHA  model.gguf" | sha256sum -c
+          mkdir llama && tar xzf llama.tgz -C llama
+          nohup "$(find llama -name llama-server | head -1)" -m model.gguf -c 12288 -np 3 -t 4 \
+            --no-repack --jinja --host 127.0.0.1 --port 8080 > /dev/null 2>&1 &
+          for i in $(seq 100); do curl -sf 127.0.0.1:8080/health > /dev/null && exit 0; sleep 3; done
+          echo "::warning::Het taalmodel startte niet."; exit 1
+      - *worker
+      - *python
+      - *installeer
+      - name: De verhalen voorleggen
+        run: python taalmodel.py vraag ${{ matrix.deel }} ${{ strategy.job-total }}
+
+  klaar:
+    needs: [plan, vraag]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *worker
+      - *python
+      - *installeer
+      - name: De lijsten op de site bijwerken
+        run: python taalmodel.py klaar

@@ -245,9 +245,7 @@ export function problemen(stand, nu) {
     lijst.push({
       sleutel: 'taalmodel',
       kop: `Het taalmodel antwoordt niet sinds ${tijdTekst(Date.parse(model.mis_sinds), nu)}`,
-      tekst: `"Hebben we" gaat zolang op de vergelijking op woorden. ${model.fout === '4006'
-        ? 'Cloudflare zegt dat het gratis dagtegoed op is (fout 4006). Dat hoort om 01:00 vrij te komen; blijft het zo, vraag dan op community.cloudflare.com naar het vastgelopen tegoed.'
-        : `Melding: ${plat(model.fout, 40)}.`} Zie HANDLEIDING.md, Het taalmodel.`,
+      tekst: `"Hebben we" gaat zolang op de vergelijking op woorden. Kijk op GitHub onder Actions, Taalmodel (melding: ${plat(model.fout, 40)}).`,
     });
   }
 
