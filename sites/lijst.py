@@ -32,17 +32,6 @@ class NietBinnen(Exception):
     het opnieuw."""
 
 
-# Zo heet een pagina die een site voor de echte pagina zet. Staat er niets op de pagina en heet hij
-# zo, dan is de uitkomst "niet binnengekomen" en niet "deze site toont geen lijst".
-WACHTPAGINA = ('even geduld', 'een ogenblik', 'just a moment', 'checking your browser', 'attention required',
-               'access denied', 'toegang geweigerd', 'are you a robot', 'ben je een robot', 'captcha')
-
-
-def is_wachtpagina(titel):
-    titel = ' '.join((titel or '').lower().split())
-    return any(woord in titel for woord in WACHTPAGINA)
-
-
 def net_adres(pagina_url, href):
     """Maakt van een (relatief) adres een heel adres zonder zoekdeel, met spaties en
     leestekens gecodeerd. '/Rotterdam & Regio/brand' wordt '/Rotterdam%20%26%20Regio/brand'."""

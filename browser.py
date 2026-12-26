@@ -12,6 +12,7 @@ om te zien of er nog pakketten geïnstalleerd moeten worden.
 """
 import os
 import platform
+import threading
 import time
 from urllib.parse import urlparse
 
@@ -25,6 +26,17 @@ COOKIE_SELECTORS = [
     "button:has-text('Akkoord')",
     "button:has-text('Accepteer')",
 ]
+
+# Zo heet een pagina die een site voor de echte pagina zet. Staat er niets op de pagina en heet hij
+# zo, dan is de uitkomst "niet binnengekomen" en niet "deze site toont geen lijst".
+WACHTPAGINA = ('even geduld', 'een ogenblik', 'just a moment', 'checking your browser', 'attention required',
+               'access denied', 'toegang geweigerd', 'are you a robot', 'ben je een robot', 'captcha')
+
+
+def is_wachtpagina(titel):
+    titel = ' '.join((titel or '').lower().split())
+    return any(woord in titel for woord in WACHTPAGINA)
+
 
 _CF_MARKERS = ('Beveiliging wordt geverifieerd', 'Just a moment', 'Checking your browser')
 _ZWARE_BRONNEN = {'image', 'media', 'font'}
@@ -52,8 +64,18 @@ NA_KLIK_MS = int(os.environ.get('JL_NA_KLIK_MS', '500'))
 # dezelfde site. Met die rust gaat het nog altijd rustiger dan een gewone bezoeker die klikt.
 KAAL_TIMEOUT_MS = int(os.environ.get('JL_KAAL_TIMEOUT_MS', '8000'))
 KAAL_PAUZE = float(os.environ.get('JL_KAAL_PAUZE', '0.5'))
+# Zo lang krijgt een wachtpagina ("Even geduld...") de tijd om vanzelf door te gaan. Kwam een krant
+# van Mediahuis door, dan was dat in de logboeken van 23 tot en met 25 december 2026 binnen vier
+# seconden; langer wachten (tot 26 december 38 seconden per poging) leverde nooit iets op.
+WACHTPAGINA_MS = int(os.environ.get('JL_WACHTPAGINA_MS', '6000'))
 
-_actieve_sessie = None
+# De open browser van de ronde. Per draad een eigen: Playwright laat zich niet over draden
+# verdelen (zie tegelijk.py).
+_draad = threading.local()
+
+
+def _sessie():
+    return getattr(_draad, 'sessie', None)
 
 
 def _domein(url):
@@ -64,9 +86,11 @@ def _domein(url):
 
 
 class BrowserSessie:
-    """Houdt één browser en één browsercontext open voor alle pagina's van een ronde."""
+    """Houdt één browser en één browsercontext open voor alle pagina's van een ronde (of van één
+    draad van de ronde). Met lui=True start de browser pas bij de eerste pagina die hem nodig heeft."""
 
-    def __init__(self):
+    def __init__(self, lui=False):
+        self._lui = lui
         self._pw = None
         self._browser = None
         self._context = None
@@ -84,7 +108,16 @@ class BrowserSessie:
         self._laatst = {}
 
     def __enter__(self):
-        global _actieve_sessie
+        if not self._lui:
+            self._start()
+        _draad.sessie = self
+        return self
+
+    def _start(self):
+        """Start de browser, als dat nog niet gebeurd is."""
+        if self._context is not None:
+            return
+        self._sluit()               # wat er van een eerdere, mislukte start nog openstaat
         from playwright.sync_api import sync_playwright
         self._pw = sync_playwright().start()
         opties = {'headless': True}
@@ -92,7 +125,7 @@ class BrowserSessie:
         if os.environ.get('JL_CHROME_PAD'):
             opties['executable_path'] = os.environ['JL_CHROME_PAD']
         self._browser = self._pw.chromium.launch(**opties)
-        self._context = self._browser.new_context(
+        context = self._browser.new_context(
             user_agent=_USER_AGENT.format(
                 systeem=_SYSTEMEN.get(platform.system(), _SYSTEMEN['Linux']),
                 versie=self._browser.version or '0.0.0.0'),
@@ -100,13 +133,15 @@ class BrowserSessie:
             timezone_id='Europe/Amsterdam',
             viewport={'width': 1280, 'height': 800},
         )
-        self._context.route('**/*', self._filter)
-        _actieve_sessie = self
-        return self
+        context.route('**/*', self._filter)
+        self._context = context
 
     def __exit__(self, *exc):
-        global _actieve_sessie
-        _actieve_sessie = None
+        _draad.sessie = None
+        self._sluit()
+        return False
+
+    def _sluit(self):
         for sluit in (
             lambda: self._context and self._context.close(),
             lambda: self._browser and self._browser.close(),
@@ -116,7 +151,7 @@ class BrowserSessie:
                 sluit()
             except Exception:
                 pass
-        return False
+        self._context = self._browser = self._pw = None
 
     @staticmethod
     def _filter(route):
@@ -227,6 +262,7 @@ class BrowserSessie:
         if domein not in self._bezocht or domein in self._kaal_geen_zin:
             return None
         self._rust(domein)
+        self._start()
         pagina = self._context.new_page()
         try:
             def alleen_het_document(route):
@@ -274,17 +310,20 @@ class BrowserSessie:
         geef_op_bij         stuk van een adres. Springt de pagina daarheen (bijvoorbeeld '/auth/'
                             bij een inlogcontrole), dan komt de lijst niet meer en heeft wachten
                             geen zin: de pagina wordt meteen teruggegeven zoals hij is.
+
+        Staat er een wachtpagina voor en gaat die niet vanzelf door, dan komt die pagina terug
+        zoals hij is. De scraper doet er niets aan om er langs te komen.
         """
+        self._start()
         pagina = self._context.new_page()
         try:
             pagina.goto(url, wait_until=wait_until, timeout=LAAD_TIMEOUT_MS)
 
-            # Wacht tot een Cloudflare-controle klaar is en doorstuurt naar de echte site
-            for _ in range(8):
-                if any(m in pagina.content() for m in _CF_MARKERS):
-                    pagina.wait_for_timeout(2500)
-                else:
-                    break
+            if self._blijft_wachtpagina(pagina, wait_selector):
+                print(f'  De site houdt een wachtpagina voor ({WACHTPAGINA_MS / 1000:.0f}s gewacht); gestopt')
+                html = self._inhoud(pagina)
+                self.laatste = {'url': url, 'eind_url': pagina.url, 'titel': pagina.title(), 'html': html}
+                return BeautifulSoup(html, 'html.parser')
 
             # Eerst kijken of de pagina wegspringt (inlogcontrole). Dan heeft ook het zoeken naar
             # een cookiemelding geen zin; dat kostte bij het Leidsch Dagblad negen seconden.
@@ -365,6 +404,24 @@ class BrowserSessie:
                 pass
 
     @staticmethod
+    def _blijft_wachtpagina(pagina, wait_selector=None):
+        """Wacht WACHTPAGINA_MS tot een wachtpagina of een controle vanzelf doorgaat naar de echte
+        pagina. Geeft True terug als de wachtpagina dan nog in beeld is."""
+        einde = time.monotonic() + WACHTPAGINA_MS / 1000
+        while True:
+            try:
+                if wait_selector and pagina.locator(wait_selector).count():
+                    return False
+                in_titel = is_wachtpagina(pagina.title())
+                if not in_titel and not any(m in pagina.content() for m in _CF_MARKERS):
+                    return False
+            except Exception:       # de pagina wisselt net, misschien naar de echte
+                in_titel = False
+            if time.monotonic() >= einde:
+                return in_titel
+            pagina.wait_for_timeout(500)
+
+    @staticmethod
     def _inhoud(pagina):
         """De HTML van de pagina. Is de pagina net aan het wisselen, dan even opnieuw."""
         for poging in range(3):
@@ -380,8 +437,8 @@ def haal_pagina_op(url, wait_until='domcontentloaded', wait_selector=None, klaar
                    geef_op_bij=None):
     """Gebruikt de open browser van de ronde. Is er geen, dan opent hij er tijdelijk één,
     zodat je een losse scraper ook op zichzelf kunt testen."""
-    if _actieve_sessie is not None:
-        return _actieve_sessie.haal(url, wait_until, wait_selector, klaar_bij_selector, geef_op_bij)
+    if _sessie() is not None:
+        return _sessie().haal(url, wait_until, wait_selector, klaar_bij_selector, geef_op_bij)
     with BrowserSessie() as sessie:
         return sessie.haal(url, wait_until, wait_selector, klaar_bij_selector, geef_op_bij)
 
@@ -389,22 +446,22 @@ def haal_pagina_op(url, wait_until='domcontentloaded', wait_selector=None, klaar
 def haal_kaal(url):
     """Alleen de HTML van een pagina, via de open browser van de ronde (zie BrowserSessie.kaal).
     Geeft None als dat niet kan; laad de pagina dan met haal_pagina_op."""
-    return _actieve_sessie.kaal(url) if _actieve_sessie is not None else None
+    return _sessie().kaal(url) if _sessie() is not None else None
 
 
 def kaal_heeft_geen_zin(url, zeker=True):
-    if _actieve_sessie is not None:
-        _actieve_sessie.kaal_heeft_geen_zin(url, zeker)
+    if _sessie() is not None:
+        _sessie().kaal_heeft_geen_zin(url, zeker)
 
 
 def vergeet_toestemming(url):
-    if _actieve_sessie is not None:
-        _actieve_sessie.vergeet_toestemming(url)
+    if _sessie() is not None:
+        _sessie().vergeet_toestemming(url)
 
 
 def laatste_pagina():
     """De laatst opgehaalde pagina (url, eind_url, titel, html), of None."""
-    return _actieve_sessie.laatste if _actieve_sessie is not None else None
+    return _sessie().laatste if _sessie() is not None else None
 
 
 def _proef():

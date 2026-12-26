@@ -82,6 +82,15 @@ proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met 
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 
+**Drie uitgevers tegelijk.** Een ronde haalt drie uitgevers naast elkaar op (`tegelijk.py`,
+variabele `JL_TEGELIJK`; 1 = een voor een). Elke uitgever krijgt nog altijd één verzoek tegelijk: al
+zijn pagina's lopen deze ronde door dezelfde browser, met de pauzes die er al waren. NH en AT5 tellen
+daarbij als één uitgever. De lijsten gaan intussen naar de Worker, zodat het ophalen daar niet op
+wacht. DPG is de grootste met ruim de helft van de bronnen en bepaalt hoe kort een ronde kan: met de
+tijden uit de rondes van 25 december 2026 nagerekend is het ophalen in de zwaarste rondes na 180 tot
+235 seconden klaar. In een proef op GitHub (75 bronnen, 26 december) duurde een pagina van het AD 1,7
+seconde, iets langer dan alleen; reken dus op ongeveer 280. Meer dan drie tegelijk scheelt niets meer.
+
 **Zo licht mogelijk ophalen.** Een pagina wordt opgehaald op de lichtste manier die werkt:
 
 1. Met een gewone aanvraag, zonder browser. Dat werkt bij de meeste lokale sites; de lijst staat
@@ -111,9 +120,12 @@ opnieuw.
 geduld...", "Just a moment..."), dan heeft die site zijn lijst wel, maar kreeg de scraper hem niet
 te zien. Dat is een mislukte poging en geen "geen lijst": de melding begint dan met `NietBinnen`
 en niet met `Niets gevonden`, zodat de site het blok laat staan met de laatst bekende lijst en
-niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet; een volgende
-ronde probeert het opnieuw. De herkenning zit in `sites/lijst.py` (`is_wachtpagina`), voor de
-kranten van Mediahuis ook in `sites/mediahuis.py`.
+niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet. Hij geeft hem
+zes seconden om vanzelf door te gaan (`JL_WACHTPAGINA_MS`) en stopt dan, zonder tweede poging in
+dezelfde ronde; een volgende ronde probeert het opnieuw. Tot 26 december 2026 kostte dat bij
+Mediahuis twee keer 38 seconden per krant. De tweede poging leverde op 23 en 24 december nog twee
+keer een lijst op (Leidsch Dagblad), op 25 december geen enkele keer. De herkenning zit in `browser.py`
+(`is_wachtpagina`), voor de kranten van Mediahuis ook in `sites/mediahuis.py`.
 
 **Cache.** Antwoorden van de Worker blijven in de Cloudflare-cache staan. Zodra een scrape-ronde
 klaar is, leegt de Worker die cache, zodat de site meteen de nieuwe lijsten krijgt.
@@ -187,6 +199,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `browser.py`: de gedeelde browser, cookiemeldingen, wachten tot de lijst er staat. De browser
   zegt wie hij is (`Journalytics/1.0` in de user-agent) en verbergt niet dat hij geautomatiseerd is.
 - `licht.py`: haalt een pagina op zonder browser.
+- `tegelijk.py`: verdeelt de uitgevers over de draden van een ronde en houdt het logboek leesbaar.
 - `opslag.py`: stuurt de resultaten naar de Worker.
 - `eigen.py`: verzamelt alle artikelen van de eigen sites (nieuwsfeed en voorpagina), met hun intro en
   trefwoorden voor de vergelijking.
