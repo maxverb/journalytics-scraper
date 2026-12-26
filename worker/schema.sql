@@ -188,3 +188,22 @@ CREATE TABLE IF NOT EXISTS modeloordelen (
   PRIMARY KEY (artikel_id, regio)
 ) WITHOUT ROWID;
 
+
+-- Wat een redacteur van een paar vond (het onderdeel Twijfel en "Klopt niet" op de site). Gaat boven
+-- `oordelen` en `modeloordelen`. De koppen staan erbij en deze tabel wordt niet opgeruimd: het zijn de
+-- voorbeelden waarmee gemeten wordt of het taalmodel het goed doet.
+CREATE TABLE IF NOT EXISTS redactieoordelen (
+  regio       TEXT NOT NULL,
+  artikel_id  INTEGER NOT NULL,            -- het verhaal van de concurrent
+  eigen_id    INTEGER NOT NULL,            -- het artikel van ons
+  antwoord    TEXT NOT NULL,               -- 'zelfde', 'anders' of 'onbekend' (weet ik niet)
+  titel       TEXT NOT NULL,
+  eigen_titel TEXT NOT NULL,
+  eigen_intro TEXT NOT NULL DEFAULT '',
+  was         TEXT NOT NULL,               -- wat de site ervan vond: 'gehad', 'twijfel' of 'gemist'
+  model       TEXT,                        -- wat het taalmodel ervan vond; leeg als het dit paar niet zag
+  rol         TEXT NOT NULL,               -- met welke soort inlog: 'gedeeld', 'omroep' of 'beheer'
+  bijgewerkt  TEXT NOT NULL,
+  PRIMARY KEY (regio, artikel_id, eigen_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS redactieoordelen_tijd ON redactieoordelen (regio, bijgewerkt);
