@@ -45,6 +45,7 @@ INTRO_UIT = os.environ.get('JL_INTRO', '').strip().lower() in ('uit', '0', 'nee'
 # Een eigen artikel telt alleen als het rond dezelfde tijd speelt als het verhaal van de concurrent.
 DAGEN_ERVOOR = 5
 DAGEN_ERNA = 3
+BEGIN_GELIJK = 70       # zoveel tekens aan het begin gelijk: dan is het artikel overgenomen
 
 STOPWOORDEN = frozenset('''
 aan aangezien achter af al alle alleen als altijd ander andere anders ben bent bij bijna binnen
@@ -621,6 +622,10 @@ class Koppelaar:
             if a['_wi']:
                 a['_ni'] = (a['_ni'] | (a.pop('_ni0') & (zeker | a['_ni']))) - a['_n']
 
+        self._per_kop = {}
+        for a in self.eigen:
+            self._per_kop.setdefault(_kale_kop(a.get('titel')), []).append(a)
+
         # Per woordstam: welke eigen artikelen hebben hem (voor de snelheid)
         self._index = {}
         for i, a in enumerate(self.eigen):
@@ -908,11 +913,30 @@ class Koppelaar:
                 top = (s, treffers, b, via)
         return top
 
+    def _letterlijk(self, a):
+        """Het eigen artikel met woord voor woord dezelfde kop of hetzelfde begin, of None: een
+        overgenomen verhaal. Koppen van minder dan vijf woorden tellen niet ("Brand in woning Gouda"
+        kan twee keer). Het begin kennen we alleen van een verhaal van een tweede eigen site."""
+        kop, begin = _kale_kop(a.get('titel')), _kale_kop(a.get('begin'))[:BEGIN_GELIJK]
+        zelfde = self._per_kop.get(kop, []) if len(kop.split()) >= 5 else []
+        if len(begin) == BEGIN_GELIJK:
+            zelfde = zelfde + [b for b in self.eigen if _kale_kop(b.get('intro')).startswith(begin)]
+        for b in zelfde:
+            if not a['_t'] or not b['_t'] or (a['_t'] - timedelta(days=DAGEN_ERVOOR) <= b['_t']
+                                              <= a['_t'] + timedelta(days=DAGEN_ERNA)):
+                return b
+        return None
+
     def koppel(self):
         """Per verhaal van een concurrent: {'artikel_id', 'eigen_id', 'score', 'oordeel'}, en
         'via': 'intro' als de intro van ons artikel de doorslag gaf (alleen om te tellen)."""
         uit = []
         for a in self.concurrent:
+            zelfde = self._letterlijk(a)
+            if zelfde:
+                uit.append({'artikel_id': a['id'], 'eigen_id': zelfde['id'], 'score': 1.0, 'oordeel': 'gehad',
+                            'letterlijk': True})
+                continue
             top = self.beste(a)
             if top is None or top[0] < 0.12:
                 uit.append({'artikel_id': a['id'], 'eigen_id': None, 'score': 0.0, 'oordeel': 'gemist'})
@@ -926,5 +950,24 @@ class Koppelaar:
         return uit
 
 
+def _kale_kop(titel):
+    return ' '.join(w for w in _NIET_WOORD.split(_zonder_accenten(titel or '').lower()) if w)
+
+
 def koppel(concurrent, eigen):
     return Koppelaar(concurrent, eigen).koppel()
+
+
+def groepen(stof):
+    """Wat er in een regio met wat vergeleken wordt: [(verhalen, eigen artikelen)]. Eerst de
+    concurrenten met alles van ons. Heeft de omroep een tweede eigen site (Den Haag FM, AT5), dan
+    daarna de verhalen in de lijst van die site met de artikelen van de hoofdsite."""
+    eigen = stof.get('eigen', [])
+    uit = [(stof.get('concurrent', []), eigen)]
+    if stof.get('neven'):
+        apart = set(stof.get('nevensites') or [])
+        intro = {e['url']: e.get('intro') for e in eigen}
+        # Van een eigen verhaal kennen we het begin: het taalmodel krijgt dat erbij
+        uit.append(([dict(a, begin=intro.get(a['url'])) for a in stof['neven']],
+                    [e for e in eigen if e.get('site_id') not in apart]))
+    return uit

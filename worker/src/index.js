@@ -61,6 +61,10 @@ import REGIO_LIJST from './regios.json';
 
 const RONDE_PATROON = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const REGIOS = new Set(REGIO_LIJST.map((r) => r.id));
+// Een omroep met twee eigen sites (Den Haag FM naast Omroep West, AT5 naast NH). De verhalen van
+// zo'n nevensite zijn geen gemiste verhalen, maar het bord toont wel of de hoofdsite ze ook heeft.
+const nevensites = (regio) => JSON.stringify(
+  (REGIO_LIJST.find((r) => r.id === regio)?.eigen ?? []).slice(1).map((s) => s.site_id));
 // Bronnen die op het bord staan maar geen ranglijst van lezers zijn: de eigen sites, en
 // rubrieken die een redactie zelf vult ('trending'). Die tellen nergens mee als concurrent.
 const GEEN_CONCURRENT = "('eigen', 'trending')";
@@ -1321,8 +1325,7 @@ async function koppelstof(env, url) {
   const regio = url.searchParams.get('regio') || '';
   if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
   const db = env.DB;
-  const [concurrent, eigen] = await db.batch([
-    db.prepare(
+  const verhalen = (welke) =>
       `SELECT a.id, a.titel, a.url, a.sectie, a.uitgever, a.eerste_gezien,
               k.eigen_id AS vorige_eigen_id, k.oordeel AS vorig_oordeel, k.score AS vorige_score,
               m.oordeel AS model_oordeel, m.eigen_id AS model_eigen_id, m.gezien AS model_gezien,
@@ -1331,18 +1334,26 @@ async function koppelstof(env, url) {
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        LEFT JOIN modeloordelen m ON m.artikel_id = a.id AND m.regio = ?1
        WHERE a.id IN (
-         SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} m)
-       LIMIT 3000`,
-    ).bind(regio, urenGeleden(KOPPEL_UREN)),
+         SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND ${welke} AND ${t}.tijdstip >= ?2`)} m)
+       LIMIT 3000`;
+  const [concurrent, eigen, neven] = await db.batch([
+    db.prepare(verhalen(`s.soort NOT IN ${GEEN_CONCURRENT}`)).bind(regio, urenGeleden(KOPPEL_UREN)),
     // De intro en de trefwoorden gaan mee: de koppelaar gebruikt ze als extra bewijs
     db.prepare(
-      `SELECT e.id, e.titel, e.url, e.sectie, e.publicatie_tijd, e.eerste_gezien, t.intro, t.trefwoorden
+      `SELECT e.id, e.site_id, e.titel, e.url, e.sectie, e.publicatie_tijd, e.eerste_gezien, t.intro, t.trefwoorden
        FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
        WHERE e.regio = ?1 AND e.laatste_gezien >= ?2
        ORDER BY e.laatste_gezien DESC LIMIT 6000`,
     ).bind(regio, dagenGeleden(EIGEN_DAGEN)),
+    db.prepare(verhalen('s.site_id IN (SELECT value FROM json_each(?3))'))
+      .bind(regio, urenGeleden(KOPPEL_UREN), nevensites(regio)),
   ]);
-  return antwoord({ regio, concurrent: concurrent.results, eigen: eigen.results });
+  return antwoord({
+    regio, concurrent: concurrent.results, eigen: eigen.results,
+    // Verhalen in de lijst van een nevensite, en welke sites dat zijn: die worden alleen met de
+    // artikelen van de hoofdsite vergeleken
+    neven: neven.results, nevensites: JSON.parse(nevensites(regio)),
+  });
 }
 
 async function ontvangKoppelingen(env, data) {
@@ -2253,7 +2264,7 @@ async function missen(env, url) {
   if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
   const db = env.DB;
   const vanaf = urenGeleden(MISSEN_UREN);
-  const [verhalen, eigen, gekoppeld] = await db.batch([
+  const [verhalen, eigen, gekoppeld, neven] = await db.batch([
     db.prepare(
       `WITH recent AS (
          SELECT p.artikel_id, COUNT(DISTINCT p.site_id) AS bronnen, MIN(p.positie) AS beste,
@@ -2280,6 +2291,13 @@ async function missen(env, url) {
        FROM eigen_artikelen WHERE regio = ?1 GROUP BY site_id`,
     ).bind(regio),
     db.prepare('SELECT waarde FROM meta WHERE sleutel = ?1').bind(`gekoppeld_${regio}`),
+    db.prepare(
+      `SELECT k.artikel_id AS id, k.oordeel, e.titel, e.url, e.site_id,
+              COALESCE(e.publicatie_tijd, e.eerste_gezien) AS tijd
+       FROM oordelen k JOIN eigen_artikelen e ON e.id = k.eigen_id
+       WHERE k.regio = ?1 AND k.oordeel != 'gemist' AND k.artikel_id IN (
+         SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND s.site_id IN (SELECT value FROM json_each(?3)) AND ${t}.tijdstip >= ?2`)} m)`,
+    ).bind(regio, vanaf, nevensites(regio)),
   ]);
 
   let gekoppeldOp = null;
@@ -2290,6 +2308,8 @@ async function missen(env, url) {
     vanaf,
     gekoppeld_op: gekoppeldOp,
     eigen_sites: eigen.results,
+    // Verhalen in de lijst van een nevensite (Den Haag FM, AT5) die de hoofdsite ook heeft
+    neven: neven.results.map(({ id, oordeel, ...artikel }) => ({ id, oordeel, eigen: artikel })),
     verhalen: verhalen.results.map((v) => ({
       id: v.id, titel: v.titel, url: v.url, premium: v.premium === 1, sectie: v.sectie,
       uitgever: v.uitgever, eerste_gezien: v.eerste_gezien,
