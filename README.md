@@ -391,6 +391,14 @@ alleen op de koppen.
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
 
+Een kop die woord voor woord gelijk is aan een van onze eigen koppen (vijf woorden of meer) is een
+overgenomen verhaal: altijd "hebben wij ook", ook zonder taalmodel.
+
+**Een tweede eigen site.** Den Haag FM hoort bij Omroep West en AT5 bij NH Nieuws. Hun verhalen tellen niet
+als concurrent en dus nooit als gemist. Wel vergelijkt elke ronde de verhalen in hun lijst met de
+artikelen van de hoofdsite (`koppelen.groepen`), zodat het bord er "Hebben we" bij kan zetten. Begint
+ons artikel met dezelfde zeventig tekens, dan is het ook overgenomen, met een andere kop.
+
 ### Een taalmodel kijkt mee
 
 De vergelijking op woorden mist verhalen die wij onder een heel andere kop hebben, en zet soms twee

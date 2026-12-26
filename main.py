@@ -196,6 +196,9 @@ def _koppel():
             # draait pas na de ronde, in een eigen workflow (taalmodel.py).
             uitkomst = taalmodel.voeg_samen(regio, stof.get('concurrent', []), uitkomst)
             gewijzigd = taalmodel.gewijzigd(stof.get('concurrent', []), uitkomst)
+            for neven, hoofdsite in koppelen.groepen(stof)[1:]:
+                gewijzigd += taalmodel.gewijzigd(
+                    neven, taalmodel.voeg_samen(regio, neven, koppelen.koppel(neven, hoofdsite)))
             opslag.stuur_koppelingen(regio, gewijzigd)
             telling = {o: sum(1 for k in uitkomst if k['oordeel'] == o)
                        for o in ('gemist', 'twijfel', 'gehad')}

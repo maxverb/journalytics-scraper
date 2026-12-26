@@ -91,6 +91,8 @@ def _gezien(a):
 def _samen(regel, a):
     """Het oordeel over één verhaal, uit dat van koppelen.py (`regel`) en dat van het model."""
     oordeel = a.get('model_oordeel')
+    if regel.get('letterlijk'):
+        return regel
     basis = {'artikel_id': regel['artikel_id']}
     if oordeel == 'gehad':
         return dict(basis, eigen_id=a['model_eigen_id'], score=SCORE_GEHAD, oordeel='gehad')
@@ -156,7 +158,8 @@ def vragen(concurrent, eigen, uitkomst):
 
     uit = []
     for a in k.concurrent:
-        if a.get('model_oordeel') == 'gehad' or kansen.is_landelijk(a):
+        if (a.get('model_oordeel') == 'gehad' or kansen.is_landelijk(a)
+                or regels.get(a['id'], {}).get('letterlijk')):
             continue
         paren = []
         for e in k.eigen:
@@ -267,24 +270,29 @@ def _kans_ja(tokens):
     return 0.0
 
 
-def beoordeel(titel, kandidaten):
+def beoordeel(titel, kandidaten, begin=None):
     """Het oordeel van het model over één verhaal: (oordeel, eigen_id).
 
     Eerst kiest het model het best passende eigen artikel. Dat alleen is te gretig, dus daarna volgt
     de vraag of het echt dezelfde gebeurtenis is, en bij een ja of misschien schrijft het de twee
     gebeurtenissen en de verschillen op en antwoordt het nog eens. Alleen twee keer ja, waarvan de
-    eerste met genoeg zekerheid, is "gehad"."""
+    eerste met genoeg zekerheid, is "gehad". Het begin van het verhaal is alleen bekend als het van
+    een tweede eigen site komt."""
     kop = _regel(titel, KOP_MAX)
     lijst = '\n'.join(
         f"{i}. {_regel(e['titel'], KOP_MAX)}" + (f" ({_regel(e['intro'], INTRO_KIEZEN)})" if e.get('intro') else '')
         for i, e in enumerate(kandidaten, 1))
-    keuze = re.findall(r'"nummer":\s*"?(\d+)', _vraag(VRAAG_KIEZEN, f'Concurrent: {kop}\n\n{lijst}', 100, 0)[0])
+    kort = f' ({_regel(begin, INTRO_KIEZEN)})' if begin else ''
+    keuze = re.findall(r'"nummer":\s*"?(\d+)', _vraag(VRAAG_KIEZEN, f'Concurrent: {kop}{kort}\n\n{lijst}', 100, 0)[0])
     if not keuze or int(keuze[-1]) > len(kandidaten):
         raise ModelFout('onleesbaar')
     if int(keuze[-1]) == 0:
         return 'gemist', None
     e = kandidaten[int(keuze[-1]) - 1]
-    paar = f"A: {kop}\nB: {_regel(e['titel'], KOP_MAX)}"
+    paar = f"A: {kop}\n"
+    if begin:
+        paar += f"Begin van A: {_regel(begin, INTRO_ZELFDE)}\n"
+    paar += f"B: {_regel(e['titel'], KOP_MAX)}"
     if e.get('intro'):
         paar += f"\nBegin van B: {_regel(e['intro'], INTRO_ZELFDE)}"
     tekst, tokens = _vraag(VRAAG_ZELFDE, paar, 60, 1)
@@ -302,7 +310,8 @@ def beoordeel(titel, kandidaten):
 # ───────────────────────── de drie stappen van de workflow ─────────────────────────
 
 def _stoffen():
-    """Per regio de koppen en wat de regels van koppelen.py ervan vinden."""
+    """Per regio [(verhalen, eigen artikelen, wat de regels van koppelen.py ervan vinden)]: eerst de
+    concurrenten, dan de tweede eigen site als die er is."""
     uit = {}
     for regio in MODELREGIOS:
         try:
@@ -310,16 +319,17 @@ def _stoffen():
         except opslag.OpslagFout as e:      # de andere regio's gaan gewoon door
             print(f'✗ {regio} overgeslagen: {e}')
             continue
-        uit[regio] = (stof, koppelen.koppel(stof['concurrent'], stof['eigen']))
+        uit[regio] = [(a, e, koppelen.koppel(a, e)) for a, e in koppelen.groepen(stof)]
     return uit
 
 
 def _werk(stoffen):
     """[(regio, verhaal, kandidaten)]: eerst nieuwe verhalen, dan oudere, dan wat nog eens moet."""
     werk = []
-    for regio, (stof, regels) in stoffen.items():
-        eigen = {e['id']: e for e in stof['eigen']}
-        werk += [(regio, a, [eigen[i] for i in ids]) for a, ids in vragen(stof['concurrent'], stof['eigen'], regels)]
+    for regio, groepen in stoffen.items():
+        for verhalen, artikelen, regels in groepen:
+            eigen = {e['id']: e for e in artikelen}
+            werk += [(regio, a, [eigen[i] for i in ids]) for a, ids in vragen(verhalen, artikelen, regels)]
     nu = datetime.now(timezone.utc)
     werk.sort(key=lambda t: t[1].get('eerste_gezien') or '', reverse=True)
     werk.sort(key=lambda t: (not _is_nieuw(t[1], nu), bool(t[1].get('model_oordeel'))))
@@ -367,7 +377,7 @@ def vraag(deel, delen):
         if time.monotonic() > tot or fouten >= FOUTEN_MAX:
             break
         try:
-            oordeel, eigen_id = beoordeel(a['titel'], kandidaten)
+            oordeel, eigen_id = beoordeel(a['titel'], kandidaten, a.get('begin'))
         except ModelFout as e:
             fouten, code = fouten + 1, str(e)
             continue
@@ -393,14 +403,17 @@ def rond_af():
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
     regels_verslag, beoordeeld, sinds = [], 0, datetime.now(timezone.utc) - timedelta(hours=2)
     stoffen = _stoffen()
-    for regio, (stof, regels) in stoffen.items():
-        beoordeeld += sum(1 for a in stof['concurrent']
+    for regio, groepen in stoffen.items():
+        beoordeeld += sum(1 for verhalen, _, _ in groepen for a in verhalen
                           if (koppelen._tijd(a.get('model_bijgewerkt')) or sinds) > sinds)
-        uitkomst = voeg_samen(regio, stof['concurrent'], regels)
-        anders = gewijzigd(stof['concurrent'], uitkomst)
+        concurrent, _, regels = groepen[0]
+        uitkomst = voeg_samen(regio, concurrent, regels)
+        anders = gewijzigd(concurrent, uitkomst)
+        for neven, _, regels_neven in groepen[1:]:
+            anders += gewijzigd(neven, voeg_samen(regio, neven, regels_neven))
         if anders:
             opslag.stuur_koppelingen(regio, anders)
-            uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik, gewichten_uit=stof['concurrent'])
+            uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik, gewichten_uit=concurrent)
             opslag.stuur_kansen(regio, uit['kansen'], uit['onderwerpen'], uit['alle'])
         voor, na = (Counter(k['oordeel'] for k in lijst) for lijst in (regels, uitkomst))
         regels_verslag.append(
