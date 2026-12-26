@@ -76,7 +76,7 @@ jobs:
       matrix:
         deel: ${{ fromJSON(needs.plan.outputs.delen) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - *checkout
       # Vaste versies met controlegetal. Deze stap staat vóór die met de sleutels: het programma dat
@@ -92,7 +92,7 @@ jobs:
           curl -sSfL --retry 3 -o model.gguf "$MODEL"
           echo "$LLAMA_SHA  llama.tgz" | sha256sum -c && echo "$MODEL_SHA  model.gguf" | sha256sum -c
           mkdir llama && tar xzf llama.tgz -C llama
-          nohup "$(find llama -name llama-server | head -1)" -m model.gguf -c 8192 -np 2 -t 4 \
+          nohup "$(find llama -name llama-server | head -1)" -m model.gguf -c 12288 -np 3 -t 4 \
             --no-repack --jinja --host 127.0.0.1 --port 8080 > /dev/null 2>&1 &
           for i in $(seq 100); do curl -sf 127.0.0.1:8080/health > /dev/null && exit 0; sleep 3; done
           echo "::warning::Het taalmodel startte niet."; exit 1

@@ -311,8 +311,9 @@ gaat met een variabele, op dezelfde plek als `JL_UIT` hierboven: maak `JL_TAALMO
 en het model doet weer mee bij alle omroepen. Alleen een paar omroepen: noem ze, bijvoorbeeld
 `west,rijnmond`.
 
-Het model gebruikt het gratis dagtegoed van Cloudflare en stopt daar zelf ruim onder. Hoeveel er
-gebruikt is staat in het verslag van de workflow *Taalmodel* onder *Actions*.
+Het model draait op de gratis machines van GitHub, zonder daglimiet. Dat is gratis zolang de repo
+openbaar is; maak je hem besloten, zet het model dan eerst uit. Hoeveel verhalen het beoordeelde en
+hoeveel er nog wachten staat in het verslag van de workflow *Taalmodel* onder *Actions*.
 
 ## Een regio erbij
 
