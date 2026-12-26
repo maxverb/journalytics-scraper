@@ -4,6 +4,7 @@ Zonder JL_WORKER_URL en JL_INGEST_TOKEN draait de scraper als droogloop: hij haa
 en print het, maar slaat niets op. Handig om lokaal een scraper te testen.
 """
 import os
+import threading
 import time
 
 import requests
@@ -28,6 +29,7 @@ class OpslagFout(Exception):
 # per dag toelaat (5 miljoen gelezen en 100.000 geschreven rijen).
 gelezen = 0
 geschreven = 0
+_telslot = threading.Lock()      # er sturen er een paar tegelijk (main.py, _Opslaan)
 
 
 def _tel(antwoord):
@@ -37,10 +39,11 @@ def _tel(antwoord):
             n = int(antwoord.headers.get(kop) or 0)
         except ValueError:
             n = 0
-        if kop == 'X-Gelezen':
-            gelezen += n
-        else:
-            geschreven += n
+        with _telslot:
+            if kop == 'X-Gelezen':
+                gelezen += n
+            else:
+                geschreven += n
 
 
 def _post(pad, data, pogingen=3, methode='POST', wachttijd=30):

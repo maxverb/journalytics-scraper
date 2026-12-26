@@ -29,6 +29,7 @@
  *   GET /api/sites                    alle bronnen met hun laatste resultaat
  *   GET /api/posities?site_id=...     verloop van één bron (&sinds=2026-12-01T00:00:00Z)
  *   GET /api/artikelen?id=1,2,3       artikelgegevens op id
+ *   GET /api/week?regio=west          elk verhaal dat de laatste zeven dagen in een lijst stond, om in te zoeken
  *
  * Opbouw: de buitenkant (de standaard-export) controleert wachtwoorden en wordt nooit gecachet.
  * De leesantwoorden komen uit `Data`, een aparte ingang met een cache ervoor. Die is alleen
@@ -75,6 +76,9 @@ const MAX_INLOGPOGINGEN = 10;          // per adres per tien minuten
 const PATRONEN_HOUDBAAR_UUR = 26;
 const MISSEN_UREN = 24;                // hoe ver "wat wij missen" terugkijkt
 const KOPPEL_UREN = 48;                // welke verhalen van concurrenten de koppelaar bekijkt
+const WEEK_DAGEN = 7;                  // hoe ver het zoeken op de site terugkijkt
+const WEEK_VERS_UREN = 6;              // zo lang geldt de bewaarde lijst om in te zoeken
+const WEEK_MAX_VERHALEN = 5000;        // de lijst staat in één rij, en die mag van D1 hooguit 2 MB zijn
 const EIGEN_DAGEN = 12;                // welke eigen artikelen daarbij meedoen
 const OORDELEN = new Set(['gehad', 'twijfel', 'gemist']);
 
@@ -107,6 +111,7 @@ const LEESPADEN = {
   '/api/verloop': ['id'],
   '/api/gepubliceerd': ['regio'],
   '/api/artikelen': ['id'],
+  '/api/week': ['regio'],
 };
 
 // Wat een omroep mist: met het wachtwoord van een omroep alleen voor de eigen regio (magMissers)
@@ -345,6 +350,7 @@ async function leesAntwoord(env, url) {
       case '/api/verloop': return await verloop(env, url);
       case '/api/gepubliceerd': return await gepubliceerd(env, url);
       case '/api/artikelen': return await artikelen(env, url);
+      case '/api/week': return await week(env, url);
       default: return leesFout(404, 'Dit pad bestaat niet.');
     }
   } catch (e) {
@@ -1862,7 +1868,8 @@ async function archiefstof(env, url) {
     return antwoord({ van, tot, rondes: rondes.results.map((r) => r.tijdstip) });
   }
 
-  const oudste = await db.prepare('SELECT MIN(tijdstip) AS t FROM posities WHERE tijdstip >= ?1')
+  // Uit scrape_log, want posities heeft geen index op tijdstip
+  const oudste = await db.prepare('SELECT MIN(ronde) AS t FROM scrape_log WHERE ronde >= ?1')
     .bind(dagenGeleden(bewaarDagen(env))).first();
   return antwoord({ oudste: oudste?.t ?? null, bewaar_dagen: bewaarDagen(env) });
 }
@@ -1901,6 +1908,19 @@ async function nachtwerk(env, ctx) {
   return verslag;
 }
 
+// Alle plekken van voor een moment. Per bron, want zonder index op tijdstip zou een gewone DELETE
+// alle plekken van dertig dagen langslopen. De bronnen komen uit posities zelf: daar kunnen ook
+// bronnen in staan die niet meer in sites staan (JL_UIT).
+const VERWIJDER_PLEKKEN = `
+  WITH RECURSIVE bron(id) AS (
+    SELECT MIN(site_id) FROM posities
+    UNION ALL
+    SELECT (SELECT MIN(site_id) FROM posities WHERE site_id > bron.id) FROM bron WHERE bron.id IS NOT NULL)
+  DELETE FROM posities WHERE (site_id, tijdstip, positie) IN (
+    SELECT p.site_id, p.tijdstip, p.positie
+    FROM bron CROSS JOIN posities p ON p.site_id = bron.id
+    WHERE p.tijdstip < ?1)`;
+
 async function schoonOp(env) {
   const dagen = bewaarDagen(env);
   const grens = dagenGeleden(dagen);
@@ -1908,7 +1928,7 @@ async function schoonOp(env) {
   const verwijderen = await db.batch([
     // De plekken blijven ANKER_UREN langer staan: `gelijk` kan er nog naar wijzen. Hun artikelen nog
     // iets langer, want laatste_gezien van een artikel kan ARTIKEL_VERS_UREN achterlopen
-    db.prepare('DELETE FROM posities WHERE tijdstip < ?1').bind(eerder(grens, ANKER_UREN + 1)),
+    db.prepare(VERWIJDER_PLEKKEN).bind(eerder(grens, ANKER_UREN + 1)),
     db.prepare('DELETE FROM artikelen WHERE laatste_gezien < ?1').bind(eerder(grens, ANKER_UREN + ARTIKEL_VERS_UREN + 2)),
     db.prepare('DELETE FROM scrape_log WHERE ronde < ?1').bind(grens),
     db.prepare('DELETE FROM rondes WHERE ronde < ?1').bind(grens),
@@ -2539,4 +2559,40 @@ async function artikelen(env, url) {
   ).bind(...ids).all();
   return json({ artikelen: results.map((a) => ({ ...a, premium: a.premium === 1 })) },
     200, CACHE_KOPPEN);
+}
+
+/**
+ * Elk verhaal dat de laatste zeven dagen in een lijst van deze regio stond, het nieuwste eerst, met
+ * de lijsten en de hoogste plek. De browser zoekt er zelf in: het zoekwoord komt hier dus nooit
+ * langs, en de database wordt niet bij elk woord opnieuw gelezen. De uitkomst blijft
+ * WEEK_VERS_UREN bewaard. Wat er daarna bij kwam kent de site al uit /api/nu.
+ */
+async function week(env, url) {
+  const regio = url.searchParams.get('regio') || '';
+  if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const sleutel = `week_${regio}`;
+  const bewaard = await leesMeta(env, sleutel);
+  if (bewaard?.berekend && Date.parse(bewaard.berekend) > Date.now() - WEEK_VERS_UREN * 3600000) {
+    return json(bewaard, 200, CACHE_KOPPEN);
+  }
+  const sinds = dagenGeleden(WEEK_DAGEN);
+  // Alleen `posities`: een lijst die gelijk bleef staat daar minstens elke ANKER_UREN opnieuw in
+  const { results } = await env.DB.prepare(
+    `WITH plekken AS (
+       SELECT p.artikel_id, MIN(p.positie) AS beste, JSON_GROUP_ARRAY(DISTINCT s.site_id) AS sites
+       FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
+       WHERE s.regio = ?1 AND p.tijdstip >= ?2
+       GROUP BY p.artikel_id)
+     SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien, w.beste, w.sites
+     FROM plekken w CROSS JOIN artikelen a ON a.id = w.artikel_id
+     ORDER BY a.eerste_gezien DESC LIMIT ?3`,
+  ).bind(regio, sinds, WEEK_MAX_VERHALEN).all();
+  const uitkomst = {
+    regio,
+    sinds,
+    berekend: isoZonderMillis(new Date()),
+    verhalen: results.map((v) => ({ ...v, premium: v.premium === 1, sites: JSON.parse(v.sites) })),
+  };
+  await zetMeta(env, sleutel, uitkomst);
+  return json(uitkomst, 200, CACHE_KOPPEN);
 }

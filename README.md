@@ -6,8 +6,8 @@ Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oos
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
 het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 629 bronnen in dertien regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 13,
-oost 39, nh 96, brabant 97, zeeland 22, fryslan 23, noord 17, drenthe 17, l1 40). Omrop Fryslân heeft zelf
+Samen 684 bronnen in dertien regio's (west 63, rijnmond 62, utrecht 58, gelderland 92, flevoland 14,
+oost 47, nh 101, brabant 117, zeeland 23, fryslan 28, noord 19, drenthe 17, l1 43). Omrop Fryslân heeft zelf
 geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
@@ -78,9 +78,18 @@ begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Voor 359 b
 300 genoeg: met tien rondes komt het middelste niveau dan nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
 bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Brabant en Fryslân vragen volgens de
-proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. De 55 bronnen van 26 december 2026 kosten nagerekend ongeveer 25 seconden per ronde extra. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
+
+**Drie uitgevers tegelijk.** Een ronde haalt drie uitgevers naast elkaar op (`tegelijk.py`,
+variabele `JL_TEGELIJK`; 1 = een voor een). Elke uitgever krijgt nog altijd één verzoek tegelijk: al
+zijn pagina's lopen deze ronde door dezelfde browser, met de pauzes die er al waren. NH en AT5 tellen
+daarbij als één uitgever. De lijsten gaan intussen naar de Worker, zodat het ophalen daar niet op
+wacht. DPG is de grootste met ruim de helft van de bronnen en bepaalt hoe kort een ronde kan: met de
+tijden uit de rondes van 25 december 2026 nagerekend is het ophalen in de zwaarste rondes na 180 tot
+235 seconden klaar. In een proef op GitHub (75 bronnen, 26 december) duurde een pagina van het AD 1,7
+seconde, iets langer dan alleen; reken dus op ongeveer 280. Meer dan drie tegelijk scheelt niets meer.
 
 **Zo licht mogelijk ophalen.** Een pagina wordt opgehaald op de lichtste manier die werkt:
 
@@ -111,9 +120,12 @@ opnieuw.
 geduld...", "Just a moment..."), dan heeft die site zijn lijst wel, maar kreeg de scraper hem niet
 te zien. Dat is een mislukte poging en geen "geen lijst": de melding begint dan met `NietBinnen`
 en niet met `Niets gevonden`, zodat de site het blok laat staan met de laatst bekende lijst en
-niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet; een volgende
-ronde probeert het opnieuw. De herkenning zit in `sites/lijst.py` (`is_wachtpagina`), voor de
-kranten van Mediahuis ook in `sites/mediahuis.py`.
+niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet. Hij geeft hem
+zes seconden om vanzelf door te gaan (`JL_WACHTPAGINA_MS`) en stopt dan, zonder tweede poging in
+dezelfde ronde; een volgende ronde probeert het opnieuw. Tot 26 december 2026 kostte dat bij
+Mediahuis twee keer 38 seconden per krant. De tweede poging leverde op 23 en 24 december nog twee
+keer een lijst op (Leidsch Dagblad), op 25 december geen enkele keer. De herkenning zit in `browser.py`
+(`is_wachtpagina`), voor de kranten van Mediahuis ook in `sites/mediahuis.py`.
 
 **Cache.** Antwoorden van de Worker blijven in de Cloudflare-cache staan. Zodra een scrape-ronde
 klaar is, leegt de Worker die cache, zodat de site meteen de nieuwe lijsten krijgt.
@@ -187,6 +199,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `browser.py`: de gedeelde browser, cookiemeldingen, wachten tot de lijst er staat. De browser
   zegt wie hij is (`Journalytics/1.0` in de user-agent) en verbergt niet dat hij geautomatiseerd is.
 - `licht.py`: haalt een pagina op zonder browser.
+- `tegelijk.py`: verdeelt de uitgevers over de draden van een ronde en houdt het logboek leesbaar.
 - `opslag.py`: stuurt de resultaten naar de Worker.
 - `eigen.py`: verzamelt alle artikelen van de eigen sites (nieuwsfeed en voorpagina), met hun intro en
   trefwoorden voor de vergelijking.
@@ -227,6 +240,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/artikelen?id=1,2,3` | Artikelgegevens op id |
 | `/api/verloop?id=123` | Het verloop van één verhaal: per lijst elke meting met de plek, tot en met de meting waarin het eruit was |
 | `/api/gepubliceerd?regio=west` | Net binnen: wat de dagbladen in de regio de afgelopen twee dagen als nieuw toonden, en of het daarna in een lijst kwam |
+| `/api/week?regio=west` | Elk verhaal dat de laatste zeven dagen in een lijst van de regio stond, met de lijsten en de hoogste plek. De site zoekt er zelf in (het zoekwoord gaat niet naar de Worker). Wordt hooguit eens per zes uur uitgerekend |
 
 **Wie ziet wat.** Er zijn drie soorten inlog: de beheerder (`JOURNALYTICS_BEHEER`), het gedeelde
 wachtwoord (`JOURNALYTICS_WACHTWOORD`) en een wachtwoord per omroep. De eerste twee zien alles. Met
@@ -493,6 +507,11 @@ is of als `laatste_gezien` ouder is dan 20 uur. Nagespeeld met 60 echte rondes v
 143.287 naar 94.345 geschreven rijen, en op de laatste dag van 28.096 naar 17.021. Wie een nieuwe
 opdracht op de database schrijft leest dus niet alleen `posities`, maar gebruikt `METINGEN` of
 `STAAT_ONDER` uit `worker/src/index.js`.
+
+**Geen index op tijdstip.** Sinds 26 december 2026 heeft `posities` geen index meer op alleen het
+tijdstip. Elke plek kost daardoor twee geschreven rijen in plaats van drie (gemeten op een lokale D1;
+opschonen kost met of zonder index één rij per plek). Een nieuwe opdracht op `posities` begint dus bij `site_id` (de
+primaire sleutel) of bij `artikel_id`; op alleen het tijdstip zoeken leest de hele tabel.
 
 **Eigen artikelen.** Sinds 25 december 2026 schrijft de Worker een eigen artikel alleen als het
 nieuw is, als de kop, het adres, de rubriek of het tijdstip veranderd is, of als `laatste_gezien`
