@@ -769,7 +769,8 @@ def _nieuwsnl(plaats, naam, regio, *gebied):
     site_id = f"nieuwsnl_{plaats.replace('-', '_')}"
     return _los(site_id, f'Nieuws.nl {naam}', regio, 'online', f'https://{plaats}.nieuws.nl/',
                 platforms.nieuws_nl, 'online', *gebied, concern='nieuwsnl',
-                via_artikel=platforms.nieuws_nl_artikelen, sectie=platforms.eerste_padstuk)
+                via_artikel=platforms.nieuws_nl_artikelen,
+                te_oud=platforms.nieuws_nl_te_oud, sectie=platforms.eerste_padstuk)
 
 
 def _xyto(site_id, naam, regio, *gebied):

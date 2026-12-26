@@ -114,7 +114,8 @@ en zijn een schatting die je kunt bijstellen.
 
 **Geen lijst.** Heeft een pagina (nu) geen meest-gelezen-lijst, zoals sommige AD-pagina's van
 kleine gemeenten, dan is dat een geldige uitkomst en geen storing. De ronde probeert het dan niet
-opnieuw.
+opnieuw. Nieuws.nl laat het blok weg als een editie twee dagen niets nieuws plaatste (`te_oud` in
+`sites/lijst.py`). Staat er wel een recent artikel en is het blok er niet, dan blijft het een storing.
 
 **Wachtpagina.** Zet een site een wachtpagina of een controle voor de echte pagina ("Even
 geduld...", "Just a moment..."), dan heeft die site zijn lijst wel, maar kreeg de scraper hem niet
