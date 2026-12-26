@@ -2,7 +2,7 @@
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
 Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
-25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant, Omrop Fryslân en NH (met AT5):
+25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant, Omrop Fryslân en NH Nieuws (met AT5):
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
 het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
@@ -78,13 +78,13 @@ begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Voor 359 b
 300 genoeg: met tien rondes komt het middelste niveau dan nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
 bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Brabant en Fryslân vragen volgens de
-proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. De 55 bronnen van 26 december 2026 kosten nagerekend ongeveer 25 seconden per ronde extra. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH Nieuws erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. De 55 bronnen van 26 december 2026 kosten nagerekend ongeveer 25 seconden per ronde extra. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 
 **Drie uitgevers tegelijk.** Een ronde haalt drie uitgevers naast elkaar op (`tegelijk.py`,
 variabele `JL_TEGELIJK`; 1 = een voor een). Elke uitgever krijgt nog altijd één verzoek tegelijk: al
-zijn pagina's lopen deze ronde door dezelfde browser, met de pauzes die er al waren. NH en AT5 tellen
+zijn pagina's lopen deze ronde door dezelfde browser, met de pauzes die er al waren. NH Nieuws en AT5 tellen
 daarbij als één uitgever. De lijsten gaan intussen naar de Worker, zodat het ophalen daar niet op
 wacht. DPG is de grootste met ruim de helft van de bronnen en bepaalt hoe kort een ronde kan: met de
 tijden uit de rondes van 25 december 2026 nagerekend is het ophalen in de zwaarste rondes na 180 tot
@@ -411,7 +411,7 @@ zijn: 90 procent, of 99,5 procent als het begin van ons artikel niet bekend is. 
 bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag als er een nieuw eigen artikel
 verschijnt dat erop lijkt. Landelijk nieuws in een regionale lijst gaat niet naar het model.
 
-Gemeten op 413 koppen van concurrenten van 25 december 2026, van twaalf omroepen (NH ontbrak die dag).
+Gemeten op 413 koppen van concurrenten van 25 december 2026, van twaalf omroepen (NH Nieuws ontbrak die dag).
 De goede antwoorden lagen vast voordat het model ze zag:
 
 | | vaste regels | met het taalmodel |
@@ -504,7 +504,7 @@ nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tie
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
 bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
 december 2026 bij, samen dus ongeveer 66.000 tot 76.000.
-NH vraagt er zonder de besparingen hieronder ongeveer 10.000. Wat er sinds 25 december 2026 aan
+NH Nieuws vraagt er zonder de besparingen hieronder ongeveer 10.000. Wat er sinds 25 december 2026 aan
 gedaan is staat hieronder.
 
 **Ongewijzigde lijsten.** Van 18 tot en met 20 december 2026 was 39 procent van de lijsten gelijk aan
