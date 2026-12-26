@@ -389,6 +389,19 @@ _WEGNUMMER = re.compile(r'^[an]\d{1,3}$')
 _ETIKETTEN = frozenset('update live lees terug video foto fotos premium net binnen column opinie'.split())
 
 
+# Dagoverzichten ("Brand in villa, kerstman gestolen en vrijspraak voor agent op 22 december",
+# "Nieuwsoverzicht 23/12 | ..."). Ze noemen elk nieuwtje van die dag en wonnen het zo van het
+# artikel zelf, of van een heel ander verhaal.
+_OVERZICHT = re.compile(
+    r"^(het )?(nieuws|week)overzicht\b"
+    r"|(, | en ).* op ((maan|dins|woens|donder|vrij|zater|zon)dag )?\d{1,2} (januari|februari|maart|april|mei|juni"
+    r"|juli|augustus|september|oktober|november|december)$", re.IGNORECASE)
+
+
+def is_overzicht(titel):
+    return bool(_OVERZICHT.search((titel or '').strip()))
+
+
 def _zonder_accenten(tekst):
     return ''.join(c for c in unicodedata.normalize('NFKD', tekst) if not unicodedata.combining(c))
 
@@ -574,10 +587,11 @@ class Koppelaar:
 
     def __init__(self, concurrent, eigen):
         """Beide lijsten bevatten dicts met ten minste id, titel en url. Voor de tijd wordt
-        'eerste_gezien' gebruikt (en bij eigen artikelen liever 'publicatie_tijd')."""
+        'eerste_gezien' gebruikt (en bij eigen artikelen liever 'publicatie_tijd'). Eigen
+        dagoverzichten doen niet mee."""
         self.concurrent = [self._bereid(a, _tijd(a.get('eerste_gezien'))) for a in concurrent]
         self.eigen = [self._bereid(a, _tijd(a.get('publicatie_tijd')) or _tijd(a.get('eerste_gezien')))
-                      for a in eigen]
+                      for a in eigen if not is_overzicht(a.get('titel'))]
 
         # Hoe zeldzaam is elk woord in alle koppen samen? Zeldzaam telt kwadratisch zwaarder:
         # een gedeelde achternaam zegt veel meer dan twee keer een gedeeld alledaags woord.

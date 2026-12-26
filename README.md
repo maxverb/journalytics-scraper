@@ -393,42 +393,54 @@ gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
 ### Een taalmodel kijkt mee
 
 De vergelijking op woorden mist verhalen die wij onder een heel andere kop hebben, en zet soms twee
-verschillende verhalen bij elkaar. Daarom kijkt er een taalmodel mee, sinds 26 december 2026 voor alle
-omroepen: Gemma 4 bij Cloudflare (Workers AI). Dat gebeurt na elke ronde in een eigen workflow
-(`taalmodel.yml`, `taalmodel.py`), zodat een ronde er niet langer door duurt. Tot die klaar is geldt
-voor een nieuw verhaal het oordeel van `koppelen.py`.
+verschillende verhalen bij elkaar. Daarom kijkt er een taalmodel mee, voor alle omroepen: Gemma 4, een
+open model van Google. Het draait op de machines van GitHub Actions zelf, na elke ronde, in een eigen
+workflow (`taalmodel.yml`, `taalmodel.py`), zodat een ronde er niet langer door duurt. Tot die klaar is
+geldt voor een nieuw verhaal het oordeel van `koppelen.py`.
 
-Per verhaal kiest `taalmodel.py` de eigen artikelen die er het meest op lijken. De Worker vraagt het
-model dan in drie stappen: welke kop past het best, gaan die twee over precies dezelfde gebeurtenis,
-en bij een "ja" dezelfde vraag nog eens met denkstap. Alleen twee keer ja is "hebben wij ook". Het
-model ziet alleen koppen. Zegt het nee terwijl `koppelen.py` de overeenkomst in onze intro vond, dan
-wordt het twijfel. Het oordeel blijft bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag
-als er een nieuw eigen artikel verschijnt dat erop lijkt.
+Per verhaal kiest `taalmodel.py` de eigen artikelen van de afgelopen tien dagen die er het meest op
+lijken, op letters, op bijzondere woorden en op de intro. Het model krijgt dan hooguit drie vragen:
 
-| 502 koppen van West en Rijnmond, 18 tot en met 20 december 2026 | alleen `koppelen.py` | met taalmodel |
+1. welk van die artikelen past het best, of geen;
+2. gaan die twee over precies dezelfde gebeurtenis (het ziet de kop van de concurrent, en van ons de
+   kop en het begin van het artikel);
+3. bij een ja of misschien: schrijf van beide op wat er gebeurt en wat verschilt, en antwoord opnieuw.
+
+Alleen twee keer ja is "hebben wij ook", en dan moet het model bij de eerste ja ook nog zeker genoeg
+zijn: 90 procent, of 99,5 procent als het begin van ons artikel niet bekend is. Het oordeel blijft
+bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag als er een nieuw eigen artikel
+verschijnt dat erop lijkt. Landelijk nieuws in een regionale lijst gaat niet naar het model.
+
+Gemeten op 413 koppen van concurrenten van 25 december 2026, van twaalf omroepen (NH ontbrak die dag).
+De goede antwoorden lagen vast voordat het model ze zag:
+
+| | vaste regels | met het taalmodel |
 |---|---|---|
-| "Hebben wij ook" | 27, waarvan 6 fout | 31, waarvan 0 fout en 3 niet te beoordelen |
-| Van de 53 verhalen die wij echt hadden: zeker herkend | 21 | 28 |
-| als twijfel | 14 | 24 |
-| gemist | 18 | 1 |
+| "hebben wij ook", goed / fout / onduidelijk | 28 / 1 / 2 | 51 / 0 / 4 |
+| "missen wij", goed / fout / onduidelijk | 324 / 13 / 14 | 331 / 2 / 7 |
+| van de 57 die wij echt hadden: zeker / twijfel / gemist | 28 / 16 / 13 | 51 / 4 / 2 |
 
-De goede antwoorden zijn door Claude bepaald, niet door een redacteur. De twijfellijst wordt langer:
-53 in plaats van 36.
+Bij twee van de 28 goede van de vaste regels stond er een verkeerd eigen artikel bij, bij een van de 51
+van het model een ander artikel over dezelfde zaak.
 
-**Het mag niets kosten.** Cloudflare geeft 10.000 neurons per dag gratis. Alle dertien omroepen samen
-kosten naar schatting 4.700 tot 6.000 per dag. De Worker reserveert vóór elk verhaal het duurste
-geval en stopt bij 7.500 (`NEURONS_PER_DAG`); tot 00:00 UTC gelden dan de regels van `koppelen.py`.
-Nieuwe verhalen gaan voor; oudere verhalen en herhaalde vragen krijgen wat er op dat uur over is.
-Landelijk nieuws in een regionale lijst gaat niet naar het model. Het
-verslag van de workflow noemt het verbruik van de dag. De stop telt alleen wat deze Worker
-gebruikt: ga je Workers AI in hetzelfde Cloudflare-account ook ergens anders voor gebruiken, verlaag
-de grens dan.
+De goede antwoorden zijn door Claude bepaald, niet door een redacteur.
+
+**Het mag niets kosten.** Voor een openbare repo zijn de standaardmachines van GitHub gratis en is er
+geen daglimiet. Een verhaal kost ongeveer een halve minuut. Het werk wordt verdeeld over hooguit
+acht machines tegelijk (`DELEN_MAX`); elke machine haalt eerst het model op (14 GB, anderhalve
+minuut). Wordt de repo besloten, dan kost dit wel geld of tegoed: zet `JL_TAALMODEL` dan eerst op
+`uit`. Tot 26 december 2026 draaide het model bij Cloudflare (Workers AI). Dat weigerde een etmaal
+lang met fout 4006 ("dagtegoed op"), en het gratis tegoed was te klein voor dertien omroepen.
+
+Het model en het programma dat het draait (llama.cpp) staan in de workflow op een vaste versie met een
+controlegetal. Dat programma start vóór de sleutels van de Worker in beeld komen.
 
 Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
 halve dag, dan komt er een melding van het alarm.
 
-`JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
-een oordeel van het model een vaste gelijkenis (0,9 of 0,4).
+`JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
+eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
+oordeel van het model een vaste gelijkenis (0,9 of 0,4).
 
 ## Gelezen en geschreven rijen: de krapste grens
 
@@ -542,4 +554,3 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
   Met 30 dagen bewaren blijft de database naar schatting onder de 30 MB. De rijen per dag zijn de
   krapste grens: zie het hoofdstuk hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.
-- Cloudflare Workers AI: 10.000 neurons per dag. De Worker stopt zelf bij 7.500.
