@@ -175,6 +175,8 @@ CREATE TABLE IF NOT EXISTS oordelen (
   bijgewerkt TEXT NOT NULL,
   PRIMARY KEY (artikel_id, regio)
 ) WITHOUT ROWID;
+-- Alleen de twijfelgevallen: zo leest /api/twijfel niet alle oordelen van alle omroepen
+CREATE INDEX IF NOT EXISTS oordelen_twijfel ON oordelen (bijgewerkt) WHERE oordeel = 'twijfel';
 
 -- Wat het taalmodel vond, apart van `oordelen`: daar schrijft de vergelijking op woorden elke ronde
 -- overheen. koppelen.py en dit oordeel worden samengevoegd in taalmodel.py.
