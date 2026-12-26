@@ -90,18 +90,6 @@ jobs:
 
       - name: Proefronde
         env:
-          JL_PROEF_REGIO: ${{ inputs.regio }}
-          JL_PROEF_BRONNEN: ${{ inputs.bronnen }}
-          JL_PROEF_BASIS: ${{ github.event_name == 'pull_request' && '.basis' || '' }}
-        run: python proefronde.py
-
-      - name: Uitkomst en pagina's van mislukte bronnen bewaren
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: proefronde
-          path: |
-            proefronde.json
-            debug/
-          if-no-files-found: ignore
-          retention-days: 5
+          JL_ALLEEN: omroepwest_nl,denhaagfm_nl,ad_den_haag,ad_zoetermeer,ad_leiden,ad_westland,ad_alphen_aan_den_rijn,ad_leidschendam_voorburg,ad_delft,ad_gouda,ad_katwijk,ad_lansingerland,ad_pijnacker_nootdorp,ad_rijswijk,ad_zuidplas,ad_noordwijk,ad_teylingen,ad_bodegraven_reeuwijk,ad_waddinxveen,ad_nieuwkoop,ad_kaag_en_braassem,ad_leiderdorp,ad_wassenaar,ad_oegstgeest,ad_voorschoten,ad_hillegom,ad_lisse,ad_midden_delfland,indebuurt_den_haag,indebuurt_zoetermeer,indebuurt_leiden,indebuurt_delft,wos_nl,omroepdelft_nl,denhaagcentraal_net,rodi_denhaag,rodi_alphenaandenrijn,rodi_westland,goudsepost_nl,streekbladzoetermeer_nl,delftopzondag_nl,herautonline_nl,leiderdorpsweekblad_nl,lissernieuws_nl,dewassenaarsekrant_nl,oegstgeestercourant_nl,dehillegommer_nl,deteylinger_nl,denoordwijker_nl,telstar_online_nl,hetkrantje_online_nl,kobr_nl,dagblad070_nl,112hm_nl,rijnmond_nl,rtvdordrecht_nl,linqmedia_nl,omroeparchipel_nl,ditistwee_nl,kontakt_alblasserwaard,ijsselenlekstreek_capelle,dehavenloods_nl,grootnissewaard_nl,groothellevoet_nl,brielsnieuwsland_nl,weekbladwestvoorne_nl,ggof_nl,hetkompasonline_nl,decombinatieridderkerk_nl,deschakelbarendrecht_nl,destadgorinchem_nl,hetkompassliedrecht_nl,hetkompashardinxveld_giessendam_nl,eilandennieuws_nl,schiedam24_nl
+          JL_DOEL_SECONDEN: '300'
+        run: python main.py
