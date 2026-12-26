@@ -992,24 +992,14 @@ def _lokaal_fryslan():
 
 def _kandidaten():
     """ALLEEN VOOR EEN PROEFRONDE, niet samenvoegen."""
-    from sites import proef_datum as d
-    uit = []
-
-    def bij(naam, scrape):
-        uit.append(_bron('kand_' + naam.replace('.', '_').replace('-', '_'), naam, 'west', 'online',
-                         f'https://{naam}/', scrape, 1))
-    for n in ('midvliet.nl openrotterdam.nl vrmg.nl omroeplekstroom.nl rtvstichtsevecht.nl eemland1.nl '
-              'drentsnieuws.nl assenstad.nl menterwolde.info 1zuid.nl').split():
-        bij(n, d.blok(f'https://{n}/', None))
-    bij('oogtv.nl', d.blok('https://www.oogtv.nl/', None, artikel=True))
-    bij('maassluis24.nl', d.met_vind('https://maassluis24.nl/', platforms.lokaal24))
-    for n in ('utrecht amersfoort veenendaal arnhem barneveld nijmegen apeldoorn ede noordoostpolder westerveld '
-              'de-wolden hoogeveen meppel emmen peel-en-maas roermond').split():
-        bij(f'{n}.nieuws.nl', d.met_vind(f'https://{n}.nieuws.nl/', platforms.nieuws_nl, platforms.nieuws_nl_artikelen))
-    for n in ('huisaanhuiselburg.nl doetinchemsvizier.nl achterhoeknieuwswinterswijk.nl maasduinencentraal.nl '
-              'zva-online.nl hetgelekrantje.nl barneveldvandaag.nl').split():
-        bij(n, d.met_vind(f'https://www.{n}/', platforms.pubble, platforms.pubble_artikelen))
-    return uit
+    from sites.proef_algemeen import maak
+    adressen = """https://eemsbode.nl/ https://omroepeemsdelta.nl/ https://omroepeemsdelta.nl/nieuws/ https://www.eemskrant.nl/
+        https://groningerkrant.nl/ https://groningerkrant.nl/eemsdelta/ https://groningerkrant.nl/veendam/
+        https://www.koerier.info/ https://radiodeltaveendam.nl/nieuws.php https://rtveen.nl/
+        https://www.menterwolde.info/regio/veendam-pekela-270/ https://ditisroden.nl/
+        https://dekrantnieuws.nl/63410-2/ https://www.flevopost.nl/lelystad/ https://112groningen.nl/ https://meternieuws.nl/
+        https://www.noordernieuws.nl/ https://112flevoland.nl/""".split()
+    return [_bron(f'gat_{i}', a, 'west', 'online', a, maak(a), 1) for i, a in enumerate(adressen)]
 
 
 def _ook_in(bron, regio, bereik):
