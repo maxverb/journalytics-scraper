@@ -192,7 +192,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
   trefwoorden voor de vergelijking.
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
-- `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`, voor West en Rijnmond.
+- `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
@@ -295,8 +295,8 @@ afgelopen 48 uur op, zoekt per verhaal van een concurrent het best passende eige
 stuurt de uitkomst terug. Het rekenwerk draait dus op GitHub en niet in de Worker, die op het
 gratis abonnement maar heel kort mag rekenen.
 
-De vergelijking in de ronde (`koppelen.py`) gebruikt geen taalmodel; voor West en Rijnmond kijkt er
-daarna wel een mee (zie hieronder). `koppelen.py` kijkt naar twee dingen:
+De vergelijking in de ronde (`koppelen.py`) gebruikt geen taalmodel; daarna
+kijkt er wel een mee (zie hieronder). `koppelen.py` kijkt naar twee dingen:
 
 - **Gelijkenis:** welk deel van de koppen (en de woorden in het webadres) gedeeld wordt. Zeldzame
   woorden tellen zwaar, woorden die in veel koppen staan nauwelijks.
@@ -376,11 +376,11 @@ alleen op de koppen.
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
 
-### Een taalmodel kijkt mee (West en Rijnmond)
+### Een taalmodel kijkt mee
 
 De vergelijking op woorden mist verhalen die wij onder een heel andere kop hebben, en zet soms twee
-verschillende verhalen bij elkaar. Daarom kijkt voor de regio's in `JL_TAALMODEL` een taalmodel mee:
-Gemma 4 bij Cloudflare (Workers AI). Dat gebeurt na elke ronde in een eigen workflow
+verschillende verhalen bij elkaar. Daarom kijkt er een taalmodel mee, sinds 26 december 2026 voor alle
+omroepen: Gemma 4 bij Cloudflare (Workers AI). Dat gebeurt na elke ronde in een eigen workflow
 (`taalmodel.yml`, `taalmodel.py`), zodat een ronde er niet langer door duurt. Tot die klaar is geldt
 voor een nieuw verhaal het oordeel van `koppelen.py`.
 
@@ -401,15 +401,19 @@ als er een nieuw eigen artikel verschijnt dat erop lijkt.
 De goede antwoorden zijn door Claude bepaald, niet door een redacteur. De twijfellijst wordt langer:
 53 in plaats van 36.
 
-**Het mag niets kosten.** Cloudflare geeft 10.000 neurons per dag gratis. Een dag van West en
-Rijnmond kost naar schatting rond de 2.000. De Worker reserveert vóór elk verhaal het duurste geval
-en stopt bij 8.000 (`NEURONS_PER_DAG`); tot 00:00 UTC gelden dan de regels van `koppelen.py`. Het
+**Het mag niets kosten.** Cloudflare geeft 10.000 neurons per dag gratis. Alle dertien omroepen samen
+kosten naar schatting 4.700 tot 6.000 per dag. De Worker reserveert vóór elk verhaal het duurste
+geval en stopt bij 7.500 (`NEURONS_PER_DAG`); tot 00:00 UTC gelden dan de regels van `koppelen.py`.
+Nieuwe verhalen gaan voor; oudere verhalen en herhaalde vragen krijgen wat er op dat uur over is.
+Landelijk nieuws in een regionale lijst gaat niet naar het model. Het
 verslag van de workflow noemt het verbruik van de dag. De stop telt alleen wat deze Worker
 gebruikt: ga je Workers AI in hetzelfde Cloudflare-account ook ergens anders voor gebruiken, verlaag
 de grens dan.
 
-`JL_TAALMODEL` is een variabele van de repo: leeg is `west,rijnmond`, `uit` zet het model uit en
-laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
+Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
+halve dag, dan komt er een melding van het alarm.
+
+`JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
 een oordeel van het model een vaste gelijkenis (0,9 of 0,4).
 
 ## Gelezen en geschreven rijen: de krapste grens
@@ -519,4 +523,4 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
   Met 30 dagen bewaren blijft de database naar schatting onder de 30 MB. De rijen per dag zijn de
   krapste grens: zie het hoofdstuk hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.
-- Cloudflare Workers AI: 10.000 neurons per dag. De Worker stopt zelf bij 8.000.
+- Cloudflare Workers AI: 10.000 neurons per dag. De Worker stopt zelf bij 7.500.

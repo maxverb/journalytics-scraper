@@ -1,7 +1,7 @@
 name: Taalmodel
 
-# Laat na elke ronde een taalmodel meekijken bij "wat wij missen" (taalmodel.py), voor de regio's in
-# de variabele JL_TAALMODEL. In een eigen workflow, zodat een ronde er niet langer door duurt en een
+# Laat na elke ronde een taalmodel meekijken bij "wat wij missen" (taalmodel.py), voor alle
+# regio's of alleen die in de variabele JL_TAALMODEL. In een eigen workflow, zodat een ronde er niet langer door duurt en een
 # storing van het model de ronde niet raakt.
 on:
   workflow_run:
