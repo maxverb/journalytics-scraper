@@ -6,6 +6,7 @@ niet op de pagina staat, of [] als het er staat maar leeg is. Zie sites/lijst.py
 De opbouw per platform komt uit het lijstonderzoek van 9 december 2026.
 """
 import re
+from datetime import datetime, timedelta, timezone
 
 # Een artikeladres bij Pubble: ergens in het pad staat het artikelnummer
 PUBBLE_ID = r'/(\d{4,})/[^/]*$'
@@ -225,17 +226,40 @@ def nieuws_nl(soup):
 _NIEUWSNL_ARTIKEL = re.compile(r'^https?://[a-z-]+\.nieuws\.nl/[a-z0-9-]+/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$')
 
 
-def nieuws_nl_artikelen(soup, hoogstens=3):
-    """De eerste artikelen op de voorpagina: https://dongen.nieuws.nl/gemeente/kop-van-het-artikel"""
+def nieuws_nl_artikelen(soup):
+    """Artikelen van de voorpagina om de lijst op te lezen: https://dongen.nieuws.nl/gemeente/kop-van-het-artikel
+
+    Eerst het onderste artikel. Een artikel dat zelf in de lijst staat, laat zichzelf daar weg
+    (gemeten op 26 december 2026), en onderaan staat meestal een ouder verhaal. Daarna de twee
+    bovenste, meestal de nieuwste: daaraan is te zien of de site stil ligt (nieuws_nl_te_oud)."""
     uit = []
     for a in soup.find_all('a', href=True):
         href = a['href'].split('?')[0].split('#')[0]
         if _NIEUWSNL_ARTIKEL.match(href) and not href.startswith('https://www.') \
                 and '/adverteren/' not in href and href not in uit:
             uit.append(href)
-            if len(uit) >= hoogstens:
-                break
-    return uit
+    return uit[-1:] + uit[:-1][:2]
+
+
+# In "Meest Gelezen" staan alleen verhalen van de laatste twee dagen. Is er niets van die leeftijd,
+# dan laat de site het hele blok weg (gemeten op 26 december 2026 bij zeven edities).
+_NIEUWSNL_UREN = 48
+_NIEUWSNL_DATUM = re.compile(r'"datePublished\\?"\s*:\s*\\?"([0-9T:.+Z -]{16,35})')
+
+
+def nieuws_nl_te_oud(soup):
+    """Is dit artikel te oud voor de lijst? Zonder leesbare datum: nee."""
+    meta = soup.select_one('meta[property="article:published_time"][content]')
+    m = None if meta else _NIEUWSNL_DATUM.search(str(soup))
+    if not meta and not m:
+        return False
+    try:
+        tijd = datetime.fromisoformat((meta['content'] if meta else m.group(1)).strip().replace('Z', '+00:00'))
+    except ValueError:
+        return False
+    if tijd.tzinfo is None:
+        tijd = tijd.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - tijd > timedelta(hours=_NIEUWSNL_UREN)
 
 
 # ── Losse sites in Brabant en Fryslân ──
@@ -482,3 +506,73 @@ def noorder_nieuws_artikelen(soup, hoogstens=3):
     adressen = [a['href'] for a in
                 soup.find_all('a', href=re.compile(r'noordernieuws\.nl/20\d\d/\d\d/[^/]+/[^/]+/?$'))]
     return list(dict.fromkeys(adressen))[:hoogstens]
+
+
+# ── Losse sites, gevonden in de zoekronde van 26 december 2026 ──
+
+def twente_112(soup):
+    """112Twente: "Meest gelezen" in de zijbalk van de voorpagina."""
+    for blok in soup.select('div.naf-sidebar-list'):
+        if _tekst(blok.select_one('.naf-sidebar-list-title')).lower().startswith('meest gelezen'):
+            return [(a['href'], _tekst(a.select_one('.naf-sidebar-list-text')))
+                    for a in blok.select('a.naf-sidebar-list-item[href]')]
+    return None
+
+
+def stedendriehoek(soup):
+    """Stedendriehoek (Apeldoorn, Deventer, Zutphen): drie kaarten in de rij onder het kopje. De link
+    ligt leeg over de kaart heen en boven de kop staat de rubriek, ook in een h2."""
+    kop = _kopje(soup, ['h2'])
+    rij = kop.parent.find_next_sibling('div') if kop is not None else None
+    if rij is None:
+        return None
+    uit = []
+    for kaart in rij.select('div.partial-post'):
+        link = kaart.select_one('a.clickable[href]')
+        titel = kaart.select_one('h2:not(.primary-category)')
+        if link is not None and titel is not None:
+            uit.append((link['href'], _tekst(titel)))
+    return uit
+
+
+def oldambt_nu(soup):
+    """OldambtNu: "Afgelopen week meest gelezen", geteld over zeven dagen."""
+    for blok in soup.select('div.widget.posts-list'):
+        if _tekst(blok.select_one('.widget-title')).lower().startswith('afgelopen week meest gelezen'):
+            return [(a['href'], _tekst(a)) for a in blok.select('a.post-title[href]')]
+    return None
+
+
+def streek44(soup):
+    """Streek44, de streekomroep van Amstelland en de Meerlanden."""
+    for blok in soup.select('div.blogsy-post-nexo-widget'):
+        if _tekst(blok.select_one('.blogsy-section-heading')).lower().startswith('meest gelezen'):
+            return [(a['href'], _tekst(a)) for a in blok.select('article h4.title a[href]')]
+    return None
+
+
+def glimlach_twente(soup):
+    """Glimlach Twente en Lokaal Twente: het blok "Meest gelezen" met drie verhalen."""
+    kop = _kopje(soup, ['h2'])
+    if kop is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.title')))
+            for a in kop.parent.select('a.article-thumbnail-list-item[href]')]
+
+
+# De plaatselijke dagbladen van XYTO (Amsterdams Dagblad, Haags Dagblad en zo'n negentig andere) delen
+# deze rubrieken: dezelfde landelijke en betaalde stukken op elke site. Ze tellen hier niet mee.
+XYTO_GEDEELD = {'feestdagen', 'goededoelen', 'specials', 'zorg-en-gezondheid'}
+
+
+def xyto_dagblad(soup):
+    blok = soup.select_one('div.card.topviewed')
+    if blok is None:
+        return None
+    uit = []
+    for a in blok.select('a[href]'):
+        # De adressen zijn relatief aan de voorpagina: gemeente/kop-van-het-artikel
+        pad = re.sub(r'^https?://[^/]+', '', a['href']).lstrip('/')
+        if _tekst(a) and '/' in pad and pad.split('/')[0] not in XYTO_GEDEELD:
+            uit.append(('/' + pad, _tekst(a)))
+    return uit

@@ -6,7 +6,7 @@ deel, delen, waar = int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
 taken = json.load(open(sys.argv[1]))[deel::delen]; b = time.time(); uit = []; c = collections.Counter()
 for n, x in enumerate(taken):
     if time.time() - b > 4000: break
-    try: o, e = taalmodel.beoordeel(x['kop'], x['kandidaten'])
+    try: o, e = taalmodel.beoordeel(x['kop'], x['kandidaten'], x.get('begin'))
     except taalmodel.ModelFout as f: o, e = 'fout ' + str(f), None
     uit.append({'id': x['id'], 'oordeel': o, 'eigen': e}); c[o] += 1
     if n % 10 == 0: print(f'UIT {n + 1} van {len(taken)}, {time.time() - b:.0f}s', flush=True)

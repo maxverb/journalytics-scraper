@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        deel: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        deel: [0]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -38,5 +38,5 @@ jobs:
           SLEUTEL: ${{ secrets.JL_ARCHIEF_TOKEN }}
           DOEL: ${{ vars.JL_ARCHIEF_REPO }}
         run: |
-          curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/taken3.json?ref=matching-proef"
-          python3 proef/laatste.py /tmp/taken.json ${{ matrix.deel }} 14 ronde3
+          curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/taken4.json?ref=matching-proef"
+          python3 proef/laatste.py /tmp/taken.json ${{ matrix.deel }} 1 ronde4
