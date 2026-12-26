@@ -25,7 +25,10 @@ jobs:
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           lscpu | grep -E "Model name|^CPU\(s\)"; free -g | sed -n 2p; df -h / /mnt | cat
-          gh release download -R ggml-org/llama.cpp -p 'llama-*-bin-ubuntu-${{ matrix.arch }}.tar.gz' -O llama.tgz || gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name' | grep ubuntu
+          gh api 'repos/ggml-org/llama.cpp/releases?per_page=5' --jq '.[].assets[]|[.name,.browser_download_url]|@tsv' > assets.txt
+          url=$(grep -E 'llama-b[0-9]+-bin-ubuntu-${{ matrix.arch }}\.(tar\.gz|zip)' assets.txt | head -1 | cut -f2)
+          [ -n "$url" ] || { cut -f1 assets.txt | grep -i -E 'linux|ubuntu' | head -30; exit 1; }
+          echo "$url"; curl -sSL -o llama.tgz "$url"
           mkdir llama && tar xzf llama.tgz -C llama; find llama -name llama-server
           bestand=$(curl -s "https://huggingface.co/api/models/${{ matrix.repo }}" | jq -r '.siblings[].rfilename' | grep '${{ matrix.zoek }}' | grep -v -i mmproj | head -1); echo "$bestand"
           time curl -sSL -o model.gguf "https://huggingface.co/${{ matrix.repo }}/resolve/main/$bestand"; ls -la model.gguf
