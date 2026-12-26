@@ -993,13 +993,8 @@ def _lokaal_fryslan():
 def _kandidaten():
     """ALLEEN VOOR EEN PROEFRONDE, niet samenvoegen."""
     from sites.proef_algemeen import maak
-    return [_bron('kand_' + d.replace('.', '_').replace('-', '_'), d, 'west', 'lokaal', f'https://{d}/',
-                  maak(f'https://{d}/'), _bereik('omroep', 10)) for d in """
-drentsnieuws.nl assenstad.nl zo34.nl rtvborger-odoorn.nl dekrantnieuws.nl roderjournaal.nl dekrantvanmiddendrenthe.nl rtvemmen.nl
-radioemmen.nl hoogeveen.nieuws.nl rtvgo.nl parkstadveendam.nl radioparkstad.nl rtvwesterwolde.nl rtvnoordoost.nl regionoord.nl
-eemsdeltanieuws.nl marnenieuws.nl menterwolde.info oogtv.nl gic.nl flevonieuws.nl radiolelystad.nl lokaleomroepzeewolde.nl
-dalfsennet.nl kampenonline.nl rtvslos.nl hartvannijverdal.nl wfm96.nl hvzeeland.nl ditishelmond.nl omroepzilt.nl
-omroepzvl.nl 1zuid.nl""".split()]
+    adressen = """https://112lelystad.nl/ https://rtvzulthe.nl/ https://rtvzulthe.nl/112-nieuws/ https://www.oozo.nl/home/lelystad""".split()
+    return [_bron(f'gatb_{i}', a, 'west', 'online', a, maak(a), 1) for i, a in enumerate(adressen)]
 
 
 def _ook_in(bron, regio, bereik):
