@@ -993,8 +993,12 @@ def _lokaal_fryslan():
 def _kandidaten():
     """ALLEEN VOOR EEN PROEFRONDE, niet samenvoegen."""
     from sites.proef_algemeen import maak
-    adressen = """https://112lelystad.nl/ https://rtvzulthe.nl/ https://rtvzulthe.nl/112-nieuws/ https://www.oozo.nl/home/lelystad""".split()
-    return [_bron(f'gatb_{i}', a, 'west', 'online', a, maak(a), 1) for i, a in enumerate(adressen)]
+    from sites.proef_datum import rauw
+    lijst = [rauw('https://www.koerier.info/', browser=True), rauw('https://112lelystad.nl/'),
+             rauw('https://www.noordernieuws.nl/', artikel=True), maak('https://www.omroepbovengroningen.nl/'),
+             maak('https://omroepbovengroningen.nl/')]
+    return [_bron(f'gatc_{i}', f'gatc_{i}', 'west', 'online', f'https://proef{i}.nl/', f, 1)
+            for i, f in enumerate(lijst)]
 
 
 def _ook_in(bron, regio, bereik):

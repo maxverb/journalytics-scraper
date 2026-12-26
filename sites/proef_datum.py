@@ -66,3 +66,30 @@ def blok(url, kies, artikel=False):
                 return [{'titel': 'x', 'url': url}]
         raise GeenLijst('niets')
     return scrape
+
+
+def rauw(url, artikel=False, browser=False):
+    """Drukt de HTML rond elk kopje af."""
+    def scrape():
+        from browser import haal_pagina_op
+        haal = haal_pagina_op if browser else licht.haal
+        s = haal(url)
+        if artikel:
+            from sites.proef_algemeen import artikel as zoek_artikel
+            s = haal(zoek_artikel(s, url))
+        for h in s.find_all(['h2', 'h3', 'div']):
+            if len(_tekst(h)) < 30 and KOP.search(_tekst(h)):
+                o = h
+                for _ in range(3):
+                    if len(o.find_all('a', href=True)) >= 3:
+                        break
+                    o = o.parent
+                html = re.sub(r'\s+', ' ', re.sub(r'<svg.*?</svg>|<img[^>]*>', '', str(o), flags=re.S))
+                for i in range(0, min(len(html), 4000), 170):
+                    print('  HTML', html[i:i + 170])
+                toon([(a['href'], _tekst(a)) for a in o.find_all('a', href=True) if len(_tekst(a)) > 15], url)
+                break
+        else:
+            print('  titel', s.title)
+        return [{'titel': 'x', 'url': url}]
+    return scrape
