@@ -25,8 +25,8 @@ Instellingen (omgevingsvariabelen):
   JL_ZONDER_MISSEN=1               sla "wat wij missen" over (eigen artikelen en koppelen)
   JL_UIT=dpg,ad_delft              bronnen die uit staan: een concern, de naam van een concern of
                                    een site_id, gescheiden door komma's (zie uitgezet in bronnen.py)
-  JL_TAALMODEL=west,rijnmond       regio's waar het taalmodel meekijkt bij "wat wij missen"; 'uit' =
-                                   nergens (zie taalmodel.py)
+  JL_TAALMODEL=west,rijnmond       alleen in deze regio's kijkt het taalmodel mee bij "wat wij missen";
+                                   leeg = overal, 'uit' = nergens (zie taalmodel.py)
   JL_ARCHIEF_REPO, JL_ARCHIEF_TOKEN  waar het archief heen gaat (zie dagarchief.py); zonder: geen archief
 """
 import os

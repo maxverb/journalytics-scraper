@@ -133,6 +133,17 @@ INWONERS = {
     'opsterland': 30, 'achtkarspelen': 28, 'weststellingwerf': 27, 'ooststellingwerf': 26,
     'dantumadiel': 19, 'harlingen': 16, 'terschelling': 5, 'ameland': 4, 'schiermonnikoog': 1,
     'vlieland': 1,
+    # Noord-Holland (CBS, 1 januari 2026). Bergen en Laren hebben de provincie in hun sleutel,
+    # zoals het AD in het adres. Wijdemeren gaat per 1 januari 2027 op in Hilversum.
+    'amsterdam': 942, 'haarlem': 169, 'haarlemmermeer': 167, 'zaanstad': 165, 'alkmaar': 113,
+    'amstelveen': 96, 'purmerend': 96, 'hilversum': 95, 'dijk-en-waard': 91, 'hoorn': 76,
+    'velsen': 70, 'gooise-meren': 61, 'den-helder': 57, 'hollands-kroon': 51, 'schagen': 49,
+    'medemblik': 46, 'beverwijk': 43, 'huizen': 41, 'heemskerk': 40, 'castricum': 37,
+    'edam-volendam': 37, 'aalsmeer': 33, 'diemen': 33, 'uithoorn': 32, 'bergen-nh': 30,
+    'heemstede': 28, 'heiloo': 25, 'bloemendaal': 24, 'koggenland': 24, 'stede-broec': 22,
+    'drechterland': 21, 'enkhuizen': 19, 'waterland': 18, 'zandvoort': 17, 'wormerland': 16,
+    'ouder-amstel': 15, 'texel': 14, 'blaricum': 13, 'opmeer': 13, 'uitgeest': 13,
+    'landsmeer': 12, 'laren-nh': 12, 'oostzaan': 10,
 }
 
 # Hoe zwaar een soort titel telt ten opzichte van de AD-gemeentepagina
@@ -213,12 +224,15 @@ SNEL = {
     'omroepzeeland_nl', 'rtvnoord_nl', 'rtvdrenthe_nl', 'l1_nl', 'ad_groningen', 'ad_venlo',
     # Brabant (25 december 2026): de eigen site en de vijf grootste steden
     'omroepbrabant_nl', 'ed_eindhoven', 'ed_helmond', 'bd_tilburg', 'bd_den_bosch', 'bndestem_breda',
+    # NH (25 december 2026): de twee eigen sites, en de twee stadspagina's met een volle lijst
+    'nhnieuws_nl', 'at5_nl', 'parool_amsterdam', 'ad_haarlem',
 }
 # Bronnen die naar hun soort op het langzaamste niveau zouden komen maar op het middelste horen:
 # de regionale kranten van Mediahuis. In Groningen, Drenthe en Limburg heeft DPG geen eigen
 # krant en is dit de grootste concurrent. (Het bronnenonderzoek zette ze op twee keer per dag
 # om tijd te sparen; drie keer per dag kost samen zo'n tien seconden per ronde meer.)
-MIDDEN = {'leidschdagblad_nl', 'dvhn_nl', 'limburger_nl', 'lc_nl'}
+MIDDEN = {'leidschdagblad_nl', 'dvhn_nl', 'limburger_nl', 'lc_nl',
+          'noordhollandsdagblad_nl'}
 # En andersom: naar hun soort op het middelste niveau, maar één keer per dag is genoeg
 TRAAG = {
     'ad_noordwijk', 'ad_hillegom', 'ad_teylingen', 'ad_oegstgeest', 'ad_voorschoten',
@@ -256,6 +270,14 @@ TRAAG = {
     'ad_schiermonnikoog', 'ad_smallingerland', 'ad_terschelling', 'ad_weststellingwerf',
     # De lijst van FRYN telt over een hele maand
     'fryn_nl',
+    # NH: één of twee verhalen op 23 december 2026
+    'ad_aalsmeer', 'ad_alkmaar', 'ad_amstelveen', 'ad_bergen_nh', 'ad_beverwijk', 'ad_blaricum',
+    'ad_bloemendaal', 'ad_castricum', 'ad_diemen', 'ad_dijk_en_waard', 'ad_drechterland',
+    'ad_edam_volendam', 'ad_enkhuizen', 'ad_gooise_meren', 'ad_haarlemmermeer', 'ad_heemskerk',
+    'ad_heemstede', 'ad_hilversum', 'ad_hoorn', 'ad_huizen', 'ad_koggenland', 'ad_landsmeer',
+    'ad_laren_nh', 'ad_medemblik', 'ad_oostzaan', 'ad_opmeer', 'ad_ouder_amstel', 'ad_purmerend',
+    'ad_stede_broec', 'ad_texel', 'ad_uitgeest', 'ad_velsen', 'ad_waterland', 'ad_zaanstad',
+    'ad_zandvoort',
     # Lokale omroepen met drie tot vijf verhalen, waarvan er op 25 december 2026 een of meer al
     # een week of langer in de lijst stonden
     'omroepzvl_nl', 'rtvslingeland_nl', 'rtvstichtsevecht_nl', '1zuid_nl', 'vrmg_nl',
@@ -283,7 +305,12 @@ WISSELEND = {
 }
 # Eén keer per dag is genoeg: ongeveer één nieuw verhaal per week, en ophalen duurde op 24 december
 # 2026 gemiddeld twintig seconden
-DAGELIJKS = {'denhaagcentraal_net', '112hm_nl'}
+# De drie kleinere kranten van Mediahuis in Noord-Holland toonden in beide proefrondes van 25 december
+# 2026 de wachtpagina. Zo'n bezoek kost 77 seconden; één keer per dag proberen is dan genoeg.
+DAGELIJKS = {
+    'denhaagcentraal_net', '112hm_nl',
+    'haarlemsdagblad_nl', 'gooieneemlander_nl', 'ijmuidercourant_nl',
+}
 DAGELIJKS_WACHT = 23
 
 
@@ -526,6 +553,53 @@ AD_FRYSLAN = [
 FRYSLAN = tuple(sleutel for sleutel, _ in AD_FRYSLAN) + (
     'waadhoeke', 'tytsjerksteradiel', 'opsterland', 'dantumadiel', 'harlingen', 'vlieland')
 
+# ─────────────────────────── NH ───────────────────────────
+#
+# Aangesloten op 25 december 2026. Alle gemeenten behalve Wijdemeren hebben een AD-pagina met een
+# lijst, meestal van één of twee verhalen (zie TRAAG). Voor Amsterdam telt Het Parool, dat een
+# eigen blok "Best gelezen" heeft (zie platforms.parool).
+AD_NH = [
+    ('haarlem', 'Haarlem'), ('haarlemmermeer', 'Haarlemmermeer'), ('zaanstad', 'Zaanstad'),
+    ('alkmaar', 'Alkmaar'), ('amstelveen', 'Amstelveen'), ('purmerend', 'Purmerend'),
+    ('hilversum', 'Hilversum'), ('dijk-en-waard', 'Dijk en Waard'), ('hoorn', 'Hoorn'),
+    ('velsen', 'Velsen'), ('gooise-meren', 'Gooise Meren'), ('den-helder', 'Den Helder'),
+    ('hollands-kroon', 'Hollands Kroon'), ('schagen', 'Schagen'), ('medemblik', 'Medemblik'),
+    ('beverwijk', 'Beverwijk'), ('huizen', 'Huizen'), ('heemskerk', 'Heemskerk'),
+    ('castricum', 'Castricum'), ('edam-volendam', 'Edam-Volendam'), ('aalsmeer', 'Aalsmeer'),
+    ('diemen', 'Diemen'), ('uithoorn', 'Uithoorn'), ('bergen-nh', 'Bergen (NH)'),
+    ('heemstede', 'Heemstede'), ('heiloo', 'Heiloo'), ('bloemendaal', 'Bloemendaal'),
+    ('koggenland', 'Koggenland'), ('stede-broec', 'Stede Broec'),
+    ('drechterland', 'Drechterland'), ('enkhuizen', 'Enkhuizen'), ('waterland', 'Waterland'),
+    ('zandvoort', 'Zandvoort'), ('wormerland', 'Wormerland'), ('ouder-amstel', 'Ouder-Amstel'),
+    ('texel', 'Texel'), ('blaricum', 'Blaricum'), ('opmeer', 'Opmeer'), ('uitgeest', 'Uitgeest'),
+    ('landsmeer', 'Landsmeer'), ('laren-nh', 'Laren (NH)'), ('oostzaan', 'Oostzaan'),
+]
+INDEBUURT_NH = [('amsterdam', 'Amsterdam'), ('haarlem', 'Haarlem')]
+# De edities van Rodi: het stuk in het adres, de naam en de gemeente. Twee edities zijn een deel
+# van Amsterdam; het getal is het inwonertal van dat stadsdeel, in duizendtallen.
+RODI_NH = [
+    ('alkmaar', 'Alkmaar', 'alkmaar'), ('amsterdam-nieuw-west', 'Amsterdam Nieuw-West', 170),
+    ('amsterdam-noord', 'Amsterdam-Noord', 110), ('bergen', 'Bergen', 'bergen-nh'),
+    ('beverwijk', 'Beverwijk', 'beverwijk'), ('castricum', 'Castricum', 'castricum'),
+    ('denhelder', 'Den Helder', 'den-helder'), ('dijkenwaard', 'Dijk en Waard', 'dijk-en-waard'),
+    ('drechterland', 'Drechterland', 'drechterland'),
+    ('edam-volendam', 'Edam-Volendam', 'edam-volendam'), ('enkhuizen', 'Enkhuizen', 'enkhuizen'),
+    ('haarlem', 'Haarlem', 'haarlem'), ('haarlemmermeer', 'Haarlemmermeer', 'haarlemmermeer'),
+    ('heemskerk', 'Heemskerk', 'heemskerk'), ('heiloo', 'Heiloo', 'heiloo'),
+    ('hollandskroon', 'Hollands Kroon', 'hollands-kroon'), ('hoorn', 'Hoorn', 'hoorn'),
+    ('koggenland', 'Koggenland', 'koggenland'), ('landsmeer', 'Landsmeer', 'landsmeer'),
+    ('medemblik', 'Medemblik', 'medemblik'), ('oostzaan', 'Oostzaan', 'oostzaan'),
+    ('opmeer', 'Opmeer', 'opmeer'), ('purmerend', 'Purmerend', 'purmerend'),
+    ('schagen', 'Schagen', 'schagen'), ('stedebroec', 'Stede Broec', 'stede-broec'),
+    ('uitgeest', 'Uitgeest', 'uitgeest'), ('waterland', 'Waterland', 'waterland'),
+    ('wormerland', 'Wormerland', 'wormerland'), ('zaanstad', 'Zaanstad', 'zaanstad'),
+]
+NOORD_HOLLAND_NOORD = (
+    'alkmaar', 'dijk-en-waard', 'hoorn', 'den-helder', 'hollands-kroon', 'schagen', 'medemblik',
+    'bergen-nh', 'castricum', 'heiloo', 'koggenland', 'stede-broec', 'drechterland', 'enkhuizen',
+    'texel', 'opmeer', 'uitgeest', 'zaanstad', 'purmerend', 'edam-volendam', 'waterland',
+    'wormerland', 'landsmeer', 'oostzaan')
+
 # De dagbladen van DPG Media met gemeentepagina's: voorvoegsel van de site_id, korte naam in de
 # kop van een blok ('AD Delft', 'DG Nijmegen'; 'De Gelderlander Nijmegen' past daar niet) en het
 # domein.
@@ -538,7 +612,6 @@ DPG_TITELS = {
     'bd': ('BD', 'bd.nl'),
     'bndestem': ('BN DeStem', 'bndestem.nl'),
     'pzc': ('PZC', 'pzc.nl'),
-    'parool': ('Parool', 'parool.nl'),
 }
 
 # Onder welke uitgever een verhaal ontdubbeld wordt. Titels die kopij en artikelnummers delen en
@@ -1109,6 +1182,54 @@ def _lokaal_fryslan():
     ]
 
 
+def _parool(regio, gemeente, naam):
+    """Een stadspagina van Het Parool. Het is een titel van DPG, maar het blok is anders dan bij het
+    AD. Hij telt als soort 'ad', net als de andere gemeentepagina's."""
+    site_id = f"parool_{gemeente.replace('-', '_')}"
+    url = f'https://www.parool.nl/{gemeente}/'
+    return _bron(site_id, f'Parool {naam}', regio, 'ad', url, maak_scraper(
+        site_id, f'Parool {naam}', url, platforms.parool, uitgever=DPG_NOORDHOLLAND,
+        id_patroon=r'~([A-Za-z0-9]{6,})', sectie=platforms.eerste_padstuk,
+        wacht_op=platforms.PAROOL_ITEM), _bereik('ad', gemeente), concern='dpg')
+
+
+def _lokaal_nh():
+    # Twee ketens op Pubble. Of de titels binnen een keten hun artikelnummers delen is niet
+    # nagekeken, dus elke titel telt als eigen uitgever; het concern is wel hetzelfde.
+    gooi, regiomedia = dict(concern='entermedia'), dict(concern='regiomediagroep')
+    return [
+        *(_rodi(editie, naam, 'nh', gebied) for editie, naam, gebied in RODI_NH),
+        _pubble('hilversumsnieuws_nl', 'HilversumsNieuws', 'nh', 'https://www.hilversumsnieuws.nl/',
+                'hilversum', **gooi),
+        _pubble('gooisemerennieuws_nl', 'GooiseMerenNieuws', 'nh',
+                'https://www.gooisemerennieuws.nl/', 'gooise-meren', **gooi),
+        _pubble('huizernieuws_nl', 'HuizerNieuws', 'nh', 'https://www.huizernieuws.nl/', 'huizen', **gooi),
+        _pubble('belnieuws_nl', 'BelNieuws', 'nh', 'https://www.belnieuws.nl/',
+                'blaricum', 'laren-nh', **gooi),
+        # Weesp hoort bij Amsterdam; het getal is het inwonertal van de stad
+        _pubble('weespernieuws_nl', 'WeesperNieuws', 'nh', 'https://www.weespernieuws.nl/', 21, **gooi),
+        _pubble('castricummer_nl', 'De Castricummer', 'nh', 'https://www.castricummer.nl/',
+                'castricum', **regiomedia),
+        _pubble('amstelveensnieuwsblad_nl', 'Amstelveens Nieuwsblad', 'nh',
+                'https://www.amstelveensnieuwsblad.nl/', 'amstelveen', **regiomedia),
+        _pubble('hcnieuws_nl', 'HCnieuws', 'nh', 'https://www.hcnieuws.nl/', 'haarlemmermeer', **regiomedia),
+        _pubble('texelsecourant_nl', 'Texelse Courant', 'nh', 'https://www.texelsecourant.nl/', 'texel'),
+        _pubble('uitkijkpost_nl', 'Uitkijkpost', 'nh', 'https://www.uitkijkpost.nl/', 'heiloo', 'bergen-nh'),
+        _pubble('zandvoortsecourant_nl', 'Zandvoortse Courant', 'nh',
+                'https://www.zandvoortsecourant.nl/', 'zandvoort', via_artikel=True),
+
+        _los('deorkaan_nl', 'De Orkaan', 'nh', 'online', 'https://www.deorkaan.nl/',
+             platforms.de_orkaan, 'online', 'zaanstad', 'oostzaan', 'wormerland'),
+        _los('streekomroepwestfriesland_nl', 'Streekomroep West-Friesland', 'nh', 'lokaal',
+             'https://www.streekomroepwestfriesland.nl/', platforms.west_friesland, 'omroep', 'hoorn',
+             'medemblik', 'drechterland', 'enkhuizen', 'stede-broec', 'koggenland', 'opmeer'),
+        _los('nieuw_volendam_nl', 'NIVO', 'nh', 'online', 'https://www.nieuw-volendam.nl/',
+             platforms.nivo, 'online', 'edam-volendam'),
+        _nieuwsnl('haarlem', 'Haarlem', 'nh', 'haarlem'),
+        _nieuwsnl('alkmaar', 'Alkmaar', 'nh', 'alkmaar'),
+    ]
+
+
 def _ook_in(bron, regio, bereik):
     """Zet een bron ook op het bord van een andere regio, onder een eigen site_id."""
     plek = {k: bron[k] for k in ('naam', 'soort', 'ritme', 'scrape_url')}
@@ -1235,6 +1356,24 @@ def _bouw():
             _mediahuis('lc_nl', 'Leeuwarder Courant', 'fryslan', 'lc.nl', *FRYSLAN),
             *_lokaal_fryslan(),
         ],
+        'nh': [
+            # NH en AT5 zijn van één organisatie en hebben hetzelfde platform. AT5 telt als tweede
+            # eigen site, zoals Den Haag FM bij West. Elk nummert zijn eigen artikelen.
+            _eigen_los('nhnieuws_nl', 'nh', platforms.nh_media, id_patroon=r'/nieuws/(\d+)/'),
+            _eigen_los('at5_nl', 'nh', platforms.nh_media, id_patroon=r'/artikelen/(\d+)/'),
+            _parool('nh', 'amsterdam', 'Amsterdam'),
+            *_dpg('nh', AD_NH, 'ad', DPG_NOORDHOLLAND),
+            _mediahuis('noordhollandsdagblad_nl', 'Noordhollands Dagblad', 'nh',
+                       'noordhollandsdagblad.nl', *NOORD_HOLLAND_NOORD),
+            _mediahuis('haarlemsdagblad_nl', 'Haarlems Dagblad', 'nh', 'haarlemsdagblad.nl',
+                       'haarlem', 'haarlemmermeer', 'heemstede', 'bloemendaal', 'zandvoort'),
+            _mediahuis('gooieneemlander_nl', 'De Gooi- en Eemlander', 'nh', 'gooieneemlander.nl',
+                       'hilversum', 'gooise-meren', 'huizen', 'blaricum', 'laren-nh'),
+            _mediahuis('ijmuidercourant_nl', 'IJmuider Courant', 'nh', 'ijmuidercourant.nl',
+                       'velsen', 'beverwijk', 'heemskerk'),
+            *_indebuurt('nh', INDEBUURT_NH),
+            *_lokaal_nh(),
+        ],
     }
     onbekend = set(per_regio) - set(regios.ALLE_REGIOS)
     if onbekend:
@@ -1293,7 +1432,8 @@ CONCERN_NAMEN = {
     'hetkontakt': 'Kontakt Mediapartners', 'digitaaldagblad': 'Digitaal Dagblad',
     'lokaal24': 'Lokaal24', 'schakel': 'De Schakel', 'koerier': 'De Koerier',
     'debode': 'Uitgeverij de Bode', 'grootmedia': 'GrootMedia', 'kliknieuws': 'Kliknieuws',
-    'nieuwsnl': 'Nieuws.nl', 'brugmedia': 'Brugmedia', 'huisaanhuis_twente': 'Huis aan Huis Twente',
+    'nieuwsnl': 'Nieuws.nl', 'entermedia': 'Enter Media', 'regiomediagroep': 'Regio Media Groep',
+    'brugmedia': 'Brugmedia', 'huisaanhuis_twente': 'Huis aan Huis Twente',
     'huisaanhuis_veluwe': 'Huis aan Huis Veluwe',
     'zva': 'Zeeuwsch Vlaams Advertentieblad', 'drentsnieuws': 'Drents Nieuws',
 }

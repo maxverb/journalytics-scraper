@@ -305,10 +305,11 @@ op de site niet meer te zien. Het archief in de besloten repo bewaart wat er tot
 
 ## Het taalmodel bij "wat wij missen" uit- of aanzetten
 
-Voor West en Rijnmond kijkt een taalmodel mee of wij een verhaal ook hebben (zie `README.md`). Uitzetten
+Een taalmodel kijkt mee of wij een verhaal ook hebben (zie `README.md`). Uitzetten
 gaat met een variabele, op dezelfde plek als `JL_UIT` hierboven: maak `JL_TAALMODEL` met de waarde
 `uit`. Vanaf de eerstvolgende ronde geldt weer alleen de vergelijking op woorden. Haal de variabele weg
-en het model doet weer mee. Andere regio's: noem ze allemaal, bijvoorbeeld `west,rijnmond,gelderland`.
+en het model doet weer mee bij alle omroepen. Alleen een paar omroepen: noem ze, bijvoorbeeld
+`west,rijnmond`.
 
 Het model gebruikt het gratis dagtegoed van Cloudflare en stopt daar zelf ruim onder. Hoeveel er
 gebruikt is staat in het verslag van de workflow *Taalmodel* onder *Actions*.
@@ -343,7 +344,9 @@ Een omroep aansluiten gaat zo:
 
    Toont de omroep zelf nergens een lijst (Omrop Fryslân), vul dan alleen `regios.json` in en maak
    geen bron. "Wat wij missen" werkt dan gewoon, er is alleen geen blok van de eigen site. Met
-   `"paginas": ["https://..."]` geef je pagina's op die naast de feed altijd gelezen worden.
+   `"paginas": ["https://..."]` geef je pagina's op die naast de feed altijd gelezen worden. Met `"pauze": 7` wacht de scraper
+   zeven seconden tussen twee artikelpagina's van die site (NH en AT5), en leest hij er per ronde
+   hooguit vier.
 2. **De bronnen** in `bronnen.py`, in `_bouw` onder de regio:
    - gemeentepagina's van een dagblad van DPG Media: een lijst met `(slug, naam)` en één regel met
      `_dpg`. De titels staan in `DPG_TITELS`. Bestaat een gemeentenaam twee keer in het land
@@ -409,7 +412,8 @@ Je krijgt een melding als:
 - een ronde langer dan negen minuten duurt, of de database voor 80 procent vol is;
 - er op één dag 80 procent of meer is gebruikt van wat Cloudflare gratis laat lezen (5 miljoen
   rijen per dag) of schrijven (100.000 per dag). Boven de grens is de site de rest van de dag
-  leeg en mislukt elke ronde, tot 01:00.
+  leeg en mislukt elke ronde, tot 01:00;
+- het taalmodel al een halve dag niet antwoordt.
 
 Een probleem dat blijft wordt herhaald: stilstand elke zes uur, de rest één of twee keer per dag.
 Op het statusscherm van de site staat onder *Rondes* wat er open staat en wanneer het gemeld is.

@@ -16,7 +16,9 @@
     {"site_id": "omroepbrabant_nl", "naam": "Omroep Brabant", "basis": "https://www.omroepbrabant.nl", "feed": "https://www.omroepbrabant.nl/rss/netbinnen"}]},
   {"id": "zeeland", "naam": "Omroep Zeeland", "bezit": "Omroep Zeeland", "dagblad": "PZC", "eigen": [
     {"site_id": "omroepzeeland_nl", "naam": "Omroep Zeeland", "basis": "https://www.omroepzeeland.nl"}]},
-  {"id": "nh", "naam": "NH", "bezit": "NH", "dagblad": "Dagblad", "eigen": []},
+  {"id": "nh", "naam": "NH", "bezit": "NH en AT5", "dagblad": "Dagblad", "eigen": [
+    {"site_id": "nhnieuws_nl", "naam": "NH", "basis": "https://www.nhnieuws.nl", "feed": "https://www.nhnieuws.nl/sitemap-news.xml", "pauze": 7},
+    {"site_id": "at5_nl", "naam": "AT5", "basis": "https://www.at5.nl", "feed": "https://www.at5.nl/sitemap-news.xml", "pauze": 7}]},
   {"id": "fryslan", "naam": "Omrop Fryslân", "bezit": "Omrop Fryslân", "dagblad": "AD", "eigen": [
     {"site_id": "omropfryslan_nl", "naam": "Omrop Fryslân", "basis": "https://www.omropfryslan.nl", "paginas": ["https://www.omropfryslan.nl/nl"]}]},
   {"id": "noord", "naam": "RTV Noord", "bezit": "RTV Noord", "dagblad": "AD", "eigen": [

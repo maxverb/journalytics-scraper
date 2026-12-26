@@ -2,14 +2,13 @@
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
 Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
-25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant en Omrop Fryslân:
+25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant, Omrop Fryslân en NH (met AT5):
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
-het Brabants Dagblad en BN DeStem, indebuurt, titels van Mediahuis, lokale omroepen,
+het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 531 bronnen in twaalf regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 12,
-oost 39, brabant 97, zeeland 22, fryslan 23, noord 16, drenthe 17, l1 40). Omrop Fryslân heeft zelf
-geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen". NH staat al in de
-lijst met regio's (`worker/src/regios.json`) en krijgt een bord zodra er bronnen voor zijn.
+Samen 627 bronnen in dertien regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 12,
+oost 39, nh 96, brabant 97, zeeland 22, fryslan 23, noord 16, drenthe 17, l1 40). Omrop Fryslân heeft zelf
+geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
 
@@ -29,9 +28,9 @@ beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 34: de twaalf eigen sites, elf AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor, Enschede van Tubantia, Eindhoven en Helmond van het ED, Tilburg en Den Bosch van het BD en Breda van BN DeStem | elke ronde |
-| `8u` midden | 178: de andere gemeentepagina's van de regionale titels van DPG, de lokale omroepen, en vier kranten van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
-| `24u` langzaam | 267: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 102 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 44: de veertien eigen sites, 29 dagbladpagina's waarvan de lijst het vaakst verandert (onder andere Rotterdam, Den Haag, Utrecht, Nijmegen, Zwolle, Enschede, Eindhoven, Tilburg, Breda, Haarlem en Amsterdam van Het Parool; zie `SNEL`) en de WOS | elke ronde |
+| `8u` midden | 192: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
+| `24u` langzaam | 391: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -193,7 +192,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
   trefwoorden voor de vergelijking.
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
-- `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`, voor West en Rijnmond.
+- `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
@@ -296,8 +295,8 @@ afgelopen 48 uur op, zoekt per verhaal van een concurrent het best passende eige
 stuurt de uitkomst terug. Het rekenwerk draait dus op GitHub en niet in de Worker, die op het
 gratis abonnement maar heel kort mag rekenen.
 
-De vergelijking in de ronde (`koppelen.py`) gebruikt geen taalmodel; voor West en Rijnmond kijkt er
-daarna wel een mee (zie hieronder). `koppelen.py` kijkt naar twee dingen:
+De vergelijking in de ronde (`koppelen.py`) gebruikt geen taalmodel; daarna
+kijkt er wel een mee (zie hieronder). `koppelen.py` kijkt naar twee dingen:
 
 - **Gelijkenis:** welk deel van de koppen (en de woorden in het webadres) gedeeld wordt. Zeldzame
   woorden tellen zwaar, woorden die in veel koppen staan nauwelijks.
@@ -377,11 +376,11 @@ alleen op de koppen.
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
 
-### Een taalmodel kijkt mee (West en Rijnmond)
+### Een taalmodel kijkt mee
 
 De vergelijking op woorden mist verhalen die wij onder een heel andere kop hebben, en zet soms twee
-verschillende verhalen bij elkaar. Daarom kijkt voor de regio's in `JL_TAALMODEL` een taalmodel mee:
-Gemma 4 bij Cloudflare (Workers AI). Dat gebeurt na elke ronde in een eigen workflow
+verschillende verhalen bij elkaar. Daarom kijkt er een taalmodel mee, sinds 26 december 2026 voor alle
+omroepen: Gemma 4 bij Cloudflare (Workers AI). Dat gebeurt na elke ronde in een eigen workflow
 (`taalmodel.yml`, `taalmodel.py`), zodat een ronde er niet langer door duurt. Tot die klaar is geldt
 voor een nieuw verhaal het oordeel van `koppelen.py`.
 
@@ -402,15 +401,19 @@ als er een nieuw eigen artikel verschijnt dat erop lijkt.
 De goede antwoorden zijn door Claude bepaald, niet door een redacteur. De twijfellijst wordt langer:
 53 in plaats van 36.
 
-**Het mag niets kosten.** Cloudflare geeft 10.000 neurons per dag gratis. Een dag van West en
-Rijnmond kost naar schatting rond de 2.000. De Worker reserveert vóór elk verhaal het duurste geval
-en stopt bij 8.000 (`NEURONS_PER_DAG`); tot 00:00 UTC gelden dan de regels van `koppelen.py`. Het
+**Het mag niets kosten.** Cloudflare geeft 10.000 neurons per dag gratis. Alle dertien omroepen samen
+kosten naar schatting 4.700 tot 6.000 per dag. De Worker reserveert vóór elk verhaal het duurste
+geval en stopt bij 7.500 (`NEURONS_PER_DAG`); tot 00:00 UTC gelden dan de regels van `koppelen.py`.
+Nieuwe verhalen gaan voor; oudere verhalen en herhaalde vragen krijgen wat er op dat uur over is.
+Landelijk nieuws in een regionale lijst gaat niet naar het model. Het
 verslag van de workflow noemt het verbruik van de dag. De stop telt alleen wat deze Worker
 gebruikt: ga je Workers AI in hetzelfde Cloudflare-account ook ergens anders voor gebruiken, verlaag
 de grens dan.
 
-`JL_TAALMODEL` is een variabele van de repo: leeg is `west,rijnmond`, `uit` zet het model uit en
-laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
+Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
+halve dag, dan komt er een melding van het alarm.
+
+`JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
 een oordeel van het model een vaste gelijkenis (0,9 of 0,4).
 
 ## Gelezen en geschreven rijen: de krapste grens
@@ -474,7 +477,8 @@ Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de n
 nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
 bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
-december 2026 bij, samen dus ongeveer 66.000 tot 76.000. Wat er sinds 25 december 2026 aan
+december 2026 bij, samen dus ongeveer 66.000 tot 76.000.
+NH vraagt er zonder de besparingen hieronder ongeveer 10.000. Wat er sinds 25 december 2026 aan
 gedaan is staat hieronder.
 
 **Ongewijzigde lijsten.** Van 18 tot en met 20 december 2026 was 39 procent van de lijsten gelijk aan
@@ -519,4 +523,4 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
   Met 30 dagen bewaren blijft de database naar schatting onder de 30 MB. De rijen per dag zijn de
   krapste grens: zie het hoofdstuk hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.
-- Cloudflare Workers AI: 10.000 neurons per dag. De Worker stopt zelf bij 8.000.
+- Cloudflare Workers AI: 10.000 neurons per dag. De Worker stopt zelf bij 7.500.
