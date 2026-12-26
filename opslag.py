@@ -138,6 +138,19 @@ def stuur_modeloordelen(regio, oordelen):
     return _post('/ingest/taalmodel', {'regio': regio, 'oordelen': oordelen})
 
 
+def haal_voorbeelden():
+    """Paren die een redacteur beoordeelde, en de uitkomst van de vorige meting (taalmodel.py, `leer`)."""
+    if not ACTIEF:
+        return {'paren': [], 'leren': None}
+    return _post('/ingest/voorbeelden', None, methode='GET')
+
+
+def stuur_leren(uitkomst):
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/leren', uitkomst)
+
+
 def model_klaar(beoordeeld=0, fout=None):
     """Meldt dat de stap met het taalmodel klaar is, hoeveel verhalen er lukten en welke fout er
     was. De Worker leegt zijn cache."""

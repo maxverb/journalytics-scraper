@@ -20,6 +20,8 @@
  *   POST /api/login       { wachtwoord } → { token, geldig_tot, rol, regio }
  *   GET  /api/wie         { rol, regio } van deze inlog
  *   GET, POST /api/beheer de wachtwoorden per omroep, alleen voor de beheerder
+ *   GET  /api/oordelen?regio=west     wat de redactie van twijfelgevallen vond, en wat dat oplevert
+ *   POST /api/oordeel                 { regio, artikel_id, eigen_id of eigen_url, antwoord }
  *
  * Lezen (de site, alleen met een geldige inlog):
  *   GET /api/nu?regio=west            actuele lijst per bron, plus de vorige meting
@@ -85,6 +87,9 @@ const WEEK_VERS_UREN = 6;              // zo lang geldt de bewaarde lijst om in 
 const WEEK_MAX_VERHALEN = 5000;        // de lijst staat in één rij, en die mag van D1 hooguit 2 MB zijn
 const EIGEN_DAGEN = 12;                // welke eigen artikelen daarbij meedoen
 const OORDELEN = new Set(['gehad', 'twijfel', 'gemist']);
+const ANTWOORDEN = new Set(['zelfde', 'anders', 'onbekend']);   // wat een redacteur van een paar vindt
+const REDACTIE_DAGEN = 10;             // zo lang legt de Worker die antwoorden over de lijsten heen
+const VOORBEELDEN_MAX = 400;           // zoveel beoordeelde paren krijgt taalmodel.py om van te leren
 
 // Voor de cache vóór `Data`: bewaren tot de volgende ronde hem leegt, hooguit 3 uur.
 const CACHE_KOPPEN = {
@@ -120,6 +125,8 @@ const LEESPADEN = {
 
 // Wat een omroep mist: met het wachtwoord van een omroep alleen voor de eigen regio (magMissers)
 const ALLEEN_EIGEN = new Set(['/api/missen', '/api/kansen']);
+// Hier gaan de antwoorden van de redactie overheen (metRedactie)
+const MET_OORDEEL = new Set(['/api/missen', '/api/kansen', '/api/onderwerpen']);
 
 /* ───────────────────────── de gecachete binnenkant ───────────────────────── */
 
@@ -166,6 +173,13 @@ const binnen = {
         const geweigerd = await controleerScraper(request, env);
         if (geweigerd) return geweigerd;
         return await kansstof(env, url);
+      }
+
+      if (pad === '/ingest/voorbeelden') {
+        if (request.method !== 'GET') return fout(405, 'Gebruik GET.');
+        const geweigerd = await controleerScraper(request, env);
+        if (geweigerd) return geweigerd;
+        return await voorbeelden(env);
       }
 
       if (pad === '/ingest/rooster') {
@@ -219,6 +233,19 @@ const binnen = {
         return await beheer(request, env);
       }
 
+      if (pad === '/api/oordelen' || pad === '/api/oordeel') {
+        const methode = pad === '/api/oordelen' ? 'GET' : 'POST';
+        if (request.method !== methode) return fout(405, `Gebruik ${methode}.`);
+        const wie = await wieIsDit(request, env);
+        if (wie.geweigerd) return wie.geweigerd;
+        const data = methode === 'POST' ? await leesJson(request) : { regio: url.searchParams.get('regio') };
+        if (!data) return fout(400, 'Ongeldige JSON.');
+        const regio = tekst(data.regio, 20);
+        if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+        if (!magMissers(wie, regio)) return fout(403, 'Beoordelen kan alleen met het wachtwoord van die omroep.');
+        return methode === 'POST' ? await bewaarOordeel(env, wie, regio, data) : antwoord(await redactieStand(env, regio));
+      }
+
       if (pad === '/') {
         return antwoord({ naam: 'Journalytics', uitleg: 'Deze dienst hoort bij journalytics.nl.' });
       }
@@ -255,6 +282,9 @@ const binnen = {
         inhoud = JSON.stringify({
           ...data, onderwerpen: (data.onderwerpen || []).map((o) => ({ ...o, oordeel: null, eigen: null })),
         });
+      } else if (MET_OORDEEL.has(pad) && gelezen.ok) {
+        const rijen = await recentBeoordeeld(env, gevraagd);
+        if (rijen.length > 0) inhoud = JSON.stringify(metRedactie(pad, await gelezen.json(), rijen));
       }
       // Naar buiten toe nooit deelbaar cachen: het antwoord hoort bij een ingelogde bezoeker.
       return new Response(inhoud, {
@@ -310,6 +340,7 @@ const SCHRIJFPADEN = {
   '/ingest/alarm': (env, ctx, data) => ontvangAlarm(env, ctx, data),
   '/ingest/taalmodel': (env, ctx, data) => ontvangModeloordelen(env, data),
   '/ingest/taalmodel/klaar': (env, ctx, data) => modelKlaar(env, ctx, data),
+  '/ingest/leren': (env, ctx, data) => bewaarLeren(env, data),
 };
 
 /** Haalt een leesantwoord op via de gecachete ingang, of rechtstreeks als die er niet is. */
@@ -1329,7 +1360,9 @@ async function koppelstof(env, url) {
       `SELECT a.id, a.titel, a.url, a.sectie, a.uitgever, a.eerste_gezien,
               k.eigen_id AS vorige_eigen_id, k.oordeel AS vorig_oordeel, k.score AS vorige_score,
               m.oordeel AS model_oordeel, m.eigen_id AS model_eigen_id, m.gezien AS model_gezien,
-              m.bijgewerkt AS model_bijgewerkt
+              m.bijgewerkt AS model_bijgewerkt,
+              (SELECT json_group_object(r.eigen_id, r.antwoord) FROM redactieoordelen r
+               WHERE r.regio = ?1 AND r.artikel_id = a.id) AS redactie
        FROM artikelen a
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        LEFT JOIN modeloordelen m ON m.artikel_id = a.id AND m.regio = ?1
@@ -1349,10 +1382,10 @@ async function koppelstof(env, url) {
       .bind(regio, urenGeleden(KOPPEL_UREN), nevensites(regio)),
   ]);
   return antwoord({
-    regio, concurrent: concurrent.results, eigen: eigen.results,
+    regio, concurrent: concurrent.results.map(metAfgewezen), eigen: eigen.results,
     // Verhalen in de lijst van een nevensite, en welke sites dat zijn: die worden alleen met de
     // artikelen van de hoofdsite vergeleken
-    neven: neven.results, nevensites: JSON.parse(nevensites(regio)),
+    neven: neven.results.map(metAfgewezen), nevensites: JSON.parse(nevensites(regio)),
   });
 }
 
@@ -1426,6 +1459,195 @@ async function ontvangModeloordelen(env, data) {
     ).bind(JSON.stringify(rijen), regio, isoZonderMillis(new Date())).run();
   }
   return antwoord({ ok: true, opgeslagen: rijen.length });
+}
+
+/* ───────────────────────── twijfelgevallen: wat de redactie ervan vindt ─────────────────────────
+ *
+ * Een redacteur zegt van een verhaal van een concurrent en een artikel van ons of het hetzelfde
+ * nieuws is. Dat antwoord gaat boven koppelen.py en boven het taalmodel. Het staat meteen op de site:
+ * de Worker legt het over de bewaarde lijsten heen (metRedactie), zonder de cache te legen. Bij de
+ * volgende ronde rekent de scraper ermee verder. De koppen gaan mee, zodat de paren als voorbeeld en
+ * als meting blijven dienen als de artikelen zelf zijn opgeruimd (taalmodel.py, `leer`).
+ */
+
+/** Een artikel van ons bij een geplakt adres. Vergelijkt op site en pad: zonder www, ? en #. */
+async function eigenBijAdres(env, regio, adres) {
+  const delen = (ruw) => {
+    try {
+      const u = new URL(ruw);
+      return { site: u.hostname.replace(/^www\./, ''), pad: u.pathname.replace(/\/+$/, '') };
+    } catch { return null; }
+  };
+  const zoek = delen(alleenWeb(adres));
+  if (!zoek || zoek.pad.length < 2) return null;
+  const rijen = await env.DB.prepare(
+    `SELECT id, url FROM eigen_artikelen WHERE regio = ?1 AND instr(url, ?2) > 0
+     ORDER BY laatste_gezien DESC LIMIT 20`,
+  ).bind(regio, zoek.pad).all();
+  return rijen.results.find((r) => {
+    const d = delen(r.url);
+    return d && d.site === zoek.site && d.pad === zoek.pad;
+  })?.id ?? null;
+}
+
+/** Bewaart één antwoord; zonder `antwoord` wordt het weggehaald. Geeft de nieuwe stand terug. */
+async function bewaarOordeel(env, wie, regio, data) {
+  const heel = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+  const artikelId = heel(data.artikel_id);
+  const weg = data.antwoord === null;
+  if (!artikelId || (!weg && !ANTWOORDEN.has(data.antwoord))) return fout(400, 'Er ontbreekt een verhaal of een antwoord.');
+  const eigenId = heel(data.eigen_id) ?? await eigenBijAdres(env, regio, data.eigen_url);
+  if (!eigenId) {
+    return fout(404, 'Dit adres staat niet bij onze artikelen van de laatste weken. Plak de link van het artikel op onze eigen site.');
+  }
+  const db = env.DB;
+  if (weg) {
+    await db.prepare('DELETE FROM redactieoordelen WHERE regio = ?1 AND artikel_id = ?2 AND eigen_id = ?3')
+      .bind(regio, artikelId, eigenId).run();
+    return antwoord(await redactieStand(env, regio));
+  }
+  // Wat de site en het model van dit paar vonden gaat mee: zo is te zien waar ze ernaast zaten. Bij
+  // een tweede antwoord op hetzelfde paar blijft dat staan, want dan weet de site het al.
+  const uit = await db.prepare(
+    `INSERT INTO redactieoordelen
+       (regio, artikel_id, eigen_id, antwoord, titel, eigen_titel, eigen_intro, was, model, rol, bijgewerkt)
+     SELECT ?1, a.id, e.id, ?4, a.titel, e.titel, COALESCE(t.intro, ''),
+            CASE WHEN k.eigen_id = e.id THEN k.oordeel ELSE 'gemist' END,
+            CASE WHEN m.eigen_id = e.id THEN m.oordeel
+                 WHEN EXISTS (SELECT 1 FROM json_each(m.gezien) g WHERE g.value = e.id) THEN 'gemist' END,
+            ?5, ?6
+     FROM artikelen a
+     JOIN eigen_artikelen e ON e.id = ?3 AND e.regio = ?1
+     LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+     LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
+     LEFT JOIN modeloordelen m ON m.artikel_id = a.id AND m.regio = ?1
+     WHERE a.id = ?2
+     ON CONFLICT(regio, artikel_id, eigen_id) DO UPDATE SET
+       antwoord = excluded.antwoord, rol = excluded.rol, bijgewerkt = excluded.bijgewerkt`,
+  ).bind(regio, artikelId, eigenId, data.antwoord, wie.rol, isoZonderMillis(new Date())).run();
+  if (!uit.meta?.changes) return fout(404, 'Dit verhaal is niet meer bewaard.');
+  if (data.antwoord === 'zelfde') {
+    // Er hoort één artikel van ons bij een verhaal: het laatste antwoord geldt
+    await db.prepare(
+      `DELETE FROM redactieoordelen
+       WHERE regio = ?1 AND artikel_id = ?2 AND eigen_id != ?3 AND antwoord = 'zelfde'`,
+    ).bind(regio, artikelId, eigenId).run();
+  }
+  return antwoord(await redactieStand(env, regio));
+}
+
+/** Hoeveel er beoordeeld is, de laatste twintig, en wat de laatste meting met voorbeelden opleverde. */
+async function redactieStand(env, regio) {
+  const [telling, laatste, alle] = await env.DB.batch([
+    env.DB.prepare('SELECT antwoord, COUNT(*) AS n FROM redactieoordelen WHERE regio = ?1 GROUP BY antwoord').bind(regio),
+    env.DB.prepare(
+      `SELECT artikel_id, eigen_id, antwoord, titel, eigen_titel, bijgewerkt
+       FROM redactieoordelen WHERE regio = ?1 ORDER BY bijgewerkt DESC LIMIT 20`,
+    ).bind(regio),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM redactieoordelen WHERE antwoord != 'onbekend'"),
+  ]);
+  const n = Object.fromEntries(telling.results.map((r) => [r.antwoord, r.n]));
+  const leren = await leesMeta(env, 'leren');
+  return {
+    regio,
+    telling: { zelfde: n.zelfde ?? 0, anders: n.anders ?? 0, onbekend: n.onbekend ?? 0 },
+    laatste: laatste.results,
+    // Van alle omroepen samen: daar leert het model van. De voorbeelden zelf gaan niet mee.
+    leren: {
+      bruikbaar: alle.results[0]?.n ?? 0,
+      gemeten_op: leren?.gemeten_op ?? null, aan: Boolean(leren?.aan), getest: leren?.getest ?? 0,
+      zonder: leren?.zonder ?? null, met: leren?.met ?? null,
+    },
+  };
+}
+
+/** De antwoorden van de laatste dagen, om over de lijsten heen te leggen. */
+async function recentBeoordeeld(env, regio) {
+  const rijen = await env.DB.prepare(
+    `SELECT r.artikel_id, r.eigen_id, r.antwoord, e.titel, e.url, e.site_id,
+            COALESCE(e.publicatie_tijd, e.eerste_gezien) AS tijd
+     FROM redactieoordelen r JOIN eigen_artikelen e ON e.id = r.eigen_id
+     WHERE r.regio = ?1 AND r.bijgewerkt >= ?2`,
+  ).bind(regio, dagenGeleden(REDACTIE_DAGEN)).all();
+  return rijen.results;
+}
+
+/** Legt de antwoorden van de redactie over een bewaard antwoord heen. */
+function metRedactie(pad, data, rijen) {
+  const zelfde = new Map();
+  const oordeel = new Map();             // 'verhaal|adres van ons artikel' → antwoord
+  for (const r of rijen) {
+    if (r.antwoord === 'zelfde') {
+      zelfde.set(r.artikel_id, { id: r.eigen_id, titel: r.titel, url: r.url, site_id: r.site_id, tijd: r.tijd });
+    } else oordeel.set(`${r.artikel_id}|${r.url}`, r.antwoord);
+  }
+  // `ids`: de verhalen waar dit over gaat. Bij een onderwerp zijn dat er soms meer.
+  const pas = (o, ids) => {
+    const ja = ids.map((id) => zelfde.get(id)).find(Boolean);
+    if (ja) return { ...o, oordeel: 'gehad', eigen: ja, redactie: 'zelfde' };
+    const antwoorden = o.eigen ? ids.map((id) => oordeel.get(`${id}|${o.eigen.url}`)) : [];
+    if (antwoorden.includes('anders')) {
+      return { ...o, oordeel: 'gemist', eigen: null, redactie: 'anders' };
+    }
+    return antwoorden.includes('onbekend') ? { ...o, redactie: 'onbekend' } : o;
+  };
+  if (pad === '/api/missen') {
+    const neven = (data.neven ?? []).map((v) => pas(v, [v.id])).filter((v) => v.oordeel !== 'gemist');
+    // Een verhaal van de tweede eigen site dat tot nu toe niet gekoppeld was staat nog niet in de lijst
+    const bekend = new Set([...neven, ...(data.verhalen ?? [])].map((v) => v.id));
+    for (const [id, eigen] of zelfde) {
+      if (!bekend.has(id)) neven.push({ id, oordeel: 'gehad', eigen, redactie: 'zelfde' });
+    }
+    return { ...data, verhalen: (data.verhalen ?? []).map((v) => pas(v, [v.id])), neven };
+  }
+  const lijst = (rij) => (rij ?? []).map((o) => pas(o, o.ids ?? []));
+  return pad === '/api/kansen'
+    ? { ...data, kansen: lijst(data.kansen).filter((k) => k.oordeel !== 'gehad') }
+    : { ...data, onderwerpen: lijst(data.onderwerpen) };
+}
+
+/** Voor de koppelstof: wat de redactie afwees heeft het model al "gezien". Wees de redactie juist het
+    artikel af dat het model koos, dan vervalt dat oordeel en kijkt het model opnieuw naar de rest. */
+function metAfgewezen(verhaal) {
+  let antwoorden = {};
+  try { antwoorden = JSON.parse(verhaal.redactie ?? '{}'); } catch { /* geen antwoorden */ }
+  const anders = Object.keys(antwoorden).filter((id) => antwoorden[id] === 'anders').map(Number);
+  if (anders.length === 0) return verhaal;
+  if (anders.includes(verhaal.model_eigen_id)) {
+    return { ...verhaal, model_oordeel: null, model_eigen_id: null, model_gezien: JSON.stringify(anders) };
+  }
+  let gezien = [];
+  try { gezien = JSON.parse(verhaal.model_gezien ?? '[]'); } catch { /* blijft leeg */ }
+  return { ...verhaal, model_gezien: JSON.stringify([...new Set([...gezien, ...anders])]) };
+}
+
+/** Wat taalmodel.py nodig heeft om te leren: de beoordeelde paren, en de stand van de vorige keer. */
+async function voorbeelden(env) {
+  const rijen = await env.DB.prepare(
+    `SELECT regio, artikel_id, eigen_id, antwoord, titel, eigen_titel, eigen_intro, was, bijgewerkt
+     FROM redactieoordelen WHERE antwoord != 'onbekend' ORDER BY bijgewerkt DESC LIMIT ${VOORBEELDEN_MAX}`,
+  ).all();
+  return antwoord({ paren: rijen.results, leren: await leesMeta(env, 'leren') });
+}
+
+/** De uitkomst van een meting: helpen de voorbeelden, en zo ja welke gaan er mee met de opdracht? */
+async function bewaarLeren(env, data) {
+  const getal = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
+  const score = (s) => (s ? { goed: getal(s.goed), fout: getal(s.fout) } : null);
+  const paren = (Array.isArray(data.voorbeelden) ? data.voorbeelden : []).slice(0, 12)
+    .map((v) => ({
+      titel: tekst(v?.titel, 300), eigen_titel: tekst(v?.eigen_titel, 300),
+      eigen_intro: tekst(v?.eigen_intro, 400) ?? '', antwoord: v?.antwoord,
+    }))
+    .filter((v) => v.titel && v.eigen_titel && (v.antwoord === 'zelfde' || v.antwoord === 'anders'));
+  await zetMeta(env, 'leren', {
+    gemeten_op: isoZonderMillis(new Date()),
+    paren: getal(data.paren), getest: getal(data.getest),
+    zonder: score(data.zonder), met: score(data.met),
+    aan: data.aan === true && paren.length > 0,
+    voorbeelden: paren,
+  });
+  return antwoord({ ok: true });
 }
 
 /** Na de laatste vraag: onthouden of het model antwoordde (voor het alarm) en de cache leegmaken. */
@@ -2275,14 +2497,16 @@ async function missen(env, url) {
        SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien,
               r.bronnen, r.beste, r.laatste, r.namen, r.nu,
               k.score, k.oordeel, m.oordeel AS model_oordeel,
-              e.titel AS eigen_titel, e.url AS eigen_url, e.site_id AS eigen_site,
-              COALESCE(e.publicatie_tijd, e.eerste_gezien) AS eigen_tijd
+              e.id AS eigen_id, e.titel AS eigen_titel, e.url AS eigen_url, e.site_id AS eigen_site,
+              COALESCE(e.publicatie_tijd, e.eerste_gezien) AS eigen_tijd, substr(t.intro, 1, 400) AS eigen_intro
        FROM recent r
        JOIN artikelen a ON a.id = r.artikel_id
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        LEFT JOIN modeloordelen m ON m.artikel_id = a.id AND m.regio = ?1
          AND m.oordeel = k.oordeel AND (m.oordeel = 'gemist' OR m.eigen_id = k.eigen_id)
        LEFT JOIN eigen_artikelen e ON e.id = k.eigen_id
+       -- Het begin van ons artikel, alleen bij twijfel: daar moet een mens kijken
+       LEFT JOIN eigen_tekst t ON k.oordeel = 'twijfel' AND t.sleutel = e.sleutel
        ORDER BY r.nu DESC, r.bronnen DESC, r.beste, a.eerste_gezien DESC
        LIMIT 500`,
     ).bind(regio, vanaf),
@@ -2292,9 +2516,12 @@ async function missen(env, url) {
     ).bind(regio),
     db.prepare('SELECT waarde FROM meta WHERE sleutel = ?1').bind(`gekoppeld_${regio}`),
     db.prepare(
-      `SELECT k.artikel_id AS id, k.oordeel, e.titel, e.url, e.site_id,
-              COALESCE(e.publicatie_tijd, e.eerste_gezien) AS tijd
+      `SELECT k.artikel_id AS id, k.oordeel, a.titel AS kop, a.url AS adres, a.eerste_gezien AS sinds,
+              e.id AS eigen_id, e.titel, e.url, e.site_id,
+              COALESCE(e.publicatie_tijd, e.eerste_gezien) AS tijd, substr(t.intro, 1, 400) AS intro
        FROM oordelen k JOIN eigen_artikelen e ON e.id = k.eigen_id
+       JOIN artikelen a ON a.id = k.artikel_id
+       LEFT JOIN eigen_tekst t ON k.oordeel = 'twijfel' AND t.sleutel = e.sleutel
        WHERE k.regio = ?1 AND k.oordeel != 'gemist' AND k.artikel_id IN (
          SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND s.site_id IN (SELECT value FROM json_each(?3)) AND ${t}.tijdstip >= ?2`)} m)`,
     ).bind(regio, vanaf, nevensites(regio)),
@@ -2309,7 +2536,9 @@ async function missen(env, url) {
     gekoppeld_op: gekoppeldOp,
     eigen_sites: eigen.results,
     // Verhalen in de lijst van een nevensite (Den Haag FM, AT5) die de hoofdsite ook heeft
-    neven: neven.results.map(({ id, oordeel, ...artikel }) => ({ id, oordeel, eigen: artikel })),
+    neven: neven.results.map(({ id, oordeel, kop, adres, sinds, eigen_id, ...artikel }) => ({
+      id, oordeel, titel: kop, url: adres, eerste_gezien: sinds, eigen: { id: eigen_id, ...artikel },
+    })),
     verhalen: verhalen.results.map((v) => ({
       id: v.id, titel: v.titel, url: v.url, premium: v.premium === 1, sectie: v.sectie,
       uitgever: v.uitgever, eerste_gezien: v.eerste_gezien,
@@ -2320,7 +2549,7 @@ async function missen(env, url) {
       // Dit oordeel komt van het taalmodel; `score` is dan een vast getal en geen gelijkenis
       taalmodel: Boolean(v.model_oordeel),
       eigen: v.eigen_url
-        ? { titel: v.eigen_titel, url: v.eigen_url, site_id: v.eigen_site, tijd: v.eigen_tijd }
+        ? { id: v.eigen_id, titel: v.eigen_titel, url: v.eigen_url, site_id: v.eigen_site, tijd: v.eigen_tijd, intro: v.eigen_intro ?? null }
         : null,
     })),
   }, 200, CACHE_KOPPEN);

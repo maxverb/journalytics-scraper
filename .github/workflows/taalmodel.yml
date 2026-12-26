@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       delen: ${{ steps.plan.outputs.delen }}
+      leren: ${{ steps.plan.outputs.leren }}
     steps:
       - &checkout
         uses: actions/checkout@v6
@@ -81,7 +82,8 @@ jobs:
       - *checkout
       # Vaste versies met controlegetal. Deze stap staat vóór die met de sleutels: het programma dat
       # het model draait krijgt ze niet te zien.
-      - name: Start het model
+      - &model
+        name: Start het model
         env:
           LLAMA: https://github.com/ggml-org/llama.cpp/releases/download/b13718/llama-b13718-bin-ubuntu-x64.tar.gz
           LLAMA_SHA: 0aeb71e7a2227da4e52ce64b9af50a5eb7d232730f846cd3d586392cbd50e0ff
@@ -114,3 +116,20 @@ jobs:
       - *installeer
       - name: De lijsten op de site bijwerken
         run: python taalmodel.py klaar
+
+  # Hooguit eens per week, en pas als er genoeg beoordeeld is (LEER_MIN in taalmodel.py): doet het model
+  # het beter met voorbeelden van de redactie in de opdracht? De koppen komen niet in het logboek.
+  leren:
+    needs: plan
+    if: ${{ needs.plan.outputs.leren == 'ja' }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - *model
+      - *worker
+      - *python
+      - *installeer
+      - name: Meten met en zonder voorbeelden
+        run: python taalmodel.py leer

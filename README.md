@@ -434,6 +434,19 @@ van het model een ander artikel over dezelfde zaak.
 
 De goede antwoorden zijn door Claude bepaald, niet door een redacteur.
 
+**Wat de redactie zegt gaat voor.** Op de site zegt een redacteur of een verhaal en een artikel van ons
+hetzelfde nieuws zijn. Dat antwoord (tabel `redactieoordelen`) gaat boven de regels en boven het model, en
+is meteen te zien: de Worker legt het over de bewaarde lijsten heen (`metRedactie`). Wees de redactie het
+artikel af dat het model koos, dan kijkt het model nog eens naar de andere kandidaten.
+
+**Leren van die antwoorden.** Het model wordt niet getraind. Zijn er veertig bruikbare antwoorden, van alle
+omroepen samen, dan meet `python taalmodel.py leer` hoe vaak het model het goed heeft op beoordeelde paren,
+zonder en met zes ervan als voorbeeld in de opdracht. Die zes doen niet mee in de test. Alleen als er met
+voorbeelden niet meer fouten zijn en het ook echt beter gaat, gaan ze voortaan mee. Dat gebeurt hooguit eens per week,
+op een eigen machine in dezelfde workflow, en kan de voorbeelden er ook weer uit halen. De test bestaat
+vooral uit twijfelgevallen, dus de uitkomst zegt niet hoe goed "hebben wij ook" in het algemeen is. De koppen
+blijven in de database en komen niet in deze repo of in het logboek.
+
 **Het mag niets kosten.** Voor een openbare repo zijn de standaardmachines van GitHub gratis en is er
 geen daglimiet. Een verhaal kost ongeveer een halve minuut. Het werk wordt verdeeld over hooguit
 acht machines tegelijk (`DELEN_MAX`); elke machine haalt eerst het model op (14 GB, anderhalve
