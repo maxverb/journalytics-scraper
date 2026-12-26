@@ -1,0 +1,38 @@
+name: Proef gratis model
+# Alleen op deze proefbranch: meet of een open taalmodel op een gratis machine van GitHub draait.
+on:
+  push:
+    branches: [claude/proef-gratis-model]
+permissions:
+  contents: read
+jobs:
+  snelheid:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {naam: 26b-qat, machine: ubuntu-24.04, arch: x64, repo: unsloth/gemma-4-26B-A4B-it-qat-GGUF, zoek: 'UD-Q4_K_XL.gguf'}
+          - {naam: 26b-qat-arm, machine: ubuntu-24.04-arm, arch: arm64, repo: unsloth/gemma-4-26B-A4B-it-qat-GGUF, zoek: 'UD-Q4_K_XL.gguf'}
+          - {naam: 26b-q3, machine: ubuntu-24.04, arch: x64, repo: bartowski/google_gemma-4-26B-A4B-it-GGUF, zoek: 'Q3_K_M.gguf'}
+          - {naam: 12b-qat, machine: ubuntu-24.04, arch: x64, repo: unsloth/gemma-4-12b-it-qat-GGUF, zoek: 'Q4_K_XL.gguf'}
+    name: ${{ matrix.naam }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - name: Model en server
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"; free -g | sed -n 2p; df -h / /mnt | cat
+          gh release download -R ggml-org/llama.cpp -p 'llama-*-bin-ubuntu-${{ matrix.arch }}.tar.gz' -O llama.tgz || gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name' | grep ubuntu
+          mkdir llama && tar xzf llama.tgz -C llama; find llama -name llama-server
+          bestand=$(curl -s "https://huggingface.co/api/models/${{ matrix.repo }}" | jq -r '.siblings[].rfilename' | grep '${{ matrix.zoek }}' | grep -v -i mmproj | head -1); echo "$bestand"
+          time curl -sSL -o model.gguf "https://huggingface.co/${{ matrix.repo }}/resolve/main/$bestand"; ls -la model.gguf
+      - name: Meten
+        run: |
+          s=$(find llama -name llama-server | head -1)
+          "$s" -m model.gguf -c 4096 -np 1 -t 4 --no-repack --jinja --port 8080 > server.log 2>&1 &
+          for i in $(seq 120); do curl -sf localhost:8080/health >/dev/null && break; sleep 3; done
+          curl -sf localhost:8080/health || tail -30 server.log
+          python3 proef/snelheid.py; free -m | sed -n 2,3p
