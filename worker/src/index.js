@@ -48,7 +48,8 @@
  * binnen; het oordeel van de koppelaar is daarom per artikel én per regio.
  *
  * Elke nacht (cron) worden rijen ouder dan BEWAAR_DAGEN weggegooid en de patronen herberekend.
- * Elke tien minuten (cron) kijkt de bewaker of het tijd is voor een nieuwe ronde (bewaakRondes)
+ * Elke vijf minuten (cron) start de Worker overdag de snelle vergelijking (startSnel).
+ * Elke tien minuten kijkt de bewaker of het tijd is voor een nieuwe ronde (bewaakRondes)
  * en of er iets mis is dat gemeld moet worden (bewaakAlarm, alarm.js).
  */
 
@@ -185,6 +186,12 @@ const binnen = {
         return antwoord({ werk: (await leesMeta(env, `modelwerk_${deel}`)) ?? [] });
       }
 
+      if (pad === '/ingest/snel' && request.method === 'GET') {
+        const geweigerd = await controleerScraper(request, env);
+        if (geweigerd) return geweigerd;
+        return await leesSnel(env, url);
+      }
+
       if (pad === '/ingest/voorbeelden') {
         if (request.method !== 'GET') return fout(405, 'Gebruik GET.');
         const geweigerd = await controleerScraper(request, env);
@@ -302,8 +309,12 @@ const binnen = {
           paren: data.paren.filter((p) => magMissers(wie, p.regio) && !klaar.has(`${p.regio}|${p.id}|${p.eigen.id}`)),
         });
       } else if (MET_OORDEEL.has(pad) && gelezen.ok) {
-        const rijen = await recentBeoordeeld(env, gevraagd);
-        if (rijen.length > 0) inhoud = JSON.stringify(metRedactie(pad, await gelezen.json(), rijen));
+        const [rijen, snel] = await Promise.all([
+          recentBeoordeeld(env, gevraagd), leesMeta(env, `snel_${gevraagd}`),
+        ]);
+        if (rijen.length > 0 || snel?.gehad?.length > 0) {
+          inhoud = JSON.stringify(metRedactie(pad, metSnel(pad, await gelezen.json(), snel?.gehad ?? []), rijen));
+        }
       }
       // Naar buiten toe nooit deelbaar cachen: het antwoord hoort bij een ingelogde bezoeker.
       return new Response(inhoud, {
@@ -323,10 +334,12 @@ const binnen = {
   },
 
   async scheduled(controller, env, ctx) {
-    // Twee klokken (wrangler.toml): elke tien minuten de bewaker die rondes start, en één keer
-    // per nacht het opschonen.
+    // Twee klokken (wrangler.toml): elke vijf minuten het startsein voor de snelle vergelijking en om
+    // de andere keer de bewaker die rondes start, en één keer per nacht het opschonen.
     const geteld = metTeller(env);
-    if (controller.cron === BEWAKER_CRON) {
+    if (controller.cron === KLOK_CRON) {
+      ctx.waitUntil(startSnel(env, controller.scheduledTime).catch((e) => console.error(e)));
+      if (new Date(controller.scheduledTime).getUTCMinutes() % 10 >= 5) return;
       // Eerst rondes starten, dan kijken of er iets te melden is. Het een mag het ander niet breken.
       ctx.waitUntil((async () => {
         let geprobeerd = false;
@@ -360,6 +373,9 @@ const SCHRIJFPADEN = {
   '/ingest/taalmodel': (env, ctx, data) => ontvangModeloordelen(env, data),
   '/ingest/taalmodel/werk': (env, ctx, data) => bewaarModelwerk(env, data),
   '/ingest/taalmodel/klaar': (env, ctx, data) => modelKlaar(env, ctx, data),
+  '/ingest/snelstof': (env, ctx, data) => bewaarSnelstof(env, data),
+  '/ingest/snel': (env, ctx, data) => ontvangSnel(env, data),
+  '/ingest/snel/klaar': (env, ctx, data) => snelKlaar(env, data),
   '/ingest/leren': (env, ctx, data) => bewaarLeren(env, data),
 };
 
@@ -531,6 +547,7 @@ async function zetMeta(env, sleutel, waarde) {
  *   bewaker   de controle van het alarm, twee keer per uur
  *   nacht     het opschonen
  *   taalmodel wat de stap met het taalmodel na een ronde kostte
+ *   snel      de vergelijking tussen twee rondes, als er iets nieuws van ons was
  * Niet meegeteld: een ronde die halverwege afbreekt en verzoeken die bijna niets kosten. Het
  * getal van Cloudflare zelf staat in het dashboard, bij de database onder Metrics.
  */
@@ -541,7 +558,7 @@ const TELLING_DAGEN = 10;
 // Een verzoek van de site dat minder kost dan dit wordt niet bijgeschreven: het bijschrijven
 // zelf kost ook een rij
 const TELLING_DREMPEL = 50;
-const TELLING_SOORTEN = ['scraper', 'site', 'bewaker', 'nacht', 'taalmodel'];
+const TELLING_SOORTEN = ['scraper', 'site', 'bewaker', 'nacht', 'taalmodel', 'snel'];
 
 /**
  * Dezelfde omgeving, met een database die bijhoudt hoeveel rijen dit verzoek las en schreef.
@@ -1743,6 +1760,86 @@ async function modelKlaar(env, ctx, data) {
   return antwoord({ ok: true });
 }
 
+/* ───────────────────────── tussen twee rondes: snel "Hebben we" ─────────────────────────
+ *
+ * Een ronde en het taalmodel bewaren per regio wat er voor het vergelijken nodig is, ingepakt in één
+ * rij (`snelstof_<regio>`). snel.py vergelijkt daar elke vijf minuten onze nieuwste artikelen mee en
+ * stuurt terug welke verhalen wij nu ook hebben (`snel_<regio>`). De Worker legt dat over de bewaarde
+ * lijsten heen, net als de antwoorden van de redactie. Zo hoeft de cache niet leeg, en kost het per
+ * keer een paar rijen in plaats van tienduizenden.
+ */
+
+const SNELSTOF_MAX = 1900000;            // een rij van D1 mag hooguit 2 MB zijn
+
+async function bewaarSnelstof(env, data) {
+  const regio = tekst(data.regio, 20);
+  if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  if (typeof data.stof !== 'string' || !data.stof || data.stof.length > SNELSTOF_MAX) {
+    return fout(400, 'stof ontbreekt of is te groot.');
+  }
+  await zetMeta(env, `snelstof_${regio}`, { op: isoZonderMillis(new Date()), stof: data.stof });
+  return antwoord({ ok: true });
+}
+
+async function leesSnel(env, url) {
+  const regio = url.searchParams.get('regio') || '';
+  if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const [bewaard, stand] = await Promise.all([leesMeta(env, `snelstof_${regio}`), leesMeta(env, `snel_${regio}`)]);
+  return antwoord({ op: bewaard?.op ?? null, stof: bewaard?.stof ?? null, stand });
+}
+
+/** Bewaart wat snel.py vond. `gedaan` en `teksten` zijn voor snel.py zelf, `gehad` is voor de site. */
+async function ontvangSnel(env, data) {
+  const regio = tekst(data.regio, 20);
+  if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const stand = data.stand ?? {};
+  if (!RONDE_PATROON.test(stand.op ?? '') || !RONDE_PATROON.test(stand.stof_op ?? '')) return fout(400, 'op ontbreekt.');
+  const kaart = (ruw) => Object.fromEntries(Object.entries(ruw && typeof ruw === 'object' ? ruw : {}).slice(0, 400)
+    .map(([adres, waarde]) => [alleenWeb(adres), tekst(waarde, 500)]).filter(([adres, waarde]) => adres && waarde));
+  const gehad = (Array.isArray(stand.gehad) ? stand.gehad : []).slice(0, 500).map((g) => ({
+    id: Number.parseInt(g?.id, 10),
+    op: RONDE_PATROON.test(g?.op ?? '') ? g.op : null,
+    eigen: {
+      titel: tekst(g?.eigen?.titel, 500), url: alleenWeb(g?.eigen?.url), site_id: tekst(g?.eigen?.site_id, 80),
+      tijd: RONDE_PATROON.test(g?.eigen?.tijd ?? '') ? g.eigen.tijd : null,
+    },
+  })).filter((g) => g.id > 0 && g.op && g.eigen.titel && g.eigen.url);
+  await zetMeta(env, `snel_${regio}`, {
+    op: stand.op, stof_op: stand.stof_op, gehad, gedaan: kaart(stand.gedaan), teksten: kaart(stand.teksten),
+  });
+  return antwoord({ ok: true, gehad: gehad.length });
+}
+
+async function snelKlaar(env, data) {
+  const getal = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
+  await telDag(env, 'snel', getal(data.rijen_gelezen), getal(data.rijen_geschreven) + 1);
+  return antwoord({ ok: true });
+}
+
+/** Legt de vinkjes van na de laatste ronde over een bewaard antwoord heen. Is het antwoord later
+    berekend dan het vinkje, dan wist de ronde (of het taalmodel) het zelf al en telt dat oordeel. */
+function metSnel(pad, data, gehad) {
+  const berekend = (pad === '/api/missen' ? data.gekoppeld_op : data.berekend) ?? '';
+  const erbij = new Map(gehad.filter((g) => g.op > berekend).map((g) => [g.id, g.eigen]));
+  if (erbij.size === 0) return data;
+  const pas = (o, ids) => {
+    const eigen = o.oordeel === 'gehad' ? null : ids.map((id) => erbij.get(id)).find(Boolean);
+    return eigen ? { ...o, oordeel: 'gehad', eigen, score: null, taalmodel: false } : o;
+  };
+  if (pad === '/api/missen') {
+    const verhalen = (data.verhalen ?? []).map((v) => pas(v, [v.id]));
+    const neven = (data.neven ?? []).map((v) => pas(v, [v.id]));
+    // Een verhaal van de tweede eigen site dat nog niet gekoppeld was staat nog niet in de lijst
+    const bekend = new Set([...verhalen, ...neven].map((v) => v.id));
+    for (const [id, eigen] of erbij) if (!bekend.has(id)) neven.push({ id, oordeel: 'gehad', eigen });
+    return { ...data, verhalen, neven };
+  }
+  const lijst = (rij) => (rij ?? []).map((o) => pas(o, o.ids ?? []));
+  return pad === '/api/kansen'
+    ? { ...data, kansen: lijst(data.kansen).filter((k) => k.oordeel !== 'gehad') }
+    : { ...data, onderwerpen: lijst(data.onderwerpen) };
+}
+
 /* ───────────────────────── de kansenlijst ───────────────────────── */
 
 /**
@@ -1866,7 +1963,28 @@ async function onderwerpen(env, url) {
  * Nodig: het secret START_TOKEN (een GitHub-sleutel die alleen in deze repo Actions mag starten)
  * en de variabele START_REPO; uitrollen.yml zet beide. Zonder sleutel doet de bewaker niets.
  */
-const BEWAKER_CRON = '*/10 * * * *';
+const KLOK_CRON = '*/5 * * * *';
+
+/** Laat GitHub de workflow snel.yml draaien (snel.py), behalve in de nachtpauze. Er wordt niets
+    bijgehouden: gaat het een keer mis, dan volgt over vijf minuten de volgende. */
+async function startSnel(env, moment) {
+  if (!env.START_TOKEN || !env.START_REPO || inNachtpauze(moment)) return;
+  const r = await fetch(
+    `${env.START_API || 'https://api.github.com'}/repos/${env.START_REPO}/actions/workflows/snel.yml/dispatches`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.START_TOKEN}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'journalytics-worker',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ref: 'main' }),
+    },
+  );
+  if (!r.ok) console.error(`Snelle vergelijking starten mislukt: GitHub gaf ${r.status}`);
+}
 
 async function bewaakRondes(env, ctx, moment) {
   if (!env.START_TOKEN || !env.START_REPO) return;

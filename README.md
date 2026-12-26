@@ -207,6 +207,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`.
+- `snel.py`: zet tussen twee rondes door "Hebben we" bij verhalen, een paar minuten na publicatie.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
@@ -216,7 +217,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), het
   alarm (`src/alarm.js`), de regio's (`src/regios.json`), de tabellen (`schema.sql`) en de
   instellingen.
-- `.github/workflows/`: `scrapen.yml` (het schema), `taalmodel.yml` (het taalmodel, na elke ronde), `uitrollen.yml` (zet Worker en database klaar),
+- `.github/workflows/`: `scrapen.yml` (het schema), `taalmodel.yml` (het taalmodel, na elke ronde), `snel.yml` (elke vijf minuten, zie *Hebben we binnen een paar minuten*), `uitrollen.yml` (zet Worker en database klaar),
   `bewaking.yml` (het alarm: mislukt met opzet als er iets te melden is, zodat GitHub mailt) en
   `proefronde.yml` (probeert nieuwe bronnen bij een pull request, zonder iets op te slaan).
 
@@ -252,7 +253,7 @@ wachtwoorden, trekt ze in en zet het gedeelde uit. In de database staat van elk 
 een gezouten afdruk, in de tabel `meta` onder `toegang`. Zie *Wie mag wat* in `worker/src/index.js`.
 
 Schrijven kan alleen de scraper, met zijn eigen wachtwoord: `POST /ingest`, `POST /ingest/klaar`,
-`POST /ingest/eigen`, `GET /ingest/koppelstof`, `POST /ingest/koppelingen`, `POST /ingest/uit` en,
+`POST /ingest/eigen`, `POST /ingest/snelstof`, `GET` en `POST /ingest/snel`, `GET /ingest/koppelstof`, `POST /ingest/koppelingen`, `POST /ingest/uit` en,
 voor het archief, `GET` en `POST /ingest/archief`.
 
 **Gebruik van de site.** De site meldt één keer per dag per apparaat dat hij gebruikt is
@@ -468,6 +469,27 @@ halve dag, dan komt er een melding van het alarm.
 `JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
 eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
 oordeel van het model een vaste gelijkenis (0,9 of 0,4).
+
+### Hebben we binnen een paar minuten
+
+Een ronde loopt om de twee uur, dus zonder meer staat "Hebben we" er pas uren nadat wij een verhaal
+publiceren. Daarom start de klok van Cloudflare elke vijf minuten, behalve in de nachtpauze, de workflow
+`snel.yml`. Die haalt de feeds van onze eigen sites op (`snel.py`). Staat er iets nieuws in, dan
+vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de regels van `koppelen.py`.
+
+- **Alleen een zekere match** wordt doorgegeven. Twijfel, "niet bij ons" en verhalen die de regels niet
+  herkennen volgen bij de volgende ronde en het taalmodel.
+- **Weinig rijen.** Een ronde en het taalmodel bewaren per regio de grondstof voor de koppelaar ingepakt
+  in één rij (`snelstof_<regio>` in `meta`). Is er niets nieuws, dan leest een run ongeveer 26 rijen en
+  schrijft hij niets.
+- **De cache blijft staan.** De vinkjes staan in `snel_<regio>` en de Worker legt ze over de bewaarde
+  lijsten heen (`metSnel`), net als de antwoorden van de redactie, die er weer boven gaan. Een vinkje
+  vervalt zodra een latere ronde of het taalmodel over het verhaal geoordeeld heeft.
+- De lijsten van de concurrenten worden hierdoor niet vaker opgehaald.
+
+Gaat er iets mis, dan blijft de run groen (GitHub zou anders elke vijf minuten mailen) en staat er een
+waarschuwing in het logboek; bij de volgende ronde komt het vinkje er alsnog. Uitzetten: maak de variabele
+`JL_SNEL` met de waarde `uit`.
 
 ## Gelezen en geschreven rijen: de krapste grens
 

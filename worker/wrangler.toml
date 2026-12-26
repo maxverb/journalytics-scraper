@@ -5,8 +5,9 @@ workers_dev = true
 
 # Elke nacht om 03:23 UTC ruimt de Worker alles op wat ouder is dan BEWAAR_DAGEN.
 [triggers]
-# 03:23 UTC: opschonen en patronen. Elke tien minuten: de bewaker die rondes start (bewaakRondes).
-crons = ["23 3 * * *", "*/10 * * * *"]
+# 03:23 UTC: opschonen en patronen. Elke vijf minuten: het startsein voor de snelle vergelijking
+# (startSnel), en om de andere keer de bewaker die rondes start (bewaakRondes).
+crons = ["23 3 * * *", "*/5 * * * *"]
 
 [vars]
 BEWAAR_DAGEN = "30"

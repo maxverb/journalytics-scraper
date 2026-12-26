@@ -554,6 +554,7 @@ def vraag(deel, delen):
 
 def rond_af():
     """Stap 3: de oordelen samenvoegen met die van koppelen.py en de lijsten op de site bijwerken."""
+    import snel         # hier, want snel.py gebruikt dit bestand
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
     regels_verslag, beoordeeld, sinds = [], 0, datetime.now(timezone.utc) - timedelta(hours=2)
     stoffen = _stoffen()
@@ -563,12 +564,15 @@ def rond_af():
         concurrent, _, regels = groepen[0]
         uitkomst = voeg_samen(regio, concurrent, regels)
         anders = gewijzigd(concurrent, uitkomst)
+        uitkomsten = [uitkomst]
         for neven, _, regels_neven in groepen[1:]:
-            anders += gewijzigd(neven, voeg_samen(regio, neven, regels_neven))
+            uitkomsten.append(voeg_samen(regio, neven, regels_neven))
+            anders += gewijzigd(neven, uitkomsten[-1])
         if anders:
             opslag.stuur_koppelingen(regio, anders)
             uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik, gewichten_uit=concurrent)
             opslag.stuur_kansen(regio, uit['kansen'], uit['onderwerpen'], uit['alle'])
+        snel.bewaar(regio, [(a, e) for a, e, _ in groepen], uitkomsten)
         voor, na = (Counter(k['oordeel'] for k in lijst) for lijst in (regels, uitkomst))
         regels_verslag.append(
             f"{regio}: {na['gehad']} hebben wij ook, {na['twijfel']} twijfel, {na['gemist']} niet bij ons "

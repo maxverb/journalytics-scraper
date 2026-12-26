@@ -315,6 +315,13 @@ Het model draait op de gratis machines van GitHub, zonder daglimiet. Dat is grat
 openbaar is; maak je hem besloten, zet het model dan eerst uit. Hoeveel verhalen het beoordeelde en
 hoeveel er nog wachten staat in het verslag van de workflow *Taalmodel* onder *Actions*.
 
+## Snel "Hebben we" uit- of aanzetten
+
+Elke vijf minuten kijkt de workflow *Snel hebben we* of er op onze eigen sites iets nieuws staat, en zet
+hij het vinkje bij een verhaal dat wij nu ook hebben (zie `README.md`). Hij gebruikt dezelfde sleutel als
+het starten van de rondes, dus zonder die sleutel doet hij niets. Uitzetten: maak op dezelfde plek de
+variabele `JL_SNEL` met de waarde `uit`. Onder *Actions* staan per dag ruim tweehonderd korte runs; dat hoort zo.
+
 ## Een regio erbij
 
 De regio's staan op één plek: `worker/src/regios.json`. De scraper leest dat bestand (`regios.py`),
