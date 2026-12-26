@@ -6,18 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  snelheid:
+  meten:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {naam: 26b-qat, machine: ubuntu-24.04, arch: x64, repo: unsloth/gemma-4-26B-A4B-it-qat-GGUF, zoek: 'UD-Q4_K_XL.gguf'}
-          - {naam: 26b-qat-arm, machine: ubuntu-24.04-arm, arch: arm64, repo: unsloth/gemma-4-26B-A4B-it-qat-GGUF, zoek: 'UD-Q4_K_XL.gguf'}
-          - {naam: 26b-q3, machine: ubuntu-24.04, arch: x64, repo: bartowski/google_gemma-4-26B-A4B-it-GGUF, zoek: 'Q3_K_M.gguf'}
-          - {naam: 12b-qat, machine: ubuntu-24.04, arch: x64, repo: unsloth/gemma-4-12b-it-qat-GGUF, zoek: 'Q4_K_XL.gguf'}
-    name: ${{ matrix.naam }}
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 30
+        deel: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
@@ -26,16 +21,21 @@ jobs:
         run: |
           lscpu | grep -E "Model name|^CPU\(s\)"; free -g | sed -n 2p; df -h / /mnt | cat
           gh api 'repos/ggml-org/llama.cpp/releases?per_page=5' --jq '.[].assets[]|[.name,.browser_download_url]|@tsv' > assets.txt
-          url=$(grep -E 'llama-b[0-9]+-bin-ubuntu-${{ matrix.arch }}\.(tar\.gz|zip)' assets.txt | head -1 | cut -f2)
+          url=$(grep -E 'llama-b[0-9]+-bin-ubuntu-x64\.(tar\.gz|zip)' assets.txt | head -1 | cut -f2)
           [ -n "$url" ] || { cut -f1 assets.txt | grep -i -E 'linux|ubuntu' | head -30; exit 1; }
           echo "$url"; curl -sSL -o llama.tgz "$url"
           mkdir llama && tar xzf llama.tgz -C llama; find llama -name llama-server
-          bestand=$(curl -s "https://huggingface.co/api/models/${{ matrix.repo }}" | jq -r '.siblings[].rfilename' | grep '${{ matrix.zoek }}' | grep -v -i mmproj | head -1); echo "$bestand"
-          time curl -sSL -o model.gguf "https://huggingface.co/${{ matrix.repo }}/resolve/main/$bestand"; ls -la model.gguf
+          bestand=$(curl -s "https://huggingface.co/api/models/unsloth/gemma-4-26B-A4B-it-qat-GGUF" | jq -r '.siblings[].rfilename' | grep 'UD-Q4_K_XL.gguf' | grep -v -i mmproj | head -1); echo "$bestand"
+          time curl -sSL -o model.gguf "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/main/$bestand"; ls -la model.gguf
       - name: Meten
+        env:
+          SLEUTEL: ${{ secrets.JL_ARCHIEF_TOKEN }}
+          DOEL: ${{ vars.JL_ARCHIEF_REPO }}
         run: |
           s=$(find llama -name llama-server | head -1)
-          "$s" -m model.gguf -c 4096 -np 1 -t 4 --no-repack --jinja --port 8080 > server.log 2>&1 &
+          "$s" -m model.gguf -c 12288 -np 3 -t 4 --no-repack --jinja --port 8080 > server.log 2>&1 &
           for i in $(seq 120); do curl -sf localhost:8080/health >/dev/null && break; sleep 3; done
           curl -sf localhost:8080/health || tail -30 server.log
-          python3 proef/snelheid.py; free -m | sed -n 2,3p
+          [ -n "$SLEUTEL" ] && [ -n "$DOEL" ] || { echo "geen toegang tot de testkoppen"; exit 1; }
+          curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/taken.json?ref=matching-proef"
+          python3 proef/meten.py /tmp/taken.json ${{ matrix.deel }} 14 ronde1; free -m | sed -n 2,3p
