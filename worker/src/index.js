@@ -20,7 +20,8 @@
  *   POST /api/login       { wachtwoord } → { token, geldig_tot, rol, regio }
  *   GET  /api/wie         { rol, regio } van deze inlog
  *   GET, POST /api/beheer de wachtwoorden per omroep, alleen voor de beheerder
- *   GET  /api/oordelen?regio=west     wat de redactie van twijfelgevallen vond, en wat dat oplevert
+ *   GET  /api/twijfel                 de twijfelgevallen van alle omroepen die deze inlog mag zien
+ *   GET  /api/oordelen                wat de redactie ervan vond, en wat dat oplevert
  *   POST /api/oordeel                 { regio, artikel_id, eigen_id of eigen_url, antwoord }
  *
  * Lezen (de site, alleen met een geldige inlog):
@@ -109,6 +110,7 @@ const CORS_KOPPEN = {
 const LEESPADEN = {
   '/api/nu': ['regio'],
   '/api/missen': ['regio'],
+  '/api/twijfel': [],
   '/api/kansen': ['regio'],
   '/api/onderwerpen': ['regio'],
   '/api/gebruikscijfers': [],
@@ -238,12 +240,13 @@ const binnen = {
         if (request.method !== methode) return fout(405, `Gebruik ${methode}.`);
         const wie = await wieIsDit(request, env);
         if (wie.geweigerd) return wie.geweigerd;
-        const data = methode === 'POST' ? await leesJson(request) : { regio: url.searchParams.get('regio') };
+        if (methode === 'GET') return antwoord(await redactieStand(env, wie));
+        const data = await leesJson(request);
         if (!data) return fout(400, 'Ongeldige JSON.');
         const regio = tekst(data.regio, 20);
         if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
         if (!magMissers(wie, regio)) return fout(403, 'Beoordelen kan alleen met het wachtwoord van die omroep.');
-        return methode === 'POST' ? await bewaarOordeel(env, wie, regio, data) : antwoord(await redactieStand(env, regio));
+        return await bewaarOordeel(env, wie, regio, data);
       }
 
       if (pad === '/') {
@@ -281,6 +284,14 @@ const binnen = {
         const data = await gelezen.json();
         inhoud = JSON.stringify({
           ...data, onderwerpen: (data.onderwerpen || []).map((o) => ({ ...o, oordeel: null, eigen: null })),
+        });
+      } else if (pad === '/api/twijfel' && gelezen.ok) {
+        // Alleen de omroepen waar deze inlog over gaat, en zonder wat al beoordeeld is
+        const data = await gelezen.json();
+        const klaar = await alBeoordeeld(env);
+        inhoud = JSON.stringify({
+          ...data,
+          paren: data.paren.filter((p) => magMissers(wie, p.regio) && !klaar.has(`${p.regio}|${p.id}|${p.eigen.id}`)),
         });
       } else if (MET_OORDEEL.has(pad) && gelezen.ok) {
         const rijen = await recentBeoordeeld(env, gevraagd);
@@ -374,6 +385,7 @@ async function leesAntwoord(env, url) {
     switch (url.pathname) {
       case '/api/nu': return await nu(env, url);
       case '/api/missen': return await missen(env, url);
+      case '/api/twijfel': return await twijfel(env);
       case '/api/kansen': return await kansen(env, url);
       case '/api/onderwerpen': return await onderwerpen(env, url);
       case '/api/gebruikscijfers': return json(await gebruikscijfers(env), 200, CACHE_KOPPEN);
@@ -1504,7 +1516,7 @@ async function bewaarOordeel(env, wie, regio, data) {
   if (weg) {
     await db.prepare('DELETE FROM redactieoordelen WHERE regio = ?1 AND artikel_id = ?2 AND eigen_id = ?3')
       .bind(regio, artikelId, eigenId).run();
-    return antwoord(await redactieStand(env, regio));
+    return antwoord(await redactieStand(env, wie));
   }
   // Wat de site en het model van dit paar vonden gaat mee: zo is te zien waar ze ernaast zaten. Bij
   // een tweede antwoord op hetzelfde paar blijft dat staan, want dan weet de site het al.
@@ -1533,23 +1545,57 @@ async function bewaarOordeel(env, wie, regio, data) {
        WHERE regio = ?1 AND artikel_id = ?2 AND eigen_id != ?3 AND antwoord = 'zelfde'`,
     ).bind(regio, artikelId, eigenId).run();
   }
-  return antwoord(await redactieStand(env, regio));
+  return antwoord(await redactieStand(env, wie));
 }
 
-/** Hoeveel er beoordeeld is, de laatste twintig, en wat de laatste meting met voorbeelden opleverde. */
-async function redactieStand(env, regio) {
+/** Welke paren al een antwoord hebben, van alle omroepen: 'regio|verhaal|artikel van ons'. */
+async function alBeoordeeld(env) {
+  const rijen = await env.DB.prepare(
+    'SELECT regio, artikel_id, eigen_id FROM redactieoordelen WHERE bijgewerkt >= ?1',
+  ).bind(dagenGeleden(REDACTIE_DAGEN)).all();
+  return new Set(rijen.results.map((r) => `${r.regio}|${r.artikel_id}|${r.eigen_id}`));
+}
+
+/** Alle twijfelgevallen van alle omroepen, het nieuwste eerst. laatste_gezien van een artikel kan
+    ARTIKEL_VERS_UREN achterlopen, dus er staat soms een verhaal bij dat net uit de lijsten is. */
+async function twijfel(env) {
+  const rijen = await env.DB.prepare(
+    `SELECT k.regio, a.id, a.titel, a.url, a.sectie, a.uitgever, a.eerste_gezien, a.site_id, s.naam AS bron,
+            e.id AS eigen_id, e.titel AS eigen_titel, e.url AS eigen_url, e.site_id AS eigen_site,
+            COALESCE(e.publicatie_tijd, e.eerste_gezien) AS eigen_tijd, substr(t.intro, 1, 400) AS eigen_intro
+     FROM oordelen k
+     JOIN artikelen a ON a.id = k.artikel_id
+     JOIN eigen_artikelen e ON e.id = k.eigen_id
+     LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
+     LEFT JOIN sites s ON s.site_id = a.site_id
+     WHERE k.oordeel = 'twijfel' AND k.bijgewerkt >= ?1 AND a.laatste_gezien >= ?2
+     ORDER BY a.eerste_gezien DESC, a.id DESC LIMIT 1000`,
+  ).bind(dagenGeleden(REDACTIE_DAGEN), urenGeleden(MISSEN_UREN + ARTIKEL_VERS_UREN)).all();
+  const neven = new Set([...REGIOS].flatMap((r) => JSON.parse(nevensites(r))));
+  return json({
+    paren: rijen.results.map((v) => ({
+      regio: v.regio, id: v.id, titel: v.titel, url: v.url, sectie: v.sectie, uitgever: v.uitgever,
+      eerste_gezien: v.eerste_gezien, bron: v.bron, tweede: neven.has(v.site_id),
+      eigen: { id: v.eigen_id, titel: v.eigen_titel, url: v.eigen_url, site_id: v.eigen_site, tijd: v.eigen_tijd, intro: v.eigen_intro },
+    })),
+  }, 200, CACHE_KOPPEN);
+}
+
+/** Hoeveel er beoordeeld is, de laatste twintig, en wat de laatste meting met voorbeelden opleverde. Van
+    alle omroepen samen; met het wachtwoord van een omroep alleen van die omroep. */
+async function redactieStand(env, wie) {
+  const regio = wie.rol === 'omroep' ? wie.regio : null;
   const [telling, laatste, alle] = await env.DB.batch([
-    env.DB.prepare('SELECT antwoord, COUNT(*) AS n FROM redactieoordelen WHERE regio = ?1 GROUP BY antwoord').bind(regio),
+    env.DB.prepare('SELECT antwoord, COUNT(*) AS n FROM redactieoordelen WHERE ?1 IS NULL OR regio = ?1 GROUP BY antwoord').bind(regio),
     env.DB.prepare(
-      `SELECT artikel_id, eigen_id, antwoord, titel, eigen_titel, bijgewerkt
-       FROM redactieoordelen WHERE regio = ?1 ORDER BY bijgewerkt DESC LIMIT 20`,
+      `SELECT regio, artikel_id, eigen_id, antwoord, titel, eigen_titel, bijgewerkt
+       FROM redactieoordelen WHERE ?1 IS NULL OR regio = ?1 ORDER BY bijgewerkt DESC LIMIT 20`,
     ).bind(regio),
     env.DB.prepare("SELECT COUNT(*) AS n FROM redactieoordelen WHERE antwoord != 'onbekend'"),
   ]);
   const n = Object.fromEntries(telling.results.map((r) => [r.antwoord, r.n]));
   const leren = await leesMeta(env, 'leren');
   return {
-    regio,
     telling: { zelfde: n.zelfde ?? 0, anders: n.anders ?? 0, onbekend: n.onbekend ?? 0 },
     laatste: laatste.results,
     // Van alle omroepen samen: daar leert het model van. De voorbeelden zelf gaan niet mee.
