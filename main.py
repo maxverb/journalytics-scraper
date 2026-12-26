@@ -46,6 +46,7 @@ import licht
 import netbinnen
 import opslag
 import dagarchief
+import snel
 import taalmodel
 import tegelijk
 from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, concern_naam, drang, groep_voor, kies_bronnen,
@@ -196,10 +197,12 @@ def _koppel():
             # draait pas na de ronde, in een eigen workflow (taalmodel.py).
             uitkomst = taalmodel.voeg_samen(regio, stof.get('concurrent', []), uitkomst)
             gewijzigd = taalmodel.gewijzigd(stof.get('concurrent', []), uitkomst)
-            for neven, hoofdsite in koppelen.groepen(stof)[1:]:
-                gewijzigd += taalmodel.gewijzigd(
-                    neven, taalmodel.voeg_samen(regio, neven, koppelen.koppel(neven, hoofdsite)))
+            groepen, uitkomsten = koppelen.groepen(stof), [uitkomst]
+            for neven, hoofdsite in groepen[1:]:
+                uitkomsten.append(taalmodel.voeg_samen(regio, neven, koppelen.koppel(neven, hoofdsite)))
+                gewijzigd += taalmodel.gewijzigd(neven, uitkomsten[-1])
             opslag.stuur_koppelingen(regio, gewijzigd)
+            snel.bewaar(regio, groepen, uitkomsten)
             telling = {o: sum(1 for k in uitkomst if k['oordeel'] == o)
                        for o in ('gemist', 'twijfel', 'gehad')}
             telling['eigen'] = len(stof.get('eigen', []))

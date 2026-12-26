@@ -160,6 +160,26 @@ def model_klaar(beoordeeld=0, fout=None):
                                             'beoordeeld': beoordeeld, 'fout': fout})
 
 
+def bewaar_snelstof(regio, stof):
+    """Wat snel.py tot de volgende ronde nodig heeft, ingepakt als één tekst."""
+    if ACTIEF:
+        _post('/ingest/snelstof', {'regio': regio, 'stof': stof})
+
+
+def haal_snel(regio):
+    """{'op', 'stof'}: wat er het laatst bewaard is, en 'stand': wat snel.py er sindsdien bij vond."""
+    return _post(f'/ingest/snel?regio={regio}', None, methode='GET', pogingen=2)
+
+
+def stuur_snel(regio, stand):
+    return _post('/ingest/snel', {'regio': regio, 'stand': stand})
+
+
+def snel_klaar():
+    """Telt mee wat deze run in de database las en schreef."""
+    _post('/ingest/snel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
+
+
 def haal_archief(**vraag):
     """Rijen voor het archief. Zonder parameters: vanaf wanneer er metingen zijn."""
     if not ACTIEF:
