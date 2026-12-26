@@ -6,9 +6,10 @@ de machine van GitHub Actions zelf (llama-server met Gemma 4, zie taalmodel.yml)
 daglimiet. De Worker bewaart alleen de oordelen.
 
 De workflow draait na elke ronde, zodat een ronde er niet langer door duurt, in deze stappen:
-  plan     telt de verhalen die wachten en verdeelt ze over machines;
-  vraag    kiest op elke machine per verhaal de eigen artikelen die er het meest op lijken
-           (`vragen`), legt ze voor (`beoordeel`) en bewaart het oordeel;
+  plan     kiest per verhaal dat wacht de eigen artikelen die er het meest op lijken (`vragen`),
+           verdeelt de verhalen over machines en bewaart die lijsten in de Worker. Alleen deze stap en
+           `klaar` lezen de koppen uit de database: per keer kost dat tienduizenden gelezen rijen;
+  vraag    legt op elke machine zijn eigen lijst voor (`beoordeel`) en bewaart de oordelen;
   klaar    voegt de oordelen samen met die van koppelen.py (`voeg_samen`) en werkt de site bij.
 Komt er later een nieuw eigen artikel bij dat op een verhaal lijkt, dan kijkt het model nog eens,
 alleen naar dat nieuwe artikel. Een verhaal dat "gehad" is wordt niet opnieuw bekeken. Landelijk
@@ -63,10 +64,14 @@ BEWIJS_LATER = 0.50
 MODEL_URL = os.environ.get('JL_MODEL_URL') or 'http://127.0.0.1:8080'
 SECONDEN_MAX = 1800     # daarna geen nieuwe verhalen; de rest volgt na de volgende ronde
 PER_DEEL = 50           # zoveel verhalen per machine is ongeveer 25 minuten werk
+PER_DEEL_MAX = 100      # meer haalt een machine niet binnen SECONDEN_MAX (gemeten: 35 tot 82)
 DELEN_MAX = 8           # elke machine haalt 14 GB op; GitHub draait er gratis hooguit 20 tegelijk
 VERS_UREN = 24          # korter dan dit in een lijst: nieuw, en dus als eerste aan de beurt
 FOUTEN_MAX = 3          # zoveel fouten achter elkaar: stoppen, de volgende keer weer
 BEWAAR_PER = 10         # zoveel oordelen per keer naar de Worker
+# Oordelen van vóór dit moment kwamen van het model bij Cloudflare, dat het begin van onze artikelen
+# niet zag. "Twijfel" en "gemist" van toen gaan opnieuw naar het model; tot dan blijven ze gelden.
+NIEUW_MODEL_SINDS = '2026-12-26T21:24:00Z'
 KOP_MAX = 300           # tekens
 INTRO_KIEZEN = 160
 INTRO_ZELFDE = 320
@@ -454,12 +459,18 @@ def _stoffen():
     return uit
 
 
+def _verouderd(a):
+    return a.get('model_oordeel') in ('twijfel', 'gemist') and (a.get('model_bijgewerkt') or '') < NIEUW_MODEL_SINDS
+
+
 def _werk(stoffen):
     """[(regio, verhaal, kandidaten)]: eerst nieuwe verhalen, dan oudere, dan wat nog eens moet."""
     werk = []
     for regio, groepen in stoffen.items():
         for verhalen, artikelen, regels in groepen:
             eigen = {e['id']: e for e in artikelen}
+            verhalen = [dict(a, model_oordeel=None, model_eigen_id=None, model_gezien=None) if _verouderd(a) else a
+                        for a in verhalen]
             werk += [(regio, a, [eigen[i] for i in ids]) for a, ids in vragen(verhalen, artikelen, regels)]
     nu = datetime.now(timezone.utc)
     werk.sort(key=lambda t: t[1].get('eerste_gezien') or '', reverse=True)
@@ -480,11 +491,20 @@ def _uitvoer(naam, waarde):
             f.write(f'{naam}={waarde}\n')
 
 
+VERHAAL_VELDEN = ('id', 'titel', 'begin', 'model_oordeel', 'model_eigen_id', 'model_gezien')
+
+
 def plan():
-    """Stap 1: hoeveel verhalen wachten er, en over hoeveel machines wordt dat verdeeld?"""
-    aantal = len(_werk(_stoffen()))
+    """Stap 1: welke verhalen wachten er, en welke machine doet wat?"""
+    werk = _werk(_stoffen())
+    aantal = len(werk)
     delen = min(DELEN_MAX, math.ceil(aantal / PER_DEEL))
-    _verslag([f'{aantal} verhalen voor het taalmodel, over {delen} machines.'])
+    for deel in range(delen):
+        opslag.stuur_modelwerk(deel, [
+            {'regio': regio, 'verhaal': {k: a.get(k) for k in VERHAAL_VELDEN},
+             'kandidaten': [{k: e.get(k) for k in ('id', 'titel', 'intro')} for e in kandidaten]}
+            for regio, a, kandidaten in werk[deel::delen][:PER_DEEL_MAX]], tel=deel == delen - 1)
+    _verslag([f'{aantal} verhalen voor het taalmodel, over {delen} machines ({opslag.gelezen} databaserijen gelezen).'])
     _uitvoer('delen', json.dumps(list(range(delen))))
     paren, leren = _haal_lessen()
     _uitvoer('leren', 'ja' if _moet_leren(paren, leren, datetime.now(timezone.utc)) else 'nee')
@@ -494,8 +514,7 @@ def plan():
 def vraag(deel, delen):
     """Stap 2, op elke machine: de verhalen van dit deel voorleggen en de oordelen bewaren."""
     tot = time.monotonic() + SECONDEN_MAX
-    # Verdelen op nummer, niet op volgorde: elke machine haalt de lijst zelf op en die kan net anders zijn
-    werk = [w for w in _werk(_stoffen()) if w[1]['id'] % delen == deel]
+    werk = [(w['regio'], w['verhaal'], w['kandidaten']) for w in opslag.haal_modelwerk(deel)]
     klaar, gelukt, fouten, code = {}, 0, 0, None
     leren = _haal_lessen()[1]
     voorbeelden = (leren.get('voorbeelden') or []) if leren.get('aan') else []

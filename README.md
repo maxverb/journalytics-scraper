@@ -448,6 +448,11 @@ op een eigen machine in dezelfde workflow, en kan de voorbeelden er ook weer uit
 vooral uit twijfelgevallen, dus de uitkomst zegt niet hoe goed "hebben wij ook" in het algemeen is. De koppen
 blijven in de database en komen niet in deze repo of in het logboek.
 
+De eerste stap van de workflow (`plan`) leest de koppen van alle omroepen, kiest de kandidaten en
+bewaart per machine een kant-en-klare lijst in de Worker (`modelwerk_N` in de tabel `meta`). De machines
+lezen alleen die. Tot 26 december 2026 las elke machine alles zelf: tien keer zoveel rijen, bij tien
+rondes per dag geschat ruim 4 miljoen van de 5 miljoen die gratis zijn.
+
 **Het mag niets kosten.** Voor een openbare repo zijn de standaardmachines van GitHub gratis en is er
 geen daglimiet. Een verhaal kost ongeveer een halve minuut. Het werk wordt verdeeld over hooguit
 acht machines tegelijk (`DELEN_MAX`); elke machine haalt eerst het model op (14 GB, anderhalve

@@ -138,6 +138,20 @@ def stuur_modeloordelen(regio, oordelen):
     return _post('/ingest/taalmodel', {'regio': regio, 'oordelen': oordelen})
 
 
+def stuur_modelwerk(deel, werk, tel=False):
+    """Bewaart de verhalen die machine `deel` aan het taalmodel voorlegt. Met tel=True telt de Worker
+    de rijen mee die tot nu toe gelezen zijn (voor het statusscherm)."""
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/taalmodel/werk', {'deel': deel, 'werk': werk, 'rijen_gelezen': gelezen if tel else 0})
+
+
+def haal_modelwerk(deel):
+    if not ACTIEF:
+        return []
+    return _post(f'/ingest/taalmodel/werk?deel={deel}', None, methode='GET')['werk']
+
+
 def haal_voorbeelden():
     """Paren die een redacteur beoordeelde, en de uitkomst van de vorige meting (taalmodel.py, `leer`)."""
     if not ACTIEF:

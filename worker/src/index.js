@@ -178,6 +178,14 @@ const binnen = {
         return await kansstof(env, url);
       }
 
+      if (pad === '/ingest/taalmodel/werk' && request.method === 'GET') {
+        const geweigerd = await controleerScraper(request, env);
+        if (geweigerd) return geweigerd;
+        const deel = Number.parseInt(url.searchParams.get('deel'), 10);
+        if (!(deel >= 0 && deel < MODEL_DELEN)) return fout(400, 'deel klopt niet.');
+        return antwoord({ werk: (await leesMeta(env, `modelwerk_${deel}`)) ?? [] });
+      }
+
       if (pad === '/ingest/snel' && request.method === 'GET') {
         const geweigerd = await controleerScraper(request, env);
         if (geweigerd) return geweigerd;
@@ -363,6 +371,7 @@ const SCHRIJFPADEN = {
   '/ingest/uit': (env, ctx, data) => ontvangUit(env, ctx, data),
   '/ingest/alarm': (env, ctx, data) => ontvangAlarm(env, ctx, data),
   '/ingest/taalmodel': (env, ctx, data) => ontvangModeloordelen(env, data),
+  '/ingest/taalmodel/werk': (env, ctx, data) => bewaarModelwerk(env, data),
   '/ingest/taalmodel/klaar': (env, ctx, data) => modelKlaar(env, ctx, data),
   '/ingest/snelstof': (env, ctx, data) => bewaarSnelstof(env, data),
   '/ingest/snel': (env, ctx, data) => ontvangSnel(env, data),
@@ -1457,6 +1466,21 @@ async function ontvangKoppelingen(env, data) {
  * dezelfde gebeurtenis gaan (taalmodel.py). Het model draait op de machine van GitHub Actions; de
  * Worker bewaart alleen de oordelen.
  */
+
+const MODEL_DELEN = 20;
+
+/** Bewaart wat één machine aan het model moet voorleggen, als één rij. Anders zou elke machine zelf de
+ * lijsten van alle regio's lezen, en dat kost per keer tienduizenden gelezen rijen. */
+async function bewaarModelwerk(env, data) {
+  const deel = Number(data.deel);
+  if (!Number.isInteger(deel) || deel < 0 || deel >= MODEL_DELEN || !Array.isArray(data.werk)) {
+    return fout(400, 'deel of werk klopt niet.');
+  }
+  await zetMeta(env, `modelwerk_${deel}`, data.werk);
+  const gelezen = Number(data.rijen_gelezen);
+  if (gelezen > 0) await telDag(env, 'taalmodel', Math.round(gelezen), 1);
+  return antwoord({ ok: true });
+}
 
 /** Bewaart oordelen van het taalmodel. Alles wordt nagelopen: het komt van buiten. */
 async function ontvangModeloordelen(env, data) {
