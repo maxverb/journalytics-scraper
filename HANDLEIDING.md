@@ -118,8 +118,8 @@ GitHub kan een workflow zelf op een schema starten, maar slaat geplande runs ger
 de rondes: elke tien minuten kijkt hij of het tijd is, en zo ja start hij de workflow *Scrapen*.
 Daarvoor heeft hij één sleutel nodig.
 
-Een ronde start op elk even uur, Nederlandse tijd: de eerste om 06:00, de laatste om 00:00. Dat
-zijn tien rondes per dag. Tussen de ronde van middernacht en 06:00 is het **nachtpauze** en start
+Een ronde start elk uur van 06:00 tot en met 18:00, Nederlandse tijd, en daarna om 20:00, 22:00 en
+00:00. Dat zijn zestien rondes per dag. Tussen de ronde van middernacht en 06:00 is het **nachtpauze** en start
 er niets, ook de reserve van GitHub niet. Met de hand een ronde starten kan altijd.
 
 1. **Maak een sleutel die alleen in deze repo Actions mag starten.** Klik op GitHub rechtsboven
@@ -137,7 +137,7 @@ er niets, ook de reserve van GitHub niet. Met de hand een ronde starten kan alti
    uitrollen**, **Run workflow**. (Zet je het secret vóórdat je een wijziging aan de Worker
    merget, dan gaat dit vanzelf mee.)
 
-Op het eerstvolgende even uur start de eerste ronde. Op het statusscherm van de site staat onder
+Op het eerstvolgende uur waarop er een ronde hoort te zijn start de eerste ronde. Op het statusscherm van de site staat onder
 *Rondes* wie de rondes start en of de laatste start lukte. Weigert GitHub de sleutel ooit, dan
 staat dat daar; maak dan een nieuwe sleutel en herhaal stap 2 en 3.
 
