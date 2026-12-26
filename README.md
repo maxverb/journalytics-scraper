@@ -506,6 +506,11 @@ is of als `laatste_gezien` ouder is dan 20 uur. Nagespeeld met 60 echte rondes v
 opdracht op de database schrijft leest dus niet alleen `posities`, maar gebruikt `METINGEN` of
 `STAAT_ONDER` uit `worker/src/index.js`.
 
+**Geen index op tijdstip.** Sinds 26 december 2026 heeft `posities` geen index meer op alleen het
+tijdstip. Elke plek kost daardoor twee geschreven rijen in plaats van drie (gemeten op een lokale D1;
+opschonen kost met of zonder index één rij per plek). Een nieuwe opdracht op `posities` begint dus bij `site_id` (de
+primaire sleutel) of bij `artikel_id`; op alleen het tijdstip zoeken leest de hele tabel.
+
 **Eigen artikelen.** Sinds 25 december 2026 schrijft de Worker een eigen artikel alleen als het
 nieuw is, als de kop, het adres, de rubriek of het tijdstip veranderd is, of als `laatste_gezien`
 ouder is dan 20 uur (`EIGEN_VERS_UREN`). Daarvoor werd elk artikel elke ronde opnieuw geschreven.

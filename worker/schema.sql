@@ -40,8 +40,10 @@ CREATE TABLE IF NOT EXISTS posities (
 ) WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS posities_artikel ON posities (artikel_id);
--- Voor het archief (alle plekken van één ronde) en voor het opschonen op datum
-CREATE INDEX IF NOT EXISTS posities_tijdstip ON posities (tijdstip);
+-- Er is geen index op tijdstip alleen: die kostte bij elke plek een extra geschreven rij.
+-- Een opdracht op tijdstip begint daarom bij site_id (de
+-- primaire sleutel), zoals VERWIJDER_PLEKKEN in src/index.js. Tot 26 december 2026 bestond hij wel.
+DROP INDEX IF EXISTS posities_tijdstip;
 
 -- Een meting waarop de lijst precies gelijk was aan een eerdere: één rij in plaats van alle plekken
 -- opnieuw. De plekken staan in `posities` onder tijdstip `van` (zie METINGEN in src/index.js).

@@ -2013,7 +2013,8 @@ async function archiefstof(env, url) {
     return antwoord({ van, tot, rondes: rondes.results.map((r) => r.tijdstip) });
   }
 
-  const oudste = await db.prepare('SELECT MIN(tijdstip) AS t FROM posities WHERE tijdstip >= ?1')
+  // Uit scrape_log, want posities heeft geen index op tijdstip
+  const oudste = await db.prepare('SELECT MIN(ronde) AS t FROM scrape_log WHERE ronde >= ?1')
     .bind(dagenGeleden(bewaarDagen(env))).first();
   return antwoord({ oudste: oudste?.t ?? null, bewaar_dagen: bewaarDagen(env) });
 }
@@ -2052,6 +2053,19 @@ async function nachtwerk(env, ctx) {
   return verslag;
 }
 
+// Alle plekken van voor een moment. Per bron, want zonder index op tijdstip zou een gewone DELETE
+// alle plekken van dertig dagen langslopen. De bronnen komen uit posities zelf: daar kunnen ook
+// bronnen in staan die niet meer in sites staan (JL_UIT).
+const VERWIJDER_PLEKKEN = `
+  WITH RECURSIVE bron(id) AS (
+    SELECT MIN(site_id) FROM posities
+    UNION ALL
+    SELECT (SELECT MIN(site_id) FROM posities WHERE site_id > bron.id) FROM bron WHERE bron.id IS NOT NULL)
+  DELETE FROM posities WHERE (site_id, tijdstip, positie) IN (
+    SELECT p.site_id, p.tijdstip, p.positie
+    FROM bron CROSS JOIN posities p ON p.site_id = bron.id
+    WHERE p.tijdstip < ?1)`;
+
 async function schoonOp(env) {
   const dagen = bewaarDagen(env);
   const grens = dagenGeleden(dagen);
@@ -2059,7 +2073,7 @@ async function schoonOp(env) {
   const verwijderen = await db.batch([
     // De plekken blijven ANKER_UREN langer staan: `gelijk` kan er nog naar wijzen. Hun artikelen nog
     // iets langer, want laatste_gezien van een artikel kan ARTIKEL_VERS_UREN achterlopen
-    db.prepare('DELETE FROM posities WHERE tijdstip < ?1').bind(eerder(grens, ANKER_UREN + 1)),
+    db.prepare(VERWIJDER_PLEKKEN).bind(eerder(grens, ANKER_UREN + 1)),
     db.prepare('DELETE FROM artikelen WHERE laatste_gezien < ?1').bind(eerder(grens, ANKER_UREN + ARTIKEL_VERS_UREN + 2)),
     db.prepare('DELETE FROM scrape_log WHERE ronde < ?1').bind(grens),
     db.prepare('DELETE FROM rondes WHERE ronde < ?1').bind(grens),
