@@ -38,4 +38,4 @@ jobs:
           curl -sf localhost:8080/health || tail -30 server.log
           [ -n "$SLEUTEL" ] && [ -n "$DOEL" ] || { echo "geen toegang tot de testkoppen"; exit 1; }
           curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/taken.json?ref=matching-proef"
-          python3 proef/meten.py /tmp/taken.json ${{ matrix.deel }} 14 ronde1; free -m | sed -n 2,3p
+          python3 proef/meten2.py /tmp/taken.json ${{ matrix.deel }} 14 ronde2; free -m | sed -n 2,3p
