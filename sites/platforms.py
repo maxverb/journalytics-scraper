@@ -457,3 +457,28 @@ def vrmg(soup):
         if _kopje(blok, ['div', 'h2', 'h3', 'h4', 'span'], 'best gelezen') is not None:
             return [(a['href'], re.sub(r'^\d+\s+', '', _tekst(a))) for a in blok.select('a[href]')]
     return None
+
+
+def lelystad_112(soup):
+    """112Lelystad: "Meest gelezen" onder aan de voorpagina."""
+    lijst = soup.select_one('ol.wp112-most-read__list')
+    if lijst is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.wp112-most-read__title')))
+            for a in lijst.select('a.wp112-most-read__link[href]')]
+
+
+def noorder_nieuws(soup):
+    """NoorderNieuws: "Meest gelezen" naast een artikel."""
+    lijst = soup.select_one('ol.sidebar-list--ranked')
+    if lijst is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.sidebar-list__title')))
+            for a in lijst.select('a.sidebar-list__link--ranked[href]')]
+
+
+def noorder_nieuws_artikelen(soup, hoogstens=3):
+    """De eerste artikelen op de voorpagina: https://noordernieuws.nl/2026/12/video/kop-van-het-artikel/"""
+    adressen = [a['href'] for a in
+                soup.find_all('a', href=re.compile(r'noordernieuws\.nl/20\d\d/\d\d/[^/]+/[^/]+/?$'))]
+    return list(dict.fromkeys(adressen))[:hoogstens]

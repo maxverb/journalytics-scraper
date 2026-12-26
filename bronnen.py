@@ -1027,6 +1027,8 @@ def _lokaal_flevoland():
         _pubble('zeewolde_actueel_nl', 'Zeewolde Actueel', 'flevoland',
                 'https://www.zeewolde-actueel.nl/', 'zeewolde', uitgever='brugmedia', via_artikel=True),
         _nieuwsnl('noordoostpolder', 'Noordoostpolder', 'flevoland', 'noordoostpolder'),
+        _los('112lelystad_nl', '112Lelystad', 'flevoland', 'online', 'https://112lelystad.nl/',
+             platforms.lelystad_112, 'online', 'lelystad'),
     ]
 
 
@@ -1312,6 +1314,9 @@ def _bouw():
                  'omroep', 'groningen', via_artikel=platforms.oog_artikelen),
             _los('menterwolde_info', 'Menterwolde.info', 'noord', 'online', 'https://menterwolde.info/',
                  platforms.menterwolde, 'online', 'midden-groningen'),
+            _los('noordernieuws_nl', 'NoorderNieuws', 'noord', 'online', 'https://www.noordernieuws.nl/',
+                 platforms.noorder_nieuws, 'online', *GRONINGEN,
+                 via_artikel=platforms.noorder_nieuws_artikelen),
         ],
         'drenthe': [
             _regiogroei('rtvdrenthe_nl', 'drenthe', uitgever='regiogroei_drenthe', alleen_met_kop=True,
@@ -1383,6 +1388,8 @@ def _bouw():
     # Het Dagblad van het Noorden is de krant van Groningen én Drenthe: één voorpagina, twee borden
     dvhn = next(b for b in per_regio['noord'] if b['site_id'] == 'dvhn_nl')
     extra['drenthe'].append(_ook_in(dvhn, 'drenthe', _bereik('dagblad', *DRENTHE)))
+    noorder = next(b for b in per_regio['noord'] if b['site_id'] == 'noordernieuws_nl')
+    extra['drenthe'].append(_ook_in(noorder, 'drenthe', _bereik('online', *DRENTHE)))
 
     # De plek op het bord: eigen sites eerst, daarna op geschat bereik. Bij gelijk bereik
     # blijft de volgorde van dit bestand staan.
