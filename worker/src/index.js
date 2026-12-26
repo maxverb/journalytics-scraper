@@ -114,6 +114,7 @@ const LEESPADEN = {
   '/api/twijfel': [],
   '/api/kansen': ['regio'],
   '/api/onderwerpen': ['regio'],
+  '/api/experiment': ['regio'],
   '/api/gebruikscijfers': [],
   '/api/patronen': ['regio'],
   '/api/status': [],
@@ -176,6 +177,14 @@ const binnen = {
         const geweigerd = await controleerScraper(request, env);
         if (geweigerd) return geweigerd;
         return await kansstof(env, url);
+      }
+
+      if (pad === '/ingest/experiment' && request.method === 'GET') {
+        const geweigerd = await controleerScraper(request, env);
+        if (geweigerd) return geweigerd;
+        const regio = url.searchParams.get('regio') || '';
+        if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+        return antwoord({ regio, ...((await leesMeta(env, `experiment_${regio}`)) ?? {}) });
       }
 
       if (pad === '/ingest/taalmodel/werk' && request.method === 'GET') {
@@ -368,6 +377,7 @@ const SCHRIJFPADEN = {
   '/ingest/koppelingen': (env, ctx, data) => ontvangKoppelingen(env, data),
   '/ingest/archief': (env, ctx, data) => meldArchief(env, data),
   '/ingest/kansen': (env, ctx, data) => ontvangKansen(env, data),
+  '/ingest/experiment': (env, ctx, data) => ontvangExperiment(env, data),
   '/ingest/uit': (env, ctx, data) => ontvangUit(env, ctx, data),
   '/ingest/alarm': (env, ctx, data) => ontvangAlarm(env, ctx, data),
   '/ingest/taalmodel': (env, ctx, data) => ontvangModeloordelen(env, data),
@@ -413,6 +423,7 @@ async function leesAntwoord(env, url) {
       case '/api/twijfel': return await twijfel(env);
       case '/api/kansen': return await kansen(env, url);
       case '/api/onderwerpen': return await onderwerpen(env, url);
+      case '/api/experiment': return await experiment(env, url);
       case '/api/gebruikscijfers': return json(await gebruikscijfers(env), 200, CACHE_KOPPEN);
       case '/api/patronen': return await patronen(env, url);
       case '/api/status': return json(await status(env), 200, CACHE_KOPPEN);
@@ -1948,6 +1959,35 @@ async function onderwerpen(env, url) {
   if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
   const bewaard = await leesMeta(env, `onderwerpen_${regio}`);
   return json({ regio, berekend: null, onderwerpen: [], ...(bewaard ?? {}) }, 200, CACHE_KOPPEN);
+}
+
+/* ───────────────────────── experimenteel ───────────────────────── */
+
+/**
+ * Voor het onderdeel Experimenteel op de site: het verloop van elk onderwerp, de blijvers en wat er
+ * bij de buren speelt. Het rekenwerk zit in experiment.py van de scraper, die per ronde de vorige
+ * stand ophaalt en de nieuwe terugstuurt. Eén rij per regio (`experiment_<regio>`). Er staat niets in
+ * over wat een omroep zelf heeft, dus elke inlog mag het van elke regio lezen.
+ */
+const EXPERIMENT_MAX = 1900000;          // bytes; een rij van D1 mag hooguit 2 MB zijn
+
+async function ontvangExperiment(env, data) {
+  const regio = tekst(data.regio, 20);
+  if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const { rondes, verhalen, buren } = data;
+  if (![rondes, verhalen, buren].every(Array.isArray)) return fout(400, 'rondes, verhalen of buren ontbreekt.');
+  const stand = { berekend: isoZonderMillis(new Date()), rondes, verhalen, buren };
+  // In bytes: koppen hebben letters die er meer dan een kosten
+  if (new TextEncoder().encode(JSON.stringify(stand)).length > EXPERIMENT_MAX) return fout(400, 'De stand is te groot.');
+  await zetMeta(env, `experiment_${regio}`, stand);
+  return antwoord({ ok: true, verhalen: verhalen.length, buren: buren.length });
+}
+
+async function experiment(env, url) {
+  const regio = url.searchParams.get('regio') || '';
+  if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const bewaard = await leesMeta(env, `experiment_${regio}`);
+  return json({ regio, berekend: null, rondes: [], verhalen: [], buren: [], ...(bewaard ?? {}) }, 200, CACHE_KOPPEN);
 }
 
 /* ───────────────────────── rondes starten ───────────────────────── */

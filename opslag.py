@@ -249,3 +249,16 @@ def stuur_kansen(regio, kansen, verhalen, onderwerpen=None):
     if onderwerpen is not None:
         pakket['onderwerpen'] = onderwerpen
     return _post('/ingest/kansen', pakket)
+
+
+def haal_experiment(regio):
+    """Het verloop van de onderwerpen tot en met de vorige ronde (experiment.py)."""
+    if not ACTIEF:
+        return {}
+    return _post(f'/ingest/experiment?regio={regio}', None, methode='GET')
+
+
+def stuur_experiment(regio, stand, buren):
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/experiment', {'regio': regio, **stand, 'buren': buren})
