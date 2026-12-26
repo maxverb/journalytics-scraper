@@ -317,7 +317,37 @@ def _verslag(uitleg, uitkomsten, eigen_uitkomsten, kosten, steekproef, afgekapt,
     return '\n'.join(regels) + '\n'
 
 
+def _meet_nieuwsnl():
+    """Tijdelijke meting: hoe oud zijn de verhalen in "Meest gelezen", en wanneer ontbreekt het blok."""
+    import re
+    from datetime import datetime, timezone
+    from sites import platforms
+    def leeftijd(soup):
+        m = re.search(r'"?(?:datePublished|article:published_time)"?[^0-9]{1,30}(20\d\d-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)', str(soup))
+        if not m:
+            return '?'
+        t = datetime.fromisoformat(m.group(1).replace('Z', '+00:00'))
+        t = t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+        return f'{(datetime.now(timezone.utc) - t).total_seconds() / 3600:.0f}u'
+    for p in ('etten-leur', 'dongen', 'arnhem', 'venlo', 'gilze-en-rijen', 'oosterhout', 'waalwijk'):
+        try:
+            voor = licht.haal(f'https://{p}.nieuws.nl/')
+            for i, a in enumerate(platforms.nieuws_nl_artikelen(voor, 6)):
+                time.sleep(1)
+                s = licht.haal(a)
+                lijst = platforms.nieuws_nl(s)
+                koppen = [' '.join(h.get_text(' ', strip=True).split())[:30] for h in s.select('section h2, section h3')][:6]
+                print(f'METING {p} artikel {i + 1} oud {leeftijd(s)} blok {None if lijst is None else len(lijst)} secties {koppen if i == 0 else ""}')
+                if lijst and i == 0:
+                    for href, _ in lijst[:5]:
+                        time.sleep(1)
+                        print(f'METING {p}   in de lijst: oud {leeftijd(licht.haal(platforms.urljoin(a, href) if hasattr(platforms, "urljoin") else href))}')
+        except Exception as e:
+            print(f'METING {p} fout {type(e).__name__}: {e}')
+
+
 def run():
+    _meet_nieuwsnl()
     start = time.monotonic()
     gekozen, eigen_sites, uitleg, steekproef = kies()
     if gekozen is None:
