@@ -403,10 +403,10 @@ De goede antwoorden zijn door Claude bepaald, niet door een redacteur.
 
 **Het mag niets kosten.** Voor een openbare repo zijn de standaardmachines van GitHub gratis en is er
 geen daglimiet. Een verhaal kost ongeveer een halve minuut. Het werk wordt verdeeld over hooguit
-twaalf machines tegelijk (`DELEN_MAX`); elke machine haalt eerst het model op (14 GB, anderhalve
+acht machines tegelijk (`DELEN_MAX`); elke machine haalt eerst het model op (14 GB, anderhalve
 minuut). Wordt de repo besloten, dan kost dit wel geld of tegoed: zet `JL_TAALMODEL` dan eerst op
-`uit`. Tot 26 december 2026 draaide het model bij Cloudflare (Workers AI). Dat bleef weigeren met fout
-4006 ("dagtegoed op"), ook toen er een nieuwe dag begonnen was.
+`uit`. Tot 26 december 2026 draaide het model bij Cloudflare (Workers AI). Dat weigerde een etmaal
+lang met fout 4006 ("dagtegoed op"), en het gratis tegoed was te klein voor dertien omroepen.
 
 Het model en het programma dat het draait (llama.cpp) staan in de workflow op een vaste versie met een
 controlegetal. Dat programma start vóór de sleutels van de Worker in beeld komen.
@@ -414,8 +414,9 @@ controlegetal. Dat programma start vóór de sleutels van de Worker in beeld kom
 Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
 halve dag, dan komt er een melding van het alarm.
 
-`JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
-een oordeel van het model een vaste gelijkenis (0,9 of 0,4).
+`JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
+eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
+oordeel van het model een vaste gelijkenis (0,9 of 0,4).
 
 ## Gelezen en geschreven rijen: de krapste grens
 

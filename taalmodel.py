@@ -57,9 +57,9 @@ BEWIJS_LATER = 0.50
 
 # Het model draait op dezelfde machine als dit bestand (llama-server, zie taalmodel.yml)
 MODEL_URL = os.environ.get('JL_MODEL_URL') or 'http://127.0.0.1:8080'
-SECONDEN_MAX = 1500     # daarna geen nieuwe verhalen; de rest volgt na de volgende ronde
-PER_DEEL = 30           # zoveel verhalen per machine is ongeveer een kwartier werk
-DELEN_MAX = 12          # GitHub draait er gratis hooguit 20 tegelijk, en een ronde moet er altijd bij kunnen
+SECONDEN_MAX = 1800     # daarna geen nieuwe verhalen; de rest volgt na de volgende ronde
+PER_DEEL = 50           # zoveel verhalen per machine is ongeveer 25 minuten werk
+DELEN_MAX = 8           # elke machine haalt 14 GB op; GitHub draait er gratis hooguit 20 tegelijk
 VERS_UREN = 24          # korter dan dit in een lijst: nieuw, en dus als eerste aan de beurt
 FOUTEN_MAX = 3          # zoveel fouten achter elkaar: stoppen, de volgende keer weer
 BEWAAR_PER = 10         # zoveel oordelen per keer naar de Worker
