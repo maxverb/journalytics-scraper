@@ -1,0 +1,16 @@
+name: Proef controlegetal
+on:
+  push:
+    branches: [claude/proef-controlegetal]
+permissions: {contents: read}
+jobs:
+  ctl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh api 'repos/ggml-org/llama.cpp/releases?per_page=5' --jq '.[].assets[]|select(.name|test("bin-ubuntu-x64\\.tar"))|["UIT",.browser_download_url,.digest]|@tsv'
+          m=unsloth/gemma-4-26B-A4B-it-qat-GGUF
+          curl -s "https://huggingface.co/api/models/$m" | jq -r '"UIT rev " + .sha + " " + (.cardData.license // "")'
+          curl -s "https://huggingface.co/api/models/$m/tree/main" | jq -r '.[]|select(.path|test("UD-Q4_K_XL"))|["UIT",.path,.size,.lfs.oid]|@tsv'
