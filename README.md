@@ -210,6 +210,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `snel.py`: zet tussen twee rondes door "Hebben we" bij verhalen, een paar minuten na publicatie.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
+- `experiment.py`: voor het onderdeel Experimenteel op de site: het verloop van elk onderwerp, de blijvers en wat er bij de buren speelt.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
   regiogroei-omroep en de titels van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden,
   De Limburger, Sikkom) hebben een eigen bestand.
@@ -233,6 +234,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
 | `/api/kansen?regio=west` | De kansenlijst: hooguit 30 onderwerpen die zwaar in de lijsten staan en die wij niet of misschien hebben |
 | `/api/onderwerpen?regio=west` | Elk onderwerp dat nu in de lijsten staat, één keer, ook wat wij al hebben; op volgorde van hoe breed het gelezen wordt |
+| `/api/experiment?regio=west` | Voor het onderdeel Experimenteel: per onderwerp het verloop over hooguit vier dagen en of het een blijver is, en wat er in minstens twee andere regio's speelt. Zegt niets over wat een omroep zelf heeft |
 | `/api/gebruikscijfers` | Wat er gebruikt wordt: per omroep en voor alles samen, over 7 en 30 dagen, per telling het aantal apparaten en hoe vaak |
 | `/api/patronen?regio=west` | Patronen over de bewaartermijn. Wordt uitgerekend als iemand het scherm opent en de vorige uitkomst ouder is dan 26 uur; tot 23 december 2026 gebeurde dat elke nacht voor elke regio |
 | `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag gelezen en geschreven zijn (`rijen`), wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
@@ -490,6 +492,16 @@ vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de r
 Gaat er iets mis, dan blijft de run groen (GitHub zou anders elke vijf minuten mailen) en staat er een
 waarschuwing in het logboek; bij de volgende ronde komt het vinkje er alsnog. Uitzetten: maak de variabele
 `JL_SNEL` met de waarde `uit`.
+
+## Experimenteel: buren, verloop en blijvers
+
+Na de kansenlijst werkt `experiment.py` per regio één rij bij (`experiment_<regio>` in de tabel `meta`).
+Hij rekent met de onderwerpen die dan al gebundeld zijn en leest de tabel met plekken niet. Gemeten op een
+kopie met twaalf regio's: 24 gelezen en 14 geschreven rijen per ronde. De grootste rij was 199 kB, van de 2 MB
+die mag. Mislukt deze stap, dan gaat de ronde gewoon door.
+
+De redenen achter de grenzen staan bovenaan het bestand. Ze zijn gekozen door de lijsten van 14 tot en met 25 december
+2026 na te spelen en de uitkomst door te lezen; er is niet geteld hoe vaak het goed gaat.
 
 ## Gelezen en geschreven rijen: de krapste grens
 

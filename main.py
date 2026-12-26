@@ -39,6 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import eigen
+import experiment
 import kansen
 import klok
 import koppelen
@@ -226,17 +227,42 @@ def _koppel():
 def _kansen():
     """Rekent per regio de kansenlijst uit (kansen.py) en stuurt hem naar de Worker."""
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
+    onderwerpen_van = {}
     for regio in REGIOS:
         try:
             uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik,
                                        gewichten_uit=_recent.get(regio))
             lijst, onderwerpen = uit['kansen'], uit['onderwerpen']
             opslag.stuur_kansen(regio, lijst, onderwerpen, uit['alle'])
+            onderwerpen_van[regio] = uit['alle']
             # Alleen aantallen: het logboek van een ronde is in een openbare repo voor iedereen te
             # lezen, en welk verhaal een redactie mist hoort daar niet in.
             print(f'  {regio}: {onderwerpen} onderwerpen in de lijsten, {len(lijst)} kansen')
         except Exception as e:      # mag de ronde nooit breken
             print(f'  ✗ Kansenlijst voor {regio} mislukt: {type(e).__name__}: {e}')
+    return onderwerpen_van
+
+
+def _experiment(ronde, onderwerpen_van):
+    """Het verloop per onderwerp, de blijvers en wat er bij de buren speelt (experiment.py)."""
+    try:
+        standen = {}
+        for regio, alle in onderwerpen_van.items():
+            # Lukt het lezen van de vorige stand niet, dan deze ronde overslaan: anders was het verloop weg
+            try:
+                standen[regio] = experiment.werk_bij(opslag.haal_experiment(regio), alle, ronde)
+            except Exception as e:
+                print(f'  ✗ Verloop voor {regio} mislukt: {type(e).__name__}: {e}')
+        buren = experiment.buren(standen)
+        for regio, stand in standen.items():
+            try:
+                opslag.stuur_experiment(regio, stand, buren[regio])
+            except Exception as e:
+                print(f'  ✗ Experiment voor {regio} bewaren mislukt: {type(e).__name__}: {e}')
+        print(f"  {sum(len(s['verhalen']) for s in standen.values())} onderwerpen gevolgd, "
+              f"{sum(map(len, buren.values()))} keer iets bij de buren")
+    except Exception as e:          # mag de ronde nooit breken
+        print(f'  ✗ Experiment mislukt: {type(e).__name__}: {e}')
 
 
 def _samenvatting_markdown(ronde, resultaten, overgeslagen, totaal_duur, opslagfouten, missen=None,
@@ -529,7 +555,9 @@ def run():
         print('\n→ Koppelen: wat hebben wij ook, wat niet')
         missen['koppelingen'] = _koppel()
         print('\n→ Kansenlijst: wat staat er nu het zwaarst in de lijsten')
-        _kansen()
+        onderwerpen_van = _kansen()
+        print('\n→ Experimenteel: verloop, blijvers en de buren')
+        _experiment(ronde, onderwerpen_van)
     eigen.vergeet_paginas()
 
     archief = None
