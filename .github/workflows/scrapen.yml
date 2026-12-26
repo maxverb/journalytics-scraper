@@ -116,7 +116,7 @@ jobs:
           JL_UIT: ${{ vars.JL_UIT }}
           # 'uit' = de intro van onze eigen artikelen telt niet mee bij "wat wij missen" (koppelen.py)
           JL_INTRO: ${{ vars.JL_INTRO }}
-          # Regio's waar het taalmodel meekijkt, of 'uit' (taalmodel.py). Leeg: west en rijnmond.
+          # Regio's waar het taalmodel meekijkt, of 'uit' (taalmodel.py). Leeg: overal.
           JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
           # Het archief: elke afgeronde dag als CSV naar de branch archief-data. Zonder instelling
           # is dat deze repo, met de toegang die GitHub de run zelf meegeeft. Met de variabele

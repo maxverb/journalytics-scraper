@@ -138,12 +138,13 @@ def vraag_model(regio, artikel_id, kandidaten):
                  pogingen=1, wachttijd=120)
 
 
-def model_klaar():
-    """Meldt dat de stap met het taalmodel klaar is. De Worker leegt zijn cache en zegt hoeveel van
+def model_klaar(beoordeeld=0, fout=None):
+    """Meldt dat de stap met het taalmodel klaar is, hoeveel verhalen er lukten en welke fout er was. De Worker leegt zijn cache en zegt hoeveel van
     het dagtegoed er gebruikt is."""
     if not ACTIEF:
         return {}
-    return _post('/ingest/taalmodel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
+    return _post('/ingest/taalmodel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven,
+                                            'beoordeeld': beoordeeld, 'fout': fout})
 
 
 def haal_archief(**vraag):

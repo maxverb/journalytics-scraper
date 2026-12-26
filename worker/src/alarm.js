@@ -27,11 +27,13 @@ const DATABASE_GRENS_PROCENT = 80;
 // de twee op, dan weigert de database de rest van die dag alles: de site is dan leeg en elke
 // ronde mislukt. Vanaf hier waarschuwen.
 const RIJEN_GRENS_PROCENT = 80;
+// Een storing van het taalmodel lost zich vaak vanzelf op; de site werkt dan door op de regels
+const TAALMODEL_STIL_UREN = 12;
 
 // Hoe vaak een probleem dat blijft opnieuw wordt gemeld, in uren
 const HERHAAL_UREN = {
   stil: 6, start: 6, bronnen: 12, uitgever: 12, groot: 24, archief: 24, duur: 24, database: 24,
-  gelezen: 12, geschreven: 12,
+  gelezen: 12, geschreven: 12, taalmodel: 72,
 };
 // Zo lang onthoudt het alarm dat een opgelost probleem al gemeld was. Komt het binnen die tijd
 // terug, dan komt er niet meteen weer een mail.
@@ -87,6 +89,7 @@ const opsomming = (namen, max = 5) => {
  *   databaseProcent hoe vol de gratis database is, of null
  *   rijen           { gelezen: { vandaag, vorige, grens }, geschreven: { ... } }: de telling van
  *                   vandaag en van de laatste hele dag (dagen in UTC), of null
+ *   taalmodel       { mis_sinds, fout } van de stap met het taalmodel, of null
  *   bewaarDagen     hoeveel dagen de database bewaart
  */
 export function problemen(stand, nu) {
@@ -233,6 +236,18 @@ export function problemen(stand, nu) {
       sleutel: wat,
       kop: `${vandaag >= vorige ? 'Vandaag' : 'Gisteren'} ${getal(hoogste)} van de ${getal(Number(t.grens))} gratis rijen ${wat}`,
       tekst: 'Boven de grens weigert de database van Cloudflare de rest van de dag alles: de site is dan leeg en elke ronde mislukt, tot 01:00. Op het statusscherm staat onder Rondes wie het meest leest en schrijft. Zet met JL_UIT een deel van de bronnen uit of neem het betaalde abonnement van Cloudflare (5 dollar per maand).',
+    });
+  }
+
+  // 10. Het taalmodel antwoordt al een halve dag niet
+  const model = stand.taalmodel ?? null;
+  if (model?.mis_sinds && nu - Date.parse(model.mis_sinds) >= TAALMODEL_STIL_UREN * UUR) {
+    lijst.push({
+      sleutel: 'taalmodel',
+      kop: `Het taalmodel antwoordt niet sinds ${tijdTekst(Date.parse(model.mis_sinds), nu)}`,
+      tekst: `"Hebben we" gaat zolang op de vergelijking op woorden. ${model.fout === '4006'
+        ? 'Cloudflare zegt dat het gratis dagtegoed op is (fout 4006). Dat hoort om 01:00 vrij te komen; blijft het zo, vraag dan op community.cloudflare.com naar het vastgelopen tegoed.'
+        : `Melding: ${plat(model.fout, 40)}.`} Zie HANDLEIDING.md, Het taalmodel.`,
     });
   }
 
