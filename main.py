@@ -17,6 +17,7 @@ Instellingen (omgevingsvariabelen):
                                    minuten die GitHub voor een besloten repo in rekening brengt:
                                    opstarten kost ongeveer 15 seconden en het werk na de bronnen
                                    20 tot 35. 0 = geen doel.
+  JL_TEGELIJK=3                    zoveel uitgevers tegelijk ophalen (tegelijk.py); 1 = een voor een
   JL_AANLEIDING=schedule           gezet door de workflow: een run uit GitHubs eigen schema is de
                                    reserve en slaat over zolang de laatste ronde korter geleden is
                                    dan JL_RESERVE_MINUTEN
@@ -32,7 +33,9 @@ Instellingen (omgevingsvariabelen):
 import os
 import re
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import eigen
@@ -44,14 +47,18 @@ import netbinnen
 import opslag
 import dagarchief
 import taalmodel
+import tegelijk
 from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, concern_naam, drang, groep_voor, kies_bronnen,
                      plekken, uitgezet)
-from browser import BrowserSessie, haal_pagina_op, laatste_pagina, vergeet_toestemming
-from sites.lijst import GeenLijst, is_wachtpagina
+from browser import BrowserSessie, haal_pagina_op, is_wachtpagina, laatste_pagina, vergeet_toestemming
+from sites.lijst import GeenLijst
 
 MAX_SECONDEN = int(os.environ.get('JL_MAX_SECONDEN', '600'))
 DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '400'))
 RESERVE_MINUTEN = int(os.environ.get('JL_RESERVE_MINUTEN', '135'))
+OPSLAAN_TEGELIJK = 2         # zoveel lijsten gaan er tegelijk naar de Worker
+
+_telslot = threading.Lock()
 
 
 def _aan(naam):
@@ -111,6 +118,11 @@ def _scrape(bron):
     return artikelen, fout, time.monotonic() - start, definitief
 
 
+def bij_wachtpagina(fout):
+    """Mislukte deze bron omdat de site een wachtpagina voor de lijst hield?"""
+    return bool(fout) and fout.startswith('NietBinnen') and is_wachtpagina(fout)
+
+
 def _voorpagina(url):
     """Voor de eigen artikelen: eerst zonder browser, anders met."""
     try:
@@ -119,11 +131,10 @@ def _voorpagina(url):
         return haal_pagina_op(url)
 
 
-def _bewaar(ronde, bron, artikelen, fout, duur):
+def _bewaar(ronde, bron, artikelen, fout, duur, net_binnen):
     """Stuurt het resultaat naar de Worker. Geeft een foutmelding terug als dat mislukt.
     Een bron die op twee borden staat (de WOS) wordt onder elk van zijn plekken opgeslagen."""
     try:
-        net_binnen = netbinnen.neem(bron['site_id'])
         for plek in plekken(bron):
             opslag.stuur_bron(ronde, plek, artikelen, succes=not fout, foutmelding=fout, duur=duur,
                               net_binnen=net_binnen)
@@ -132,11 +143,11 @@ def _bewaar(ronde, bron, artikelen, fout, duur):
         return str(e)
 
 
-def _eigen_artikelen(ronde):
-    """Verzamelt de artikelen van de eigen sites en stuurt ze naar de Worker.
+def _eigen_artikelen(ronde, regio):
+    """Verzamelt de artikelen van de eigen sites van een regio en stuurt ze naar de Worker.
     Moet binnen de browsersessie draaien. Geeft per site het aantal terug."""
     aantallen = {}
-    for site in eigen.EIGEN_SITES:
+    for site in [s for s in eigen.EIGEN_SITES if s['regio'] == regio]:
         try:
             artikelen = eigen.verzamel(site, haal_pagina=_voorpagina)
             antwoord = opslag.stuur_eigen(ronde, site, artikelen)
@@ -287,6 +298,140 @@ def _minuten_sinds_laatste(rooster, nu):
     return float('inf') if laatste is None else (nu - laatste).total_seconds() / 60
 
 
+class _Opslaan:
+    """Stuurt de lijsten naar de Worker terwijl het ophalen doorgaat. Een lijst wegschrijven kost
+    ongeveer 0,6 seconde; tot 26 december 2026 stond het ophalen daarop te wachten."""
+
+    def __init__(self, ronde, start):
+        self.fouten = []
+        self._ronde = ronde
+        self._start = start
+        self._rij = ThreadPoolExecutor(max_workers=OPSLAAN_TEGELIJK, thread_name_prefix='opslaan')
+        self._werk = []
+
+    def zet_klaar(self, bron, artikelen, fout, duur):
+        # Net binnen hoort bij deze poging, dus nu pakken en niet pas bij het versturen
+        net_binnen = netbinnen.neem(bron['site_id'])
+        self._werk.append(self._rij.submit(self._stuur, bron, artikelen, fout, duur, net_binnen))
+
+    def _stuur(self, bron, artikelen, fout, duur, net_binnen):
+        # Is de Worker onbereikbaar, dan duurt elke bron lang. Voorbij de harde grens houdt het
+        # dan op, zodat de ronde zich nog kan afmelden voordat GitHub hem afbreekt.
+        if self.fouten and time.monotonic() - self._start > MAX_SECONDEN:
+            opslagfout = f"{bron['naam']} niet meer verstuurd: opslaan lukte eerder in deze ronde ook niet"
+        else:
+            opslagfout = _bewaar(self._ronde, bron, artikelen, fout, duur, net_binnen)
+        if opslagfout:
+            self.fouten.append(opslagfout)
+            print(f"  ✗ {bron['naam']}: {opslagfout}")
+
+    def wacht(self):
+        """Tot alles verstuurd is. Een onverwachte fout telt als opslagfout."""
+        self._rij.shutdown(wait=True)
+        for werk in self._werk:
+            if werk.exception():
+                self.fouten.append(f'{type(werk.exception()).__name__}: {werk.exception()}')
+
+
+class _Ophalen:
+    """Het ophalen van een ronde: een paar draden halen elk hun eigen uitgevers op (tegelijk.py).
+    Na draai() staat de uitkomst in resultaten, overgeslagen, kon_wachten, opslagfouten en
+    eigen_aantallen."""
+
+    def __init__(self, ronde, start, doel, te_doen, aan_de_beurt, met_eigen):
+        self.ronde = ronde
+        self.start = start
+        self.doel = doel
+        self.aan_de_beurt = aan_de_beurt
+        self.resultaten, self.overgeslagen, self.kon_wachten = [], [], 0
+        self.eigen_aantallen = {}
+        self._volgorde = {b['site_id']: i for i, b in enumerate(te_doen)}
+        self._aantal = max(1, min(tegelijk.AANTAL, len({tegelijk.baan(b) for b in te_doen})))
+        regios = list(dict.fromkeys(s['regio'] for s in eigen.EIGEN_SITES)) if met_eigen else []
+        self._verdeler = tegelijk.Verdeler(te_doen, regios, een_draad=self._aantal == 1)
+        self._opslaan = _Opslaan(ronde, start)
+
+    def draai(self):
+        if self._aantal > 1:
+            print(f'{self._aantal} uitgevers tegelijk, per uitgever één verzoek tegelijk')
+        with ThreadPoolExecutor(max_workers=self._aantal, thread_name_prefix='ophalen') as draden:
+            werk = [draden.submit(self._draad, nummer) for nummer in range(self._aantal)]
+        self._opslaan.wacht()
+        for w in werk:
+            w.result()              # een fout in de draad zelf breekt de ronde, zoals altijd
+        self.resultaten.sort(key=lambda r: self._volgorde[r['bron']['site_id']])
+        self.eigen_aantallen = {s['naam']: self.eigen_aantallen[s['naam']] for s in eigen.EIGEN_SITES
+                                if s['naam'] in self.eigen_aantallen}
+
+    @property
+    def opslagfouten(self):
+        return self._opslaan.fouten
+
+    def _draad(self, nummer):
+        mislukt = []
+        with BrowserSessie(lui=True):
+            try:
+                while (bron := self._verdeler.volgende(nummer)) is not None:
+                    if self._te_laat(bron):
+                        continue
+                    r = self._eerste_poging(bron)
+                    if r['fout']:
+                        mislukt.append(r)
+                # Tweede kans voor bronnen die mislukten, zolang er tijd over is
+                for r in mislukt:
+                    self._tweede_poging(r)
+            finally:
+                self._verdeler.bronnen_klaar(nummer)
+            while (regio := self._verdeler.volgende_regio(nummer)) is not None:
+                with tegelijk.blok():
+                    print(f'\n→ Eigen artikelen voor "wat wij missen", {regio}')
+                    self.eigen_aantallen.update(_eigen_artikelen(self.ronde, regio))
+
+    def _te_laat(self, bron):
+        """Na het doel gaan alleen de snelle bronnen nog mee. De rest wacht op de volgende ronde en
+        staat dan verder vooraan. Was zo'n bron echt aan de beurt, dan telt hij als overgeslagen;
+        anders kon hij nog wachten."""
+        verstreken = time.monotonic() - self.start
+        if not (verstreken > MAX_SECONDEN or (self.doel and verstreken > self.doel and bron['ritme'] != '2u')):
+            return False
+        with _telslot:
+            if bron['site_id'] in self.aan_de_beurt:
+                self.overgeslagen.append(bron['naam'])
+            else:
+                self.kon_wachten += 1
+        return True
+
+    def _eerste_poging(self, bron):
+        with tegelijk.blok():
+            print(f"\n→ {bron['naam']}")
+            artikelen, fout, duur, definitief = _scrape(bron)
+            r = {'bron': bron, 'naam': bron['naam'], 'artikelen': artikelen,
+                 'aantal': len(artikelen), 'fout': fout, 'duur': duur, 'definitief': definitief}
+            self.resultaten.append(r)
+            print(f"  – Geen lijst op de pagina ({duur:.1f}s)" if definitief
+                  else f"  ✗ {fout.splitlines()[0]} ({duur:.1f}s)" if fout
+                  else f"  ✓ {len(artikelen)} artikelen ({duur:.1f}s)")
+        if not fout:
+            self._opslaan.zet_klaar(bron, artikelen, None, duur)
+        return r
+
+    def _tweede_poging(self, r):
+        bron = r['bron']
+        binnen_de_tijd = time.monotonic() - self.start <= (self.doel + 10 if self.doel else MAX_SECONDEN)
+        # Bij een wachtpagina niet: de site wil ons nu niet binnenlaten, dus een volgende ronde pas weer
+        if not r['definitief'] and not bij_wachtpagina(r['fout']) and (
+                binnen_de_tijd or bron['ritme'] == '2u' or bron['site_id'] in ALTIJD_HERKANSEN):
+            with tegelijk.blok():
+                print(f"\n↻ {bron['naam']} (tweede poging)")
+                vergeet_toestemming(bron['scrape_url'])
+                artikelen, fout, duur, definitief = _scrape(bron)
+                r.update(artikelen=artikelen, aantal=len(artikelen), fout=fout,
+                         duur=r['duur'] + duur, definitief=definitief)
+                print(f"  ✗ {fout.splitlines()[0]}" if fout
+                      else f"  ✓ {len(artikelen)} artikelen")
+        self._opslaan.zet_klaar(bron, r['artikelen'], r['fout'], r['duur'])
+
+
 def run():
     start = time.monotonic()
     nu = datetime.now(timezone.utc)
@@ -364,61 +509,16 @@ def run():
             uit_fout = str(e)
             print(f'✗ Doorgeven welke bronnen uit staan mislukt: {e}')
 
-    resultaten, overgeslagen, opslagfouten = [], [], []
-    if uit_fout:
-        opslagfouten.append(uit_fout)
-    kon_wachten = 0
     licht.begin_ronde()
+    met_missen = not _aan('JL_ZONDER_MISSEN') and not alleen
+    ophalen = _Ophalen(ronde, start, doel, te_doen, aan_de_beurt, met_eigen=met_missen)
+    with tegelijk.logboek():
+        ophalen.draai()
+    resultaten, overgeslagen, kon_wachten = ophalen.resultaten, ophalen.overgeslagen, ophalen.kon_wachten
+    opslagfouten = ([uit_fout] if uit_fout else []) + ophalen.opslagfouten
+    print(f'\nOphalen klaar na {time.monotonic() - start:.0f}s')
 
-    with BrowserSessie():
-        for bron in te_doen:
-            verstreken = time.monotonic() - start
-            # Na het doel gaan alleen de snelle bronnen nog mee. De rest wacht op de volgende
-            # ronde en staat dan verder vooraan. Was zo'n bron echt aan de beurt, dan telt hij
-            # als overgeslagen; anders kon hij nog wachten.
-            if verstreken > MAX_SECONDEN or (doel and verstreken > doel and bron['ritme'] != '2u'):
-                if bron['site_id'] in aan_de_beurt:
-                    overgeslagen.append(bron['naam'])
-                else:
-                    kon_wachten += 1
-                continue
-            print(f"\n→ {bron['naam']}")
-            artikelen, fout, duur, definitief = _scrape(bron)
-            resultaten.append({'bron': bron, 'naam': bron['naam'], 'artikelen': artikelen,
-                               'aantal': len(artikelen), 'fout': fout, 'duur': duur,
-                               'definitief': definitief})
-            print(f"  – Geen lijst op de pagina ({duur:.1f}s)" if definitief
-                  else f"  ✗ {fout.splitlines()[0]} ({duur:.1f}s)" if fout
-                  else f"  ✓ {len(artikelen)} artikelen ({duur:.1f}s)")
-            if not fout:
-                opslagfout = _bewaar(ronde, bron, artikelen, None, duur)
-                if opslagfout:
-                    opslagfouten.append(opslagfout)
-                    print(f'  ✗ {opslagfout}')
-
-        # Tweede kans voor bronnen die mislukten, zolang er tijd over is
-        for r in [r for r in resultaten if r['fout']]:
-            bron = r['bron']
-            binnen_de_tijd = time.monotonic() - start <= (doel + 10 if doel else MAX_SECONDEN)
-            if not r['definitief'] and (binnen_de_tijd or bron['ritme'] == '2u'
-                                        or bron['site_id'] in ALTIJD_HERKANSEN):
-                print(f"\n↻ {bron['naam']} (tweede poging)")
-                vergeet_toestemming(bron['scrape_url'])
-                artikelen, fout, duur, definitief = _scrape(bron)
-                r.update(artikelen=artikelen, aantal=len(artikelen), fout=fout,
-                         duur=r['duur'] + duur, definitief=definitief)
-                print(f"  ✗ {fout.splitlines()[0]}" if fout
-                      else f"  ✓ {len(artikelen)} artikelen")
-            opslagfout = _bewaar(ronde, bron, r['artikelen'], r['fout'], r['duur'])
-            if opslagfout:
-                opslagfouten.append(opslagfout)
-                print(f'  ✗ {opslagfout}')
-
-        missen = None
-        if not _aan('JL_ZONDER_MISSEN') and not alleen:
-            print('\n→ Eigen artikelen voor "wat wij missen"')
-            missen = {'eigen': _eigen_artikelen(ronde)}
-
+    missen = {'eigen': ophalen.eigen_aantallen} if met_missen else None
     if missen is not None:
         print('\n→ Koppelen: wat hebben wij ook, wat niet')
         missen['koppelingen'] = _koppel()

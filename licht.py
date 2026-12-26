@@ -8,6 +8,7 @@ Lukt het zo niet (de site weigert, of de lijst staat er niet in), dan valt de sc
 op de browser van de ronde. Zie sites/lijst.py.
 """
 import os
+import threading
 from urllib.parse import urlsplit
 
 import requests
@@ -17,7 +18,7 @@ from bs4 import BeautifulSoup
 AGENT = 'Mozilla/5.0 (compatible; Journalytics/1.0; redactiemonitor regionale omroepen)'
 TIMEOUT = float(os.environ.get('JL_LICHT_TIMEOUT', '12'))
 
-_laatste = None
+_draad = threading.local()      # de laatst opgehaalde pagina, per draad van de ronde (tegelijk.py)
 
 
 class LichtFout(Exception):
@@ -26,7 +27,6 @@ class LichtFout(Exception):
 
 def haal(url):
     """Haalt een pagina op met een gewone aanvraag en geeft BeautifulSoup terug."""
-    global _laatste
     try:
         r = requests.get(url, timeout=TIMEOUT, headers={
             'User-Agent': AGENT,
@@ -39,14 +39,14 @@ def haal(url):
         raise LichtFout(f'de site gaf code {r.status_code}')
     soup = BeautifulSoup(r.content, 'html.parser')
     titel = soup.title.get_text(strip=True) if soup.title else ''
-    _laatste = {'url': url, 'eind_url': r.url, 'titel': titel,
-                'html': r.content.decode(r.encoding or 'utf-8', errors='replace')}
+    _draad.laatste = {'url': url, 'eind_url': r.url, 'titel': titel,
+                      'html': r.content.decode(r.encoding or 'utf-8', errors='replace')}
     return soup
 
 
 def laatste_pagina():
     """De laatst zonder browser opgehaalde pagina (url, eind_url, titel, html), of None."""
-    return _laatste
+    return getattr(_draad, 'laatste', None)
 
 
 # Sites waar de lichte weg deze ronde niets opleverde (bijvoorbeeld een toestemmingspagina).

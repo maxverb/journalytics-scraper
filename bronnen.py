@@ -289,9 +289,9 @@ UREN = {'2u': 2, '8u': 8, '24u': 24}
 # zolang er tijd over was, vaker dan nodig is bij gemiddeld twee tot drie nieuwe verhalen per dag.
 MIN_WACHT = {'8u': 3.5, '24u': 11}
 # Het Leidsch Dagblad zet in een verse browser vaak eerst een wachtpagina voor (in de eerste dag
-# 8 van de 12 rondes). Het eerste bezoek kost dan 38 seconden en de lijst komt pas bij de
-# herkansing. Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
-# vier keer per dag, en mag het altijd herkansen. Tot 11 december 2026 stond het op '2u'. De
+# 8 van de 12 rondes). Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
+# vier keer per dag. Bij een wachtpagina stopt de scraper na zes seconden en komt er in die ronde geen
+# tweede poging (sinds 26 december 2026); bij een andere fout mag het altijd herkansen. De
 # andere kranten van Mediahuis hebben dezelfde voorpagina en krijgen dezelfde regel: zie
 # MIN_WACHT_BRON en ALTIJD_HERKANSEN onderaan, die uit het concern van de bron volgen.
 MEDIAHUIS_WACHT = 5.5
@@ -306,7 +306,7 @@ WISSELEND = {
 # Eén keer per dag is genoeg: ongeveer één nieuw verhaal per week, en ophalen duurde op 24 december
 # 2026 gemiddeld twintig seconden
 # De drie kleinere kranten van Mediahuis in Noord-Holland toonden in beide proefrondes van 25 december
-# 2026 de wachtpagina. Zo'n bezoek kost 77 seconden; één keer per dag proberen is dan genoeg.
+# 2026 de wachtpagina; één keer per dag proberen is dan genoeg.
 DAGELIJKS = {
     'denhaagcentraal_net', '112hm_nl',
     'haarlemsdagblad_nl', 'gooieneemlander_nl', 'ijmuidercourant_nl',
@@ -1413,7 +1413,8 @@ BRONNEN = _bouw()
 # De regio's met een bord: die waar bronnen voor zijn, in de volgorde van regios.json
 REGIOS = tuple(dict.fromkeys(b['regio'] for b in BRONNEN))
 
-# De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans
+# De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans, behalve
+# als er een wachtpagina voor stond (bij_wachtpagina in main.py)
 MIN_WACHT_BRON = {b['site_id']: MEDIAHUIS_WACHT for b in BRONNEN if b['concern'] == 'mediahuis'}
 ALTIJD_HERKANSEN = set(MIN_WACHT_BRON)
 MIN_WACHT_BRON.update({site_id: DAGELIJKS_WACHT for site_id in DAGELIJKS})
