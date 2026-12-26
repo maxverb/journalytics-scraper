@@ -305,7 +305,12 @@ WISSELEND = {
 }
 # Eén keer per dag is genoeg: ongeveer één nieuw verhaal per week, en ophalen duurde op 24 december
 # 2026 gemiddeld twintig seconden
-DAGELIJKS = {'denhaagcentraal_net', '112hm_nl'}
+# De drie kleinere kranten van Mediahuis in Noord-Holland toonden in beide proefrondes van 25 december
+# 2026 de wachtpagina. Zo'n bezoek kost 77 seconden; één keer per dag proberen is dan genoeg.
+DAGELIJKS = {
+    'denhaagcentraal_net', '112hm_nl',
+    'haarlemsdagblad_nl', 'gooieneemlander_nl', 'ijmuidercourant_nl',
+}
 DAGELIJKS_WACHT = 23
 
 
