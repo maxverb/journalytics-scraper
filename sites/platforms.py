@@ -482,3 +482,64 @@ def noorder_nieuws_artikelen(soup, hoogstens=3):
     adressen = [a['href'] for a in
                 soup.find_all('a', href=re.compile(r'noordernieuws\.nl/20\d\d/\d\d/[^/]+/[^/]+/?$'))]
     return list(dict.fromkeys(adressen))[:hoogstens]
+
+
+# ── Losse sites, gevonden in de zoekronde van 26 december 2026 ──
+
+def twente_112(soup):
+    """112Twente: "Meest gelezen" in de zijbalk van de voorpagina."""
+    for blok in soup.select('div.naf-sidebar-list'):
+        if _tekst(blok.select_one('.naf-sidebar-list-title')).lower().startswith('meest gelezen'):
+            return [(a['href'], _tekst(a.select_one('.naf-sidebar-list-text')))
+                    for a in blok.select('a.naf-sidebar-list-item[href]')]
+    return None
+
+
+def stedendriehoek(soup):
+    """Stedendriehoek (Apeldoorn, Deventer, Zutphen): drie kaarten in de rij onder het kopje. De link
+    ligt leeg over de kaart heen en boven de kop staat de rubriek, ook in een h2."""
+    kop = _kopje(soup, ['h2'])
+    rij = kop.parent.find_next_sibling('div') if kop is not None else None
+    if rij is None:
+        return None
+    uit = []
+    for kaart in rij.select('div.partial-post'):
+        link = kaart.select_one('a.clickable[href]')
+        titel = kaart.select_one('h2:not(.primary-category)')
+        if link is not None and titel is not None:
+            uit.append((link['href'], _tekst(titel)))
+    return uit
+
+
+def oldambt_nu(soup):
+    """OldambtNu: "Afgelopen week meest gelezen", geteld over zeven dagen."""
+    for blok in soup.select('div.widget.posts-list'):
+        if _tekst(blok.select_one('.widget-title')).lower().startswith('afgelopen week meest gelezen'):
+            return [(a['href'], _tekst(a)) for a in blok.select('a.post-title[href]')]
+    return None
+
+
+def streek44(soup):
+    """Streek44, de streekomroep van Amstelland en de Meerlanden."""
+    for blok in soup.select('div.blogsy-post-nexo-widget'):
+        if _tekst(blok.select_one('.blogsy-section-heading')).lower().startswith('meest gelezen'):
+            return [(a['href'], _tekst(a)) for a in blok.select('article h4.title a[href]')]
+    return None
+
+
+# De plaatselijke dagbladen van XYTO (Amsterdams Dagblad, Haags Dagblad en zo'n negentig andere) delen
+# deze rubrieken: dezelfde landelijke en betaalde stukken op elke site. Ze tellen hier niet mee.
+XYTO_GEDEELD = {'feestdagen', 'goededoelen', 'specials', 'zorg-en-gezondheid'}
+
+
+def xyto_dagblad(soup):
+    blok = soup.select_one('div.card.topviewed')
+    if blok is None:
+        return None
+    uit = []
+    for a in blok.select('a[href]'):
+        # De adressen zijn relatief aan de voorpagina: gemeente/kop-van-het-artikel
+        pad = re.sub(r'^https?://[^/]+', '', a['href']).lstrip('/')
+        if _tekst(a) and '/' in pad and pad.split('/')[0] not in XYTO_GEDEELD:
+            uit.append(('/' + pad, _tekst(a)))
+    return uit
