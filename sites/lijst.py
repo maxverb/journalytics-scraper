@@ -14,7 +14,7 @@ import re
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 import licht
-from browser import haal_pagina_op
+from browser import haal_pagina_op, is_wachtpagina
 from cleaning import verwerk_titel
 
 TOP = 10
@@ -55,7 +55,7 @@ def _koppen_op(soup):
 
 
 def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, sectie=None,
-                 met_browser=False, wacht_op=None, via_artikel=None, na_lezen=None):
+                 met_browser=False, wacht_op=None, via_artikel=None, te_oud=None, na_lezen=None):
     """Geeft een scrape()-functie terug.
 
     vind         functie(soup) die het blok leest, zie boven
@@ -69,6 +69,11 @@ def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, se
     via_artikel  functie(soup) die adressen van artikelen op de startpagina geeft (een lijst, of
                  een enkel adres), voor sites waar de lijst alleen op artikelpagina's staat.
                  Ze worden om de beurt geprobeerd tot er een de lijst heeft
+    te_oud       functie(soup) die zegt of een artikel te oud is om nog in de lijst te kunnen staan,
+                 voor sites die het blok weglaten als er niets recents is. Staat het blok op geen
+                 van de geprobeerde artikelen en zijn die allemaal te oud, dan is er geen lijst.
+                 Is er wel een recent artikel bij, dan blijft het een fout: dan hoort het blok er
+                 te staan en is de opmaak waarschijnlijk veranderd
     na_lezen     functie(soup, adres) die de opgehaalde startpagina krijgt als de lijst gelukt is;
                  een eigen site geeft zo zijn voorpagina door voor "wat wij missen"
     """
@@ -115,6 +120,7 @@ def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, se
             if isinstance(kandidaten, str):
                 kandidaten = [kandidaten]
             adressen = [a for a in (net_adres(url, k) for k in kandidaten) if a]
+            alles_te_oud = bool(te_oud and adressen)
             for nr, adres in enumerate(adressen, 1):
                 print(f'  Lijst staat op een artikelpagina: {adres}')
                 soup = haal(adres)
@@ -122,9 +128,12 @@ def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, se
                 gevonden = vind(soup)
                 if gevonden is not None:
                     break
+                alles_te_oud = alles_te_oud and te_oud(soup)
                 if nr < len(adressen):
                     print('  Daar staat de lijst niet (mogelijk een artikel voor abonnees); '
                           'het volgende artikel proberen')
+            if gevonden is None and alles_te_oud:
+                raise GeenLijst('er is niets recents, dan laat de site het blok weg')
         if gevonden is None:
             return None, soup
         return artikelen_uit(gevonden, pagina_url), soup
@@ -148,6 +157,9 @@ def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, se
 
         artikelen, soup = lees(met_de_browser)
         if artikelen is None:
+            titel = ' '.join(soup.title.get_text(' ', strip=True).split())[:80] if soup.title else ''
+            if is_wachtpagina(titel):
+                raise NietBinnen(f'de site zette een wachtpagina voor de lijst (de site toonde: {titel})')
             raise ValueError(
                 f"[{naam}] het blok met de meest gelezen verhalen staat niet op {url}\n"
                 f"  Koppen op de pagina: {_koppen_op(soup) or '(geen)'}")
