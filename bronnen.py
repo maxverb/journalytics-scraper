@@ -1367,12 +1367,16 @@ def drang(bron, tijd_utc, laatste):
     return wachttijd(bron, tijd_utc, laatste) / UREN[bron['ritme']]
 
 
+def _is_ochtendronde(tijd_utc):
+    return tijd_utc.astimezone(klok.NEDERLAND).hour == OCHTEND_UUR
+
+
 def _min_wacht(bron, tijd_utc):
     """Hoeveel uur er minstens tussen twee keer ophalen zit. De uitzonderingen per bron (Mediahuis)
     gaan altijd voor, ook in de ochtend."""
     if bron['site_id'] in MIN_WACHT_BRON:
         return MIN_WACHT_BRON[bron['site_id']]
-    if bron['ritme'] == '8u' and tijd_utc.astimezone(klok.NEDERLAND).hour == OCHTEND_UUR:
+    if bron['ritme'] == '8u' and _is_ochtendronde(tijd_utc):
         return OCHTEND_WACHT
     return MIN_WACHT[bron['ritme']]
 
@@ -1400,4 +1404,7 @@ def kies_bronnen(tijd_utc, alles=False, laatste=None, uit=()):
             and wachttijd(b, tijd_utc, laatste) >= _min_wacht(b, tijd_utc)]
     # stabiel: bij gelijke stand de volgorde van BRONNEN
     rest.sort(key=lambda b: drang(b, tijd_utc, laatste), reverse=True)
+    if _is_ochtendronde(tijd_utc):
+        # Eerst het middelste niveau; wat daardoor blijft liggen past in de rustige ronde van 09:00
+        rest.sort(key=lambda b: b['ritme'] != '8u' or b['site_id'] in MIN_WACHT_BRON)
     return gekozen + rest
