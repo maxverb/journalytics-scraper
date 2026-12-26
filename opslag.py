@@ -128,19 +128,16 @@ def stuur_koppelingen(regio, koppelingen):
     return _post('/ingest/koppelingen', {'regio': regio, 'koppelingen': koppelingen})
 
 
-def vraag_model(regio, artikel_id, kandidaten):
-    """Laat het taalmodel één verhaal van een concurrent beoordelen. `kandidaten` zijn de id's van
-    eigen artikelen, de best passende eerst. Eén poging: een vraag die te lang duurt kan bij
-    Cloudflare gewoon doorlopen, en opnieuw vragen kost dan twee keer tegoed."""
+def stuur_modeloordelen(regio, oordelen):
+    """Bewaart wat het taalmodel van verhalen van concurrenten vond (taalmodel.py)."""
     if not ACTIEF:
-        return {'ok': False, 'reden': 'droogloop'}
-    return _post('/ingest/taalmodel', {'regio': regio, 'artikel_id': artikel_id, 'kandidaten': kandidaten},
-                 pogingen=1, wachttijd=120)
+        return {'opgeslagen': len(oordelen), 'droogloop': True}
+    return _post('/ingest/taalmodel', {'regio': regio, 'oordelen': oordelen})
 
 
 def model_klaar(beoordeeld=0, fout=None):
-    """Meldt dat de stap met het taalmodel klaar is, hoeveel verhalen er lukten en welke fout er was. De Worker leegt zijn cache en zegt hoeveel van
-    het dagtegoed er gebruikt is."""
+    """Meldt dat de stap met het taalmodel klaar is, hoeveel verhalen er lukten en welke fout er
+    was. De Worker leegt zijn cache."""
     if not ACTIEF:
         return {}
     return _post('/ingest/taalmodel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven,

@@ -1,5 +1,4 @@
 name: Proef gratis model
-# Alleen op deze proefbranch: meet of een open taalmodel op een gratis machine van GitHub draait.
 on:
   push:
     branches: [claude/proef-gratis-model]
@@ -12,30 +11,32 @@ jobs:
       matrix:
         deel: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
-      - name: Model en server
-        env: {GH_TOKEN: '${{ github.token }}'}
+      - name: Start het model
+        env:
+          LLAMA: https://github.com/ggml-org/llama.cpp/releases/download/b13718/llama-b13718-bin-ubuntu-x64.tar.gz
+          LLAMA_SHA: 0aeb71e7a2227da4e52ce64b9af50a5eb7d232730f846cd3d586392cbd50e0ff
+          MODEL: https://huggingface.co/unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/7b92b5b28818151e8669af2e45e88d6086f490dd/gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf
+          MODEL_SHA: a7c5bc715f5ff8e99a3e8901ce7d2b42b402c669bf24f7c5250747633d0f5891
         run: |
-          lscpu | grep -E "Model name|^CPU\(s\)"; free -g | sed -n 2p; df -h / /mnt | cat
-          gh api 'repos/ggml-org/llama.cpp/releases?per_page=5' --jq '.[].assets[]|[.name,.browser_download_url]|@tsv' > assets.txt
-          url=$(grep -E 'llama-b[0-9]+-bin-ubuntu-x64\.(tar\.gz|zip)' assets.txt | head -1 | cut -f2)
-          [ -n "$url" ] || { cut -f1 assets.txt | grep -i -E 'linux|ubuntu' | head -30; exit 1; }
-          echo "$url"; curl -sSL -o llama.tgz "$url"
-          mkdir llama && tar xzf llama.tgz -C llama; find llama -name llama-server
-          bestand=$(curl -s "https://huggingface.co/api/models/unsloth/gemma-4-26B-A4B-it-qat-GGUF" | jq -r '.siblings[].rfilename' | grep 'UD-Q4_K_XL.gguf' | grep -v -i mmproj | head -1); echo "$bestand"
-          time curl -sSL -o model.gguf "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/main/$bestand"; ls -la model.gguf
+          curl -sSfL --retry 3 -o llama.tgz "$LLAMA"
+          curl -sSfL --retry 3 -o model.gguf "$MODEL"
+          echo "$LLAMA_SHA  llama.tgz" | sha256sum -c && echo "$MODEL_SHA  model.gguf" | sha256sum -c
+          mkdir llama && tar xzf llama.tgz -C llama
+          nohup "$(find llama -name llama-server | head -1)" -m model.gguf -c 12288 -np 3 -t 4 \
+            --no-repack --jinja --host 127.0.0.1 --port 8080 > /dev/null 2>&1 &
+          for i in $(seq 100); do curl -sf 127.0.0.1:8080/health > /dev/null && exit 0; sleep 3; done
+          echo "::warning::Het taalmodel startte niet."; exit 1
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
       - name: Meten
         env:
           SLEUTEL: ${{ secrets.JL_ARCHIEF_TOKEN }}
           DOEL: ${{ vars.JL_ARCHIEF_REPO }}
         run: |
-          s=$(find llama -name llama-server | head -1)
-          "$s" -m model.gguf -c 12288 -np 3 -t 4 --no-repack --jinja --port 8080 > server.log 2>&1 &
-          for i in $(seq 120); do curl -sf localhost:8080/health >/dev/null && break; sleep 3; done
-          curl -sf localhost:8080/health || tail -30 server.log
-          [ -n "$SLEUTEL" ] && [ -n "$DOEL" ] || { echo "geen toegang tot de testkoppen"; exit 1; }
-          curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/taken.json?ref=matching-proef"
-          python3 proef/meten2.py /tmp/taken.json ${{ matrix.deel }} 14 ronde2; free -m | sed -n 2,3p
+          curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/taken3.json?ref=matching-proef"
+          python3 proef/laatste.py /tmp/taken.json ${{ matrix.deel }} 14 ronde3
