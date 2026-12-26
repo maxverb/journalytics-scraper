@@ -227,6 +227,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/artikelen?id=1,2,3` | Artikelgegevens op id |
 | `/api/verloop?id=123` | Het verloop van één verhaal: per lijst elke meting met de plek, tot en met de meting waarin het eruit was |
 | `/api/gepubliceerd?regio=west` | Net binnen: wat de dagbladen in de regio de afgelopen twee dagen als nieuw toonden, en of het daarna in een lijst kwam |
+| `/api/week?regio=west` | Elk verhaal dat de laatste zeven dagen in een lijst van de regio stond, met de lijsten en de hoogste plek. De site zoekt er zelf in (het zoekwoord gaat niet naar de Worker). Wordt hooguit eens per zes uur uitgerekend |
 
 **Wie ziet wat.** Er zijn drie soorten inlog: de beheerder (`JOURNALYTICS_BEHEER`), het gedeelde
 wachtwoord (`JOURNALYTICS_WACHTWOORD`) en een wachtwoord per omroep. De eerste twee zien alles. Met
