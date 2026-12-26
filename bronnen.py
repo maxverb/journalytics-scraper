@@ -36,9 +36,13 @@ Niet opgenomen, met reden:
               Lekstroom hebben er wel een maar vragen een eigen scraper; die volgen later.
   Gelderland  Barneveldse Krant (geen artikelen met een nummer op de voorpagina), Hoog en Laag
               (de site weigert met een controlepagina), Regiobode, Zevenaar Post, Westervoort
-              Post, Hét Gemeentenieuws en REGIO8 (geen lijst). RN7, RTV Connect en A1 Mediagroep
+              Post en Hét Gemeentenieuws (geen lijst). RN7, RTV Connect en A1 Mediagroep
               hebben een lijst maar vragen een eigen scraper. De andere lokale omroepen zijn
               niet nagekeken.
+  112Press    zo'n dertig sites (112Drenthe, 112Amersfoort en andere). De lijst telt over weken: op
+              26 december 2026 stond bij twee ervan een verhaal van 29 november bovenaan.
+  Haarlem Updates  de balk "populair" toont willekeurige verhalen van de laatste zeven dagen
+  XYTO        van de ruim negentig plaatselijke dagbladen staan alleen de grote steden in dit bestand
 """
 from datetime import datetime, timezone
 
@@ -281,6 +285,8 @@ TRAAG = {
     # Lokale omroepen met drie tot vijf verhalen, waarvan er op 25 december 2026 een of meer al
     # een week of langer in de lijst stonden
     'omroepzvl_nl', 'rtvslingeland_nl', 'rtvstichtsevecht_nl', '1zuid_nl', 'vrmg_nl',
+    # Drie of vier verhalen, waarvan er op 26 december 2026 een of meer al bijna een week in de lijst stonden
+    'regio8_nl', 'omroeppenm_nl', 'omroephorstaandemaas_nl', 'streek44_nl',
 }
 UREN = {'2u': 2, '8u': 8, '24u': 24}
 # Ook als er tijd over is hoeft een bron niet elke ronde mee: zoveel uur zit er minstens tussen
@@ -774,9 +780,9 @@ def _xyto(site_id, naam, regio, *gebied):
                 platforms.xyto_dagblad, 'online', *gebied, concern='xyto', sectie=platforms.eerste_padstuk)
 
 
-def _streekomroep(site_id, naam, regio, *gebied, url=None):
+def _streekomroep(site_id, naam, regio, *gebied):
     """Een lokale omroep op hetzelfde platform als RTV Dordrecht, met drie verhalen in de lijst."""
-    return _los(site_id, naam, regio, 'lokaal', url or f"https://www.{site_id.replace('_nl', '.nl')}/",
+    return _los(site_id, naam, regio, 'lokaal', f"https://www.{site_id.replace('_nl', '.nl')}/",
                 platforms.rtv_dordrecht, 'omroep', *gebied)
 
 
@@ -1091,27 +1097,23 @@ def _lokaal_oost():
                 'https://www.huisaanhuisenschede.nl/', 'enschede', uitgever='huisaanhuis_twente'),
         _pubble('hengelosweekblad_nl', "Hengelo's Weekblad", 'oost',
                 'https://www.hengelosweekblad.nl/', 'hengelo', uitgever='huisaanhuis_twente'),
-        # Gevonden op 26 december 2026
+        # Gevonden op 26 december 2026. Geen lijst: Hart van Losser en Hart van Noordoost Twente. Hart van
+        # Wierden toonde maar een verhaal.
         _pubble('almeloosweekblad_nl', 'Almeloos Weekblad', 'oost', 'https://www.almeloosweekblad.nl/', 'almelo',
                 uitgever='huisaanhuis_twente', via_artikel=True),
         _pubble('hartvanborne_nl', 'Hart van Borne', 'oost', 'https://www.hartvanborne.nl/', 'borne',
                 uitgever='huisaanhuis_twente', via_artikel=True),
-        _pubble('hartvanlosser_nl', 'Hart van Losser', 'oost', 'https://www.hartvanlosser.nl/', 'losser',
-                uitgever='huisaanhuis_twente', via_artikel=True),
-        _pubble('hartvanwierden_nl', 'Hart van Wierden', 'oost', 'https://www.hartvanwierden.nl/', 'wierden',
-                uitgever='huisaanhuis_twente', via_artikel=True),
         _pubble('hartvannijverdal_com', 'Hart van Nijverdal', 'oost', 'https://www.hartvannijverdal.com/',
                 'hellendoorn', uitgever='huisaanhuis_twente', via_artikel=True),
-        _pubble('hartvannoordoosttwente_nl', 'Hart van Noordoost Twente', 'oost',
-                'https://www.hartvannoordoosttwente.nl/', 'dinkelland', 'tubbergen',
-                uitgever='huisaanhuis_twente', via_artikel=True),
         _pubble('brugnieuws_nl', 'De Brug', 'oost', 'https://www.brugnieuws.nl/', 'kampen',
                 uitgever='brugmedia', via_artikel=True),
         _los('112twente_nl', '112Twente', 'oost', 'online', 'https://112twente.nl/', platforms.twente_112,
              'online', 'enschede', 'hengelo', 'almelo', 'oldenzaal', 'hellendoorn'),
-        _streekomroep('glimlachtwente_nl', 'Glimlach Twente', 'oost', 'oldenzaal', 'dinkelland'),
-        _streekomroep('lokaaltwente_nl', 'Lokaal Twente', 'oost', 'dinkelland', 'oldenzaal', 'losser',
-                      url='https://www.lokaaltwente.nl/nieuws'),
+        # Twee sites van één uitgever die verhalen delen: hetzelfde verhaal telt als één verhaal
+        _los('glimlachtwente_nl', 'Glimlach Twente', 'oost', 'online', 'https://www.glimlachtwente.nl/',
+             platforms.glimlach_twente, 'online', 'oldenzaal', 'dinkelland', uitgever='lokaaltwente'),
+        _los('lokaaltwente_nl', 'Lokaal Twente', 'oost', 'online', 'https://www.lokaaltwente.nl/',
+             platforms.glimlach_twente, 'online', 'dinkelland', 'oldenzaal', 'losser', uitgever='lokaaltwente'),
         _xyto('enschedesdagblad_nl', 'Enschedes Dagblad', 'oost', 'enschede'),
     ]
 
@@ -1218,31 +1220,24 @@ def _lokaal_brabant():
         _los('tilburgers_nl', 'Tilburgers.nl', 'brabant', 'online', 'https://www.tilburgers.nl/',
              platforms.tilburgers, 'online', 'tilburg'),
         # Gevonden op 26 december 2026
-        # Weekbladen van Em. de Jong Media, de uitgever van Goirles Belang en Groeiend Best
+        # Weekbladen van Em. de Jong Media, de uitgever van Goirles Belang en Groeiend Best.
+        # Geen lijst: Oosterhout en Dongen. Gilze & Rijen en De Hilverbode toonden maar een verhaal.
         _pubble('stadsnieuws_nl', 'Stadsnieuws Tilburg', 'brabant',
                 'https://www.stadsnieuws.nl/', 'tilburg', concern='emdejong', via_artikel=True),
-        _pubble('weekbladoosterhout_nl', 'Weekblad Oosterhout', 'brabant',
-                'https://www.weekbladoosterhout.nl/', 'oosterhout', concern='emdejong', via_artikel=True),
         _pubble('weekbladwaalwijk_nl', 'Weekblad Waalwijk', 'brabant',
                 'https://www.weekbladwaalwijk.nl/', 'waalwijk', concern='emdejong', via_artikel=True),
         _pubble('weekbladheusden_nl', 'Weekblad Heusden', 'brabant',
                 'https://www.weekbladheusden.nl/', 'heusden', concern='emdejong', via_artikel=True),
-        _pubble('weekbladdongen_nl', 'Weekblad Dongen', 'brabant',
-                'https://www.weekbladdongen.nl/', 'dongen', concern='emdejong', via_artikel=True),
-        _pubble('weekbladgilzerijen_nl', 'Weekblad Gilze & Rijen', 'brabant',
-                'https://www.weekbladgilzerijen.nl/', 'gilze-en-rijen', concern='emdejong', via_artikel=True),
         _pubble('weekbladtcarillon_nl', "Weekblad 't Carillon", 'brabant',
-                'https://www.weekbladtcarillon.nl/', 'geertruidenberg', 'drimmelen', concern='emdejong', via_artikel=True),
+                'https://www.weekbladtcarillon.nl/', 'drimmelen', concern='emdejong', via_artikel=True),
         _pubble('duinkoerier_nl', 'De Duinkoerier', 'brabant',
                 'https://www.duinkoerier.nl/', 'loon-op-zand', concern='emdejong', via_artikel=True),
         _pubble('ons_weekblad_nl', 'Ons Weekblad', 'brabant',
                 'https://www.ons-weekblad.nl/', 'alphen-chaam', 'baarle-nassau', concern='emdejong', via_artikel=True),
-        _pubble('hilverbode_nl', 'De Hilverbode', 'brabant',
-                'https://www.hilverbode.nl/', 'hilvarenbeek', concern='emdejong', via_artikel=True),
         _pubble('nieuwsklok_nl', 'De Nieuwsklok', 'brabant',
                 'https://www.nieuwsklok.nl/', 'oisterwijk', concern='emdejong', via_artikel=True),
         _pubble('de_langstraat_nl', 'Weekblad De Langstraat', 'brabant',
-                'https://www.de-langstraat.nl/', 'waalwijk', concern='emdejong', via_artikel=True),
+                'https://www.de-langstraat.nl/', 'geertruidenberg', concern='emdejong', via_artikel=True),
         _pubble('oirschotsweekjournaal_nl', 'Oirschots Weekjournaal', 'brabant',
                 'https://www.oirschotsweekjournaal.nl/', 'oirschot', concern='emdejong', via_artikel=True),
         # Weekbladen van DAS Mediacentrum, zusters van Weekblad voor Deurne en Peelbelang

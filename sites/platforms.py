@@ -527,6 +527,15 @@ def streek44(soup):
     return None
 
 
+def glimlach_twente(soup):
+    """Glimlach Twente en Lokaal Twente: het blok "Meest gelezen" met drie verhalen."""
+    kop = _kopje(soup, ['h2'])
+    if kop is None:
+        return None
+    return [(a['href'], _tekst(a.select_one('.title')))
+            for a in kop.parent.select('a.article-thumbnail-list-item[href]')]
+
+
 # De plaatselijke dagbladen van XYTO (Amsterdams Dagblad, Haags Dagblad en zo'n negentig andere) delen
 # deze rubrieken: dezelfde landelijke en betaalde stukken op elke site. Ze tellen hier niet mee.
 XYTO_GEDEELD = {'feestdagen', 'goededoelen', 'specials', 'zorg-en-gezondheid'}
