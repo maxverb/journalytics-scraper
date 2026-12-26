@@ -1193,8 +1193,6 @@ def _bouw():
                  'omroep', 'groningen', via_artikel=platforms.oog_artikelen),
             _los('menterwolde_info', 'Menterwolde.info', 'noord', 'online', 'https://menterwolde.info/',
                  platforms.menterwolde, 'online', 'midden-groningen'),
-            _pubble('koerier_info', 'De Koerier Veendam', 'noord', 'https://www.koerier.info/',
-                    'veendam', 'pekela', uitgever='koerier_info', via_artikel=True),
             _los('noordernieuws_nl', 'NoorderNieuws', 'noord', 'online', 'https://www.noordernieuws.nl/',
                  platforms.noorder_nieuws, 'online', *GRONINGEN,
                  via_artikel=platforms.noorder_nieuws_artikelen),
