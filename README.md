@@ -88,7 +88,8 @@ zijn pagina's lopen deze ronde door dezelfde browser, met de pauzes die er al wa
 daarbij als één uitgever. De lijsten gaan intussen naar de Worker, zodat het ophalen daar niet op
 wacht. DPG is de grootste met ruim de helft van de bronnen en bepaalt hoe kort een ronde kan: met de
 tijden uit de rondes van 25 december 2026 nagerekend is het ophalen in de zwaarste rondes na 180 tot
-235 seconden klaar. Meer dan drie tegelijk scheelt daarom niets meer.
+235 seconden klaar. In een proef op GitHub (75 bronnen, 26 december) duurde een pagina van het AD 1,7
+seconde, iets langer dan alleen; reken dus op ongeveer 280. Meer dan drie tegelijk scheelt niets meer.
 
 **Zo licht mogelijk ophalen.** Een pagina wordt opgehaald op de lichtste manier die werkt:
 
