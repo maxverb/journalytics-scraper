@@ -411,7 +411,17 @@ zijn: 90 procent, of 99,5 procent als het begin van ons artikel niet bekend is. 
 bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag als er een nieuw eigen artikel
 verschijnt dat erop lijkt. Landelijk nieuws in een regionale lijst gaat niet naar het model.
 
-@@TABEL@@
+Gemeten op 413 koppen van concurrenten van 25 december 2026, van twaalf omroepen (NH ontbrak die dag).
+De goede antwoorden lagen vast voordat het model ze zag:
+
+| | vaste regels | met het taalmodel |
+|---|---|---|
+| "hebben wij ook", goed / fout / onduidelijk | 28 / 1 / 2 | 51 / 0 / 4 |
+| "missen wij", goed / fout / onduidelijk | 324 / 13 / 14 | 331 / 2 / 7 |
+| van de 57 die wij echt hadden: zeker / twijfel / gemist | 28 / 16 / 13 | 51 / 4 / 2 |
+
+Bij twee van de 28 goede van de vaste regels stond er een verkeerd eigen artikel bij, bij een van de 51
+van het model een ander artikel over dezelfde zaak.
 
 De goede antwoorden zijn door Claude bepaald, niet door een redacteur.
 
