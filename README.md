@@ -6,8 +6,8 @@ Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oos
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
 het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 629 bronnen in dertien regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 13,
-oost 39, nh 96, brabant 97, zeeland 22, fryslan 23, noord 17, drenthe 17, l1 40). Omrop Fryslân heeft zelf
+Samen 684 bronnen in dertien regio's (west 63, rijnmond 62, utrecht 58, gelderland 92, flevoland 14,
+oost 47, nh 101, brabant 117, zeeland 23, fryslan 28, noord 19, drenthe 17, l1 43). Omrop Fryslân heeft zelf
 geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
@@ -78,7 +78,7 @@ begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Voor 359 b
 300 genoeg: met tien rondes komt het middelste niveau dan nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
 bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Brabant en Fryslân vragen volgens de
-proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. De 55 bronnen van 26 december 2026 kosten nagerekend ongeveer 25 seconden per ronde extra. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
 
