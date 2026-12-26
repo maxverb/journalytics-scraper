@@ -6,8 +6,8 @@ Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oos
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
 het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 627 bronnen in dertien regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 12,
-oost 39, nh 96, brabant 97, zeeland 22, fryslan 23, noord 16, drenthe 17, l1 40). Omrop Fryslân heeft zelf
+Samen 629 bronnen in dertien regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 13,
+oost 39, nh 96, brabant 97, zeeland 22, fryslan 23, noord 17, drenthe 17, l1 40). Omrop Fryslân heeft zelf
 geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
