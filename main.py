@@ -1,7 +1,7 @@
 """Journalytics-scraper: de meest-gelezen-lijsten van de concurrenten van Omroep West, Rijnmond,
 RTV Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost.
 
-Draait elke 2 uur op GitHub Actions. Er zijn drie niveaus (zie bronnen.py): de eigen sites en
+Draait overdag elk uur en 's avonds om de twee uur op GitHub Actions. Er zijn drie niveaus (zie bronnen.py): de eigen sites en
 de grootste concurrenten gaan elke ronde mee, de andere AD-pagina's, indebuurt en de lokale
 omroepen minstens drie keer per dag, de huis-aan-huisbladen en online titels minstens één keer
 per dag. Een ronde vult zijn tijd met wat het langst wacht, dus een gemiste ronde wordt vanzelf
@@ -20,7 +20,7 @@ Instellingen (omgevingsvariabelen):
   JL_AANLEIDING=schedule           gezet door de workflow: een run uit GitHubs eigen schema is de
                                    reserve en slaat over zolang de laatste ronde korter geleden is
                                    dan JL_RESERVE_MINUTEN
-  JL_RESERVE_MINUTEN=135           Cloudflare start een ronde 118 tot 128 minuten na de vorige; pas
+  JL_RESERVE_MINUTEN=135           Cloudflare start een ronde hooguit 130 minuten na de vorige; pas
                                    daarna mag de reserve inspringen
   JL_ZONDER_MISSEN=1               sla "wat wij missen" over (eigen artikelen en koppelen)
   JL_UIT=dpg,ad_delft              bronnen die uit staan: een concern, de naam van een concern of
@@ -324,7 +324,7 @@ def run():
             return 0
         te_doen = kies_bronnen(nu, alles=alles, laatste=rooster, uit=uit)
         keuze = ('alle bronnen' if alles else 'wat het langst wacht' if rooster is not None
-                 else f'vaste indeling op de klok, ronde {groep_voor(nu) + 1} van de dag')
+                 else f'vaste indeling op de klok, blok {groep_voor(nu) + 1} van de dag')
 
     # Welke bronnen echt aan de beurt zijn (hun acht of vierentwintig uur zijn om). De rest van de
     # rij gaat alleen mee als er tijd over is; komt zo'n bron niet aan bod, dan is er niets aan de

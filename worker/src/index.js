@@ -1664,8 +1664,8 @@ async function onderwerpen(env, url) {
  * De bewaker. GitHub slaat geplande runs geregeld over (in december 2026 negen van de tien), dus
  * de klok van Cloudflare start de rondes: elke tien minuten kijkt de Worker of het tijd is, en
  * zo ja start hij de workflow Scrapen via de GitHub-API. Wanneer het tijd is staat in klok.js:
- * op elk even uur, Nederlandse tijd, van 06:00 tot en met 00:00. Tussen de ronde van middernacht
- * en 06:00 start er niets (de nachtpauze, sinds 22 december 2026). Dat zijn tien rondes per dag.
+ * elk uur van 06:00 tot en met 18:00, Nederlandse tijd, en om 20:00, 22:00 en 00:00. Tussen de
+ * ronde van middernacht en 06:00 start er niets (de nachtpauze). Dat zijn zestien rondes per dag.
  * Draait er toch een ronde uit GitHubs eigen schema of een handmatige, dan telt die gewoon mee.
  *
  * Nodig: het secret START_TOKEN (een GitHub-sleutel die alleen in deze repo Actions mag starten)
@@ -1963,7 +1963,7 @@ async function archiefstof(env, url) {
 
   if (tijdvak) {
     // Van tijdstip naar het volgende tijdstip springen in de index, in plaats van alle plekken
-    // van de dag te lezen om er een stuk of tien rondes uit te halen
+    // van de dag te lezen om er een stuk of zestien rondes uit te halen
     const rondes = await db.prepare(
       `WITH RECURSIVE stap(tijdstip) AS (
          SELECT MIN(ronde) FROM scrape_log WHERE ronde >= ?1 AND ronde < ?2
@@ -2082,11 +2082,16 @@ async function berekenPatronen(env, regio) {
   // regio's: dat kostte op 23 december 2026 per regio ruim 300.000 gelezen rijen, ook voor een
   // regio zonder bronnen. De artikelen worden pas opgezocht als de plekken per verhaal zijn
   // opgeteld, dus één keer per verhaal en niet één keer per plek.
+  // De uren zijn een schatting. Een snelle bron ('2u') werd tot eind december 2026 om de twee uur
+  // gemeten en sindsdien overdag elk uur; daarom tellen daar de blokken van twee uur waarin het
+  // verhaal in de lijst stond, niet de metingen.
   const [verhalen, rubrieken, bronnen] = await db.batch([
     db.prepare(
       `WITH per_bron AS (
          SELECT p.artikel_id, p.site_id,
-                COUNT(*) * (CASE p.ritme WHEN '2u' THEN 2 WHEN '8u' THEN 8 WHEN '24u' THEN 24 ELSE 6 END) AS uren,
+                CASE p.ritme
+                  WHEN '2u' THEN 2 * COUNT(DISTINCT substr(p.tijdstip, 1, 11) || (CAST(substr(p.tijdstip, 12, 2) AS INTEGER) / 2))
+                  WHEN '8u' THEN 8 * COUNT(*) WHEN '24u' THEN 24 * COUNT(*) ELSE 6 * COUNT(*) END AS uren,
                 MIN(p.positie) AS beste, MIN(p.tijdstip) AS eerste, MAX(p.tijdstip) AS laatste
          FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} p
          GROUP BY p.artikel_id, p.site_id),

@@ -1,15 +1,15 @@
 name: Scrapen
 
-# De rondes worden gestart door de Worker bij Cloudflare (elke 2 uur, zie bewaakRondes in
+# De rondes worden gestart door de Worker bij Cloudflare (zie bewaakRondes in
 # worker/src/index.js), omdat GitHub geplande runs vaak overslaat. Het schema hieronder blijft
 # als reserve staan; een run daaruit slaat over zolang Cloudflare nog niet te laat is (135 minuten).
 #
-# Tien rondes per dag, op elk even uur van 06:00 tot en met 00:00 Nederlandse tijd. Tussen de
-# ronde van middernacht en 06:00 is het nachtpauze: dan start Cloudflare niets en slaat ook een
+# Zestien rondes per dag, Nederlandse tijd: elk uur van 06:00 tot en met 18:00, en om 20:00, 22:00
+# en 00:00. Tussen de ronde van middernacht en 06:00 is het nachtpauze: dan start Cloudflare niets en slaat ook een
 # run uit het schema hieronder zichzelf over (klok.py).
 #
 # Drie niveaus: de eigen sites en de grootste concurrenten elke ronde, de andere dagbladpagina's
-# en de lokale omroepen om de ronde (vijf keer per dag), huis-aan-huisbladen, online titels, indebuurt
+# en de lokale omroepen om de vier uur en om 08:00, huis-aan-huisbladen, online titels, indebuurt
 # en rustige dagbladpagina's ongeveer twee keer per dag. Is er in een ronde tijd over, dan gaan
 # er meer mee (zie bronnen.py).
 on:

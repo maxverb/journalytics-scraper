@@ -266,6 +266,10 @@ UREN = {'2u': 2, '8u': 8, '24u': 24}
 # niveau gaat om de ronde mee: tot 25 december 2026 was dit 1,5 uur en ging het elke ronde mee
 # zolang er tijd over was, vaker dan nodig is bij gemiddeld twee tot drie nieuwe verhalen per dag.
 MIN_WACHT = {'8u': 3.5, '24u': 11}
+# Voor de ochtendvergadering: in de ronde van 08:00 (Nederlandse tijd) gaat het middelste niveau ook
+# mee als het pas om 06:00 aan de beurt was. Daarna loopt het weer om de vier uur: 12, 16, 20 en 0 uur.
+OCHTEND_UUR = 8
+OCHTEND_WACHT = 1.5
 # Het Leidsch Dagblad zet in een verse browser vaak eerst een wachtpagina voor (in de eerste dag
 # 8 van de 12 rondes). Het eerste bezoek kost dan 38 seconden en de lijst komt pas bij de
 # herkansing. Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
@@ -1326,13 +1330,13 @@ def concern_naam(sleutel):
 
 
 def groep_voor(tijd_utc):
-    """De hoeveelste ronde van de dag dit is, Nederlandse tijd: 0 om 06:00 tot en met 9 om 00:00.
+    """In welk blok van twee uur dit valt, Nederlandse tijd: 0 vanaf 06:00 tot en met 9 om 00:00.
     Een ronde die met de hand in de nachtpauze start krijgt 10 of 11."""
     lokaal = tijd_utc.astimezone(klok.NEDERLAND)
     return ((lokaal.hour - klok.PAUZE_TOT_UUR) % 24) // 2
 
 
-# Voor de vaste indeling: in hoeveel groepen een niveau verdeeld is. Met tien rondes per dag komt
+# Voor de vaste indeling: in hoeveel groepen een niveau verdeeld is. Met tien blokken per dag komt
 # het middelste niveau zo drie of vier keer per dag langs en het langzame twee keer.
 GROEPEN = {'2u': 1, '8u': 3, '24u': 5}
 
@@ -1363,6 +1367,16 @@ def drang(bron, tijd_utc, laatste):
     return wachttijd(bron, tijd_utc, laatste) / UREN[bron['ritme']]
 
 
+def _min_wacht(bron, tijd_utc):
+    """Hoeveel uur er minstens tussen twee keer ophalen zit. De uitzonderingen per bron (Mediahuis)
+    gaan altijd voor, ook in de ochtend."""
+    if bron['site_id'] in MIN_WACHT_BRON:
+        return MIN_WACHT_BRON[bron['site_id']]
+    if bron['ritme'] == '8u' and tijd_utc.astimezone(klok.NEDERLAND).hour == OCHTEND_UUR:
+        return OCHTEND_WACHT
+    return MIN_WACHT[bron['ritme']]
+
+
 def kies_bronnen(tijd_utc, alles=False, laatste=None, uit=()):
     """De bronnen voor deze ronde, op volgorde. Bronnen in `uit` (zie uitgezet) gaan nooit mee.
 
@@ -1383,7 +1397,7 @@ def kies_bronnen(tijd_utc, alles=False, laatste=None, uit=()):
 
     gekozen = [b for b in bronnen if b['ritme'] == '2u']
     rest = [b for b in bronnen if b['ritme'] != '2u'
-            and wachttijd(b, tijd_utc, laatste) >= MIN_WACHT_BRON.get(b['site_id'], MIN_WACHT[b['ritme']])]
+            and wachttijd(b, tijd_utc, laatste) >= _min_wacht(b, tijd_utc)]
     # stabiel: bij gelijke stand de volgorde van BRONNEN
     rest.sort(key=lambda b: drang(b, tijd_utc, laatste), reverse=True)
     return gekozen + rest

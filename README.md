@@ -17,13 +17,13 @@ Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.m
 
 | Onderdeel | Waar | Wat het doet |
 |---|---|---|
-| Scraper | GitHub Actions, tien rondes per dag | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
+| Scraper | GitHub Actions, zestien rondes per dag | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
 | Worker | Cloudflare | Ontvangt de lijsten, levert ze aan de site, cachet de antwoorden |
 | Database | Cloudflare D1 | Bewaart 30 dagen, wordt elke nacht opgeschoond |
 | Site | Vercel, journalytics.nl | Staat in de repo `journalytics-frontend`; leest uit de Worker na inloggen |
 
-**Ritme: drie niveaus.** De scraper draait op elk even uur van 06:00 tot en met 00:00,
-Nederlandse tijd: tien rondes per dag. Tussen de ronde van middernacht en 06:00 is het
+**Ritme: drie niveaus.** De scraper draait elk uur van 06:00 tot en met 18:00 en
+daarna om 20:00, 22:00 en 00:00, Nederlandse tijd: zestien rondes per dag. Tussen de ronde van middernacht en 06:00 is het
 nachtpauze. Elke ronde neemt de snelle bronnen en vult de rest van zijn tijd met de andere, te
 beginnen bij wat het langst wacht:
 
@@ -42,8 +42,12 @@ geprobeerd (`/ingest/rooster`). Slaat GitHub een ronde over, dan loopt er niets 
 Worker het niet zeggen, dan valt de scraper terug op een vaste indeling op de klok. Welke bron op
 welk niveau staat regel je in `bronnen.py` (`SNEL`, `TRAAG`, `_ritme` en `MIN_WACHT`).
 
-Sinds 25 december 2026 gaat het middelste niveau hooguit om de ronde mee (`MIN_WACHT`), dus vijf
-keer per dag, ook als er tijd over is. De vuistregel is: vier of meer nieuwe verhalen per dag is
+Het middelste niveau gaat hooguit om de vier uur mee (`MIN_WACHT`), ook als er tijd over is, met
+één uitzondering: om 08:00 gaat het altijd mee, zodat de lijsten vers zijn voor de
+ochtendvergadering (`OCHTEND_UUR`). Dat is om 6, 8, 12, 16, 20 en 0 uur. Voor de kranten van
+Mediahuis blijft het hooguit eens per vijfenhalf uur. Een extra ronde op een oneven uur bestaat dus
+vooral uit de snelle bronnen: op 25 december 2026 kostte zo'n ronde ongeveer 1.100 geschreven rijen
+en 71.000 gelezen rijen. De vuistregel is: vier of meer nieuwe verhalen per dag is
 snel, anderhalf tot vier is midden, minder is langzaam. Zes pagina's (Alphen, Westland, Veenendaal,
 Woerden, Almelo en Deventer) en WOS gingen naar snel, AD Leiden naar midden, tien online titels
 (`WISSELEND`) van langzaam naar midden, drie lokale omroepen naar langzaam, en Den Haag Centraal
@@ -60,9 +64,9 @@ twee gemeenten toonden dezelfde lijst, dus elke pagina moet apart worden opgehaa
 
 **Wie de rondes start.** Niet GitHubs eigen schema (dat slaat geplande runs geregeld over) maar
 de Worker: elke tien minuten kijkt `bewaakRondes` of het tijd is, en zo ja start hij de workflow
-via de GitHub-API. Wanneer het tijd is staat in `worker/src/klok.js`: op elk even uur buiten de
-nachtpauze, later in dat uur als de ronde gemist is, en altijd als de vorige ronde 190 minuten of
-langer geleden is. Daarvoor is het secret `START_TOKEN` nodig; zie `HANDLEIDING.md`. Het schema in
+via de GitHub-API. Wanneer het tijd is staat in `worker/src/klok.js`: op de uren van `RONDE_UREN`,
+later in dat uur als de ronde gemist is, en altijd buiten de nachtpauze als de vorige ronde 130
+minuten of langer geleden is. Daarvoor is het secret `START_TOKEN` nodig; zie `HANDLEIDING.md`. Het schema in
 `scrapen.yml` blijft als reserve staan; een run daaruit slaat over zolang de laatste ronde minder
 dan 135 minuten geleden is (`JL_RESERVE_MINUTEN`) en in de nachtpauze (`klok.py`).
 

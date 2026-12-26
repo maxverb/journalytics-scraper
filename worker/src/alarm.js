@@ -13,11 +13,12 @@ import { inNachtpauze, nederlandseTijd, PAUZE_TOT_UUR } from './klok.js';
 const MINUUT = 60000;
 const UUR = 3600000;
 
-// Overdag hoort er elke twee uur een ronde te zijn. De bewaker haalt een gemiste ronde zelf in
-// zodra de vorige 190 minuten geleden is; pas als ook dat niets oplevert is het een storing.
-export const STIL_MINUTEN = 215;
+// Overdag hoort er elk uur een ronde te zijn en 's avonds om de twee uur. De bewaker haalt een
+// gemiste ronde zelf in, uiterlijk als de vorige 130 minuten geleden is; pas als ook dat niets
+// oplevert is het een storing.
+export const STIL_MINUTEN = 165;
 // De eerste ronde van de dag start om 06:00. Tot dan telt de stilte van de nacht niet mee.
-const OCHTEND_SPELING_MINUTEN = 120;
+const OCHTEND_SPELING_MINUTEN = 70;
 // Een ronde zegt alleen iets over nu als hij kort geleden liep
 const VERS_UREN = 6;
 // Een ronde stopt hard bij 600 seconden; vanaf hier slaat hij bijna bronnen over
@@ -116,7 +117,7 @@ export function problemen(stand, nu) {
       lijst.push({
         sleutel: 'stil',
         kop: laatste ? `Geen ronde sinds ${tijdTekst(laatste, nu)}` : 'Er is nog geen ronde binnengekomen',
-        tekst: `Overdag hoort er elke twee uur een ronde te zijn en een gemiste ronde haalt de bewaker zelf in. Dat is nu niet gelukt.${oorzaak}`,
+        tekst: `Overdag hoort er elk uur een ronde te zijn, 's avonds om de twee uur, en een gemiste ronde haalt de bewaker zelf in. Dat is nu niet gelukt.${oorzaak}`,
       });
     }
   }
