@@ -1,6 +1,6 @@
 """Zet tussen twee rondes door "Hebben we" bij een verhaal, een paar minuten nadat wij het publiceren.
 
-Een ronde loopt om de twee uur. Zonder deze stap staat het vinkje er dus pas bij de volgende ronde. De
+Tussen twee rondes zit een uur of twee. Zonder deze stap staat het vinkje er dus pas bij de volgende ronde. De
 klok van Cloudflare start daarom overdag elke vijf minuten de workflow snel.yml (startSnel in
 worker/src/index.js), en die draait dit bestand:
 

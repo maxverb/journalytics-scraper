@@ -472,13 +472,17 @@ controlegetal. Dat programma start vóór de sleutels van de Worker in beeld kom
 Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
 halve dag, dan komt er een melding van het alarm.
 
+Het model volgt alleen op de rondes van de even uren (`_overslaan` in `taalmodel.py`), niet op de extra
+rondes overdag. Elke keer kost ongeveer 130.000 gelezen rijen; bij zestien rondes per dag zou het totaal
+te dicht bij de vijf miljoen komen. Op de oneven uren gelden de regels en wat het model al beoordeelde.
+
 `JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
 eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
 oordeel van het model een vaste gelijkenis (0,9 of 0,4).
 
 ### Hebben we binnen een paar minuten
 
-Een ronde loopt om de twee uur, dus zonder meer staat "Hebben we" er pas uren nadat wij een verhaal
+Tussen twee rondes zit een uur of twee, dus zonder meer staat "Hebben we" er pas lang nadat wij een verhaal
 publiceren. Daarom start de klok van Cloudflare elke vijf minuten, behalve in de nachtpauze, de workflow
 `snel.yml`. Die haalt de feeds van onze eigen sites op (`snel.py`). Staat er iets nieuws in, dan
 vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de regels van `koppelen.py`.
