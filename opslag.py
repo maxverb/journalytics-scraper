@@ -102,11 +102,11 @@ def rond_af(ronde, samenvatting):
     return uit
 
 
-def stuur_eigen(ronde, site, artikelen, alleen_tekst=False):
+def stuur_eigen(ronde, site, artikelen, alleen_tekst=False, nummers=False):
     """Slaat op welke artikelen er op een eigen site staan, met hun intro en trefwoorden als die
     bekend zijn. Het antwoord noemt in 'zonder_intro' de artikelen waarvan de Worker nog geen
     intro heeft. Met alleen_tekst=True gaat het om intro's die van de artikelpagina zijn gelezen:
-    dan wordt alleen dat bijgewerkt."""
+    dan wordt alleen dat bijgewerkt. Met nummers=True staat in 'nummers' welk id elk artikel heeft."""
     if not ACTIEF or not artikelen:
         return {'opgeslagen': len(artikelen), 'droogloop': not ACTIEF}
     pakket = {
@@ -115,6 +115,8 @@ def stuur_eigen(ronde, site, artikelen, alleen_tekst=False):
     }
     if alleen_tekst:
         pakket['alleen_tekst'] = True
+    if nummers:
+        pakket['nummers'] = True
     return _post('/ingest/eigen', pakket)
 
 
@@ -187,6 +189,20 @@ def haal_snel(regio):
 
 def stuur_snel(regio, stand):
     return _post('/ingest/snel', {'regio': regio, 'stand': stand})
+
+
+def stuur_snelwerk(vragen):
+    """Zet vragen klaar voor het taalmodel tussen twee rondes. Geeft of er een machine moet starten."""
+    return _post('/ingest/snel/werk', {'erbij': vragen})['starten']
+
+
+def neem_snelwerk(tot):
+    """Haalt de wachtende vragen op. `tot`: tot wanneer deze machine blijft kijken, of None als hij stopt."""
+    return _post('/ingest/snel/werk', {'tot': tot})['werk']
+
+
+def stuur_snelmodel(regio, gehad):
+    return _post('/ingest/snel/model', {'regio': regio, 'gehad': gehad})
 
 
 def snel_klaar():

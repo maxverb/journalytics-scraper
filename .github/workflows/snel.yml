@@ -6,27 +6,31 @@ name: Snel hebben we
 on:
   workflow_dispatch:
 
-# Nooit twee tegelijk. Wacht er al een, dan vervangt een nieuwe die.
-concurrency:
-  group: snel
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
   snel:
     if: ${{ vars.JL_SNEL != 'uit' }}
+    # Nooit twee tegelijk. Wacht er al een, dan vervangt een nieuwe die. Per stap, want het taalmodel
+    # hieronder doet er langer over dan vijf minuten.
+    concurrency:
+      group: snel
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      model: ${{ steps.vergelijk.outputs.model }}
     # Een storing geeft geen mislukte run: dan zou GitHub elke vijf minuten mailen
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
       # Zelfde stap als in scrapen.yml
-      - name: Zoek het adres van de Worker
+      - &worker
+        name: Zoek het adres van de Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -42,14 +46,43 @@ jobs:
           wachtwoord=$(printf 'journalytics-ingest:%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)
           echo "::add-mask::$wachtwoord"
           echo "JL_INGEST_TOKEN=$wachtwoord" >> "$GITHUB_ENV"
-      - uses: actions/setup-python@v6
+      - &python
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
-      - name: Installeer de scraper
+      - &installeer
+        name: Installeer de scraper
         run: pip install -r requirements.txt
-      - name: Vergelijken
+      - id: vergelijk
+        name: Vergelijken
         env:
           JL_INTRO: ${{ vars.JL_INTRO }}
           JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
         run: python snel.py
+
+  # Lijkt een verhaal op een nieuw artikel van ons, zonder dat de regels zeker zijn, dan kijkt het
+  # taalmodel. De vragen staan in de Worker, niet in het logboek of een bestand van deze run. Draait er al
+  # een machine, dan neemt die ze mee en start er hier geen (snelWerk in worker/src/index.js).
+  model:
+    needs: snel
+    if: ${{ needs.snel.outputs.model == 'ja' }}
+    concurrency:
+      group: snel-model
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    continue-on-error: true
+    steps:
+      - *checkout
+      # Vóór de stap met de sleutels: het programma dat het model draait krijgt ze niet te zien
+      - name: Start het model
+        uses: ./.github/actions/model
+      - *worker
+      - *python
+      - *installeer
+      - name: De verhalen voorleggen
+        env:
+          JL_INTRO: ${{ vars.JL_INTRO }}
+          JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
+        run: python snel.py model
