@@ -32,6 +32,7 @@ jobs:
     outputs:
       delen: ${{ steps.plan.outputs.delen }}
       leren: ${{ steps.plan.outputs.leren }}
+      overslaan: ${{ steps.plan.outputs.overslaan }}
     steps:
       - &checkout
         uses: actions/checkout@v6
@@ -65,6 +66,10 @@ jobs:
         run: pip install -r requirements.txt
       - id: plan
         name: Hoeveel verhalen wachten er
+        # Niet na een extra ronde op een oneven uur of een reserve die oversloeg (_overslaan)
+        env:
+          JL_RONDE_BEGIN: ${{ github.event.workflow_run.run_started_at }}
+          JL_RONDE_EIND: ${{ github.event.workflow_run.updated_at }}
         run: python taalmodel.py plan
 
   vraag:
@@ -106,7 +111,7 @@ jobs:
 
   klaar:
     needs: [plan, vraag]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.overslaan != 'ja' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

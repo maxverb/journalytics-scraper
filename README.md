@@ -16,13 +16,13 @@ Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.m
 
 | Onderdeel | Waar | Wat het doet |
 |---|---|---|
-| Scraper | GitHub Actions, tien rondes per dag | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
+| Scraper | GitHub Actions, zestien rondes per dag | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
 | Worker | Cloudflare | Ontvangt de lijsten, levert ze aan de site, cachet de antwoorden |
 | Database | Cloudflare D1 | Bewaart 30 dagen, wordt elke nacht opgeschoond |
 | Site | Vercel, journalytics.nl | Staat in de repo `journalytics-frontend`; leest uit de Worker na inloggen |
 
-**Ritme: drie niveaus.** De scraper draait op elk even uur van 06:00 tot en met 00:00,
-Nederlandse tijd: tien rondes per dag. Tussen de ronde van middernacht en 06:00 is het
+**Ritme: drie niveaus.** De scraper draait elk uur van 06:00 tot en met 18:00 en
+daarna om 20:00, 22:00 en 00:00, Nederlandse tijd: zestien rondes per dag. Tussen de ronde van middernacht en 06:00 is het
 nachtpauze. Elke ronde neemt de snelle bronnen en vult de rest van zijn tijd met de andere, te
 beginnen bij wat het langst wacht:
 
@@ -41,8 +41,12 @@ geprobeerd (`/ingest/rooster`). Slaat GitHub een ronde over, dan loopt er niets 
 Worker het niet zeggen, dan valt de scraper terug op een vaste indeling op de klok. Welke bron op
 welk niveau staat regel je in `bronnen.py` (`SNEL`, `TRAAG`, `_ritme` en `MIN_WACHT`).
 
-Sinds 25 december 2026 gaat het middelste niveau hooguit om de ronde mee (`MIN_WACHT`), dus vijf
-keer per dag, ook als er tijd over is. De vuistregel is: vier of meer nieuwe verhalen per dag is
+Het middelste niveau gaat hooguit om de vier uur mee (`MIN_WACHT`), ook als er tijd over is, met
+één uitzondering: om 08:00 gaat het altijd mee, zodat de lijsten vers zijn voor de
+ochtendvergadering (`OCHTEND_UUR`). Dat is om 6, 8, 12, 16, 20 en 0 uur. Voor de kranten van
+Mediahuis blijft het hooguit eens per vijfenhalf uur. Een extra ronde op een oneven uur bestaat dus
+vooral uit de snelle bronnen: op 25 december 2026 kostte zo'n ronde ongeveer 1.100 geschreven rijen
+en 71.000 gelezen rijen. De vuistregel is: vier of meer nieuwe verhalen per dag is
 snel, anderhalf tot vier is midden, minder is langzaam. Zes pagina's (Alphen, Westland, Veenendaal,
 Woerden, Almelo en Deventer) en WOS gingen naar snel, AD Leiden naar midden, tien online titels
 (`WISSELEND`) van langzaam naar midden, drie lokale omroepen naar langzaam, en Den Haag Centraal
@@ -59,9 +63,9 @@ twee gemeenten toonden dezelfde lijst, dus elke pagina moet apart worden opgehaa
 
 **Wie de rondes start.** Niet GitHubs eigen schema (dat slaat geplande runs geregeld over) maar
 de Worker: elke tien minuten kijkt `bewaakRondes` of het tijd is, en zo ja start hij de workflow
-via de GitHub-API. Wanneer het tijd is staat in `worker/src/klok.js`: op elk even uur buiten de
-nachtpauze, later in dat uur als de ronde gemist is, en altijd als de vorige ronde 190 minuten of
-langer geleden is. Daarvoor is het secret `START_TOKEN` nodig; zie `HANDLEIDING.md`. Het schema in
+via de GitHub-API. Wanneer het tijd is staat in `worker/src/klok.js`: op de uren van `RONDE_UREN`,
+later in dat uur als de ronde gemist is, en altijd buiten de nachtpauze als de vorige ronde 130
+minuten of langer geleden is. Daarvoor is het secret `START_TOKEN` nodig; zie `HANDLEIDING.md`. Het schema in
 `scrapen.yml` blijft als reserve staan; een run daaruit slaat over zolang de laatste ronde minder
 dan 135 minuten geleden is (`JL_RESERVE_MINUTEN`) en in de nachtpauze (`klok.py`).
 
@@ -468,13 +472,17 @@ controlegetal. Dat programma start vóór de sleutels van de Worker in beeld kom
 Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
 halve dag, dan komt er een melding van het alarm.
 
+Het model volgt alleen op de rondes van de even uren (`_overslaan` in `taalmodel.py`), niet op de extra
+rondes overdag. Elke keer kost ongeveer 130.000 gelezen rijen; bij zestien rondes per dag zou het totaal
+te dicht bij de vijf miljoen komen. Op de oneven uren gelden de regels en wat het model al beoordeelde.
+
 `JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
 eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
 oordeel van het model een vaste gelijkenis (0,9 of 0,4).
 
 ### Hebben we binnen een paar minuten
 
-Een ronde loopt om de twee uur, dus zonder meer staat "Hebben we" er pas uren nadat wij een verhaal
+Tussen twee rondes zit een uur of twee, dus zonder meer staat "Hebben we" er pas lang nadat wij een verhaal
 publiceren. Daarom start de klok van Cloudflare elke vijf minuten, behalve in de nachtpauze, de workflow
 `snel.yml`. Die haalt de feeds van onze eigen sites op (`snel.py`). Staat er iets nieuws in, dan
 vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de regels van `koppelen.py`.
