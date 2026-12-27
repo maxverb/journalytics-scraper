@@ -622,6 +622,7 @@ class Koppelaar:
             if a['_wi']:
                 a['_ni'] = (a['_ni'] | (a.pop('_ni0') & (zeker | a['_ni']))) - a['_n']
 
+        self._per_id = {a.get('id'): a for a in self.eigen}
         self._per_kop = {}
         for a in self.eigen:
             self._per_kop.setdefault(_kale_kop(a.get('titel')), []).append(a)
@@ -927,9 +928,19 @@ class Koppelaar:
                 return b
         return None
 
+    def mager(self, a, eigen_id):
+        """Is er te weinig houvast om een ja van het taalmodel te geloven? Dat is zo als de woorden zelf niet
+        op hetzelfde verhaal wijzen, en we bovendien het begin van ons artikel niet kennen of wij de
+        gemeente uit de kop van de concurrent niet noemen."""
+        b = self._per_id.get(eigen_id)
+        if b is None or self.oordeelscore(a, b)[0] >= TWIJFEL:
+            return False
+        return not b.get('intro') or bool(a['_p'] and not a['_p'] & (b['_p'] | b['_pi']))
+
     def koppel(self):
         """Per verhaal van een concurrent: {'artikel_id', 'eigen_id', 'score', 'oordeel'}, en
-        'via': 'intro' als de intro van ons artikel de doorslag gaf (alleen om te tellen)."""
+        'via': 'intro' als de intro van ons artikel de doorslag gaf (alleen om te tellen). 'mager' staat
+        erbij als het taalmodel ja zei zonder genoeg houvast (zie taalmodel.py)."""
         uit = []
         for a in self.concurrent:
             zelfde = self._letterlijk(a)
@@ -940,14 +951,20 @@ class Koppelaar:
             top = self.beste(a)
             if top is None or top[0] < 0.12:
                 uit.append({'artikel_id': a['id'], 'eigen_id': None, 'score': 0.0, 'oordeel': 'gemist'})
+                self._merk_mager(a, uit[-1])
                 continue
             s = round(top[0], 3)
             oordeel = 'gehad' if s >= GEHAD else 'twijfel' if s >= TWIJFEL else 'gemist'
             rij = {'artikel_id': a['id'], 'eigen_id': top[2]['id'], 'score': s, 'oordeel': oordeel}
             if top[3] and oordeel != 'gemist':
                 rij['via'] = top[3]
+            self._merk_mager(a, rij)
             uit.append(rij)
         return uit
+
+    def _merk_mager(self, a, rij):
+        if a.get('model_oordeel') == 'gehad' and self.mager(a, a.get('model_eigen_id')):
+            rij['mager'] = True
 
 
 def _kale_kop(titel):
