@@ -134,6 +134,9 @@ def _samen(regel, a):
     if regel.get('letterlijk'):
         return regel
     basis = {'artikel_id': regel['artikel_id']}
+    if oordeel == 'gehad' and regel.get('mager'):
+        # "Hebben we" staat er alleen als het zeker is; dit hoort bij de twijfelgevallen
+        return dict(basis, eigen_id=a['model_eigen_id'], score=SCORE_TWIJFEL, oordeel='twijfel')
     if oordeel == 'gehad':
         return dict(basis, eigen_id=a['model_eigen_id'], score=SCORE_GEHAD, oordeel='gehad')
     if not oordeel:

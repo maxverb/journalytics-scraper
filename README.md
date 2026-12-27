@@ -427,6 +427,11 @@ zijn: 90 procent, of 99,5 procent als het begin van ons artikel niet bekend is. 
 bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag als er een nieuw eigen artikel
 verschijnt dat erop lijkt. Landelijk nieuws in een regionale lijst gaat niet naar het model.
 
+Zegt het model ja terwijl de woorden zelf niet op hetzelfde verhaal wijzen, dan is er extra houvast nodig.
+Kennen we het begin van ons artikel niet, of noemt de concurrent een gemeente die wij niet noemen, dan
+wordt het "twijfel" (`Koppelaar.mager`). In een steekproef van 110 labels van 26 december 2026 ging het
+zo van 102 goed en 5 fout naar 99 goed en 2 fout op 103 labels; de rest was onduidelijk.
+
 Gemeten op 413 koppen van concurrenten van 25 december 2026, van twaalf omroepen (NH Nieuws ontbrak die dag).
 De goede antwoorden lagen vast voordat het model ze zag:
 
