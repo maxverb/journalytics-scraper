@@ -182,9 +182,11 @@ def _dekking(k, a, e):
     return sum(k.gewicht(w) for w in a['_w'] if w in onze) / totaal if totaal else 0.0
 
 
-def vragen(concurrent, eigen, uitkomst):
+def vragen(concurrent, eigen, uitkomst, nieuw=None):
     """Welke verhalen het model moet zien, met per verhaal de kandidaten die het nog niet zag.
-    Geeft [(verhaal, [eigen_id, ...])], eerst wat nog nooit beoordeeld is en dan het nieuwste."""
+    Geeft [(verhaal, [eigen_id, ...])], eerst wat nog nooit beoordeeld is en dan het nieuwste.
+    Met `nieuw` (nummers van onze artikelen) gaat het tussen twee rondes alleen om die artikelen en om
+    verhalen die nog `open` zijn (snel.py). De rest telt dan mee voor hoe zeldzaam een woord is."""
     k = koppelen.Koppelaar(concurrent, eigen)
     alle = k.concurrent + k.eigen
     telling = Counter()
@@ -199,10 +201,10 @@ def vragen(concurrent, eigen, uitkomst):
     uit = []
     for a in k.concurrent:
         if (a.get('model_oordeel') == 'gehad' or 'zelfde' in _redactie(a).values() or kansen.is_landelijk(a)
-                or regels.get(a['id'], {}).get('letterlijk')):
+                or regels.get(a['id'], {}).get('letterlijk') or (nieuw is not None and not a.get('open'))):
             continue
         paren = []
-        for e in k.eigen:
+        for e in k.eigen if nieuw is None else [e for e in k.eigen if e['id'] in nieuw]:
             if a['_t'] and e['_t'] and not (a['_t'] - timedelta(days=DAGEN_ERVOOR) <= e['_t']
                                             <= a['_t'] + timedelta(days=koppelen.DAGEN_ERNA)):
                 continue
@@ -212,7 +214,7 @@ def vragen(concurrent, eigen, uitkomst):
         op_bewijs = sorted(paren, key=lambda p: -p[1])[:PER_MAAT]
         op_intro = sorted(paren, key=lambda p: -p[3])[:PER_INTRO]
         gezien = _gezien(a)
-        l_min, b_min, i_min = ((LETTERS_LATER, BEWIJS_LATER, INTRO_LATER) if a.get('model_oordeel')
+        l_min, b_min, i_min = ((LETTERS_LATER, BEWIJS_LATER, INTRO_LATER) if a.get('model_oordeel') or nieuw is not None
                                else (LETTERS_MIN, BEWIJS_MIN, INTRO_MIN))
         # Om en om uit de twee lijsten, elke kop één keer
         gekozen, koppen = [], set()
@@ -361,6 +363,22 @@ def beoordeel(titel, kandidaten, begin=None, voorbeelden=()):
     e = kandidaten[int(keuze[-1]) - 1]
     oordeel = zelfde_nieuws(kop, e, begin, voorbeelden)
     return oordeel, None if oordeel == 'gemist' else e['id']
+
+
+def nieuw_oordeel(a, kandidaten, voorbeelden=()):
+    """Legt één verhaal voor en geeft het oordeel zoals de Worker het bewaart."""
+    oordeel, eigen_id = beoordeel(a['titel'], kandidaten, a.get('begin'), voorbeelden)
+    # Eerder al beoordeeld met andere kandidaten? Dan telt het sterkste van de twee oordelen
+    if a.get('model_oordeel') and RANG[a['model_oordeel']] >= RANG[oordeel]:
+        oordeel, eigen_id = a['model_oordeel'], a['model_eigen_id']
+    return {'artikel_id': a['id'], 'eigen_id': eigen_id, 'oordeel': oordeel,
+            'gezien': sorted(_gezien(a)) + [e['id'] for e in kandidaten]}
+
+
+def voorbeelden_nu():
+    """De voorbeelden van de redactie die nu meegaan in de opdracht, als de laatste meting ze goedkeurde."""
+    leren = _haal_lessen()[1]
+    return (leren.get('voorbeelden') or []) if leren.get('aan') else []
 
 
 # ───────────────────────── leren van de redactie ─────────────────────────
@@ -516,8 +534,7 @@ def vraag(deel, delen):
     tot = time.monotonic() + SECONDEN_MAX
     werk = [(w['regio'], w['verhaal'], w['kandidaten']) for w in opslag.haal_modelwerk(deel)]
     klaar, gelukt, fouten, code = {}, 0, 0, None
-    leren = _haal_lessen()[1]
-    voorbeelden = (leren.get('voorbeelden') or []) if leren.get('aan') else []
+    voorbeelden = voorbeelden_nu()
 
     def bewaar(minstens):
         nonlocal gelukt
@@ -531,17 +548,12 @@ def vraag(deel, delen):
         if time.monotonic() > tot or fouten >= FOUTEN_MAX:
             break
         try:
-            oordeel, eigen_id = beoordeel(a['titel'], kandidaten, a.get('begin'), voorbeelden)
+            oordeel = nieuw_oordeel(a, kandidaten, voorbeelden)
         except ModelFout as e:
             fouten, code = fouten + 1, str(e)
             continue
         fouten = 0
-        # Eerder al beoordeeld met andere kandidaten? Dan telt het sterkste van de twee oordelen
-        if a.get('model_oordeel') and RANG[a['model_oordeel']] >= RANG[oordeel]:
-            oordeel, eigen_id = a['model_oordeel'], a['model_eigen_id']
-        klaar.setdefault(regio, []).append({
-            'artikel_id': a['id'], 'eigen_id': eigen_id, 'oordeel': oordeel,
-            'gezien': sorted(_gezien(a)) + [e['id'] for e in kandidaten]})
+        klaar.setdefault(regio, []).append(oordeel)
         bewaar(BEWAAR_PER)
     bewaar(1)
     regels = [f'Deel {deel + 1} van {delen}: {gelukt} van {len(werk)} verhalen beoordeeld.']

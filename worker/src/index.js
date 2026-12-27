@@ -385,6 +385,8 @@ const SCHRIJFPADEN = {
   '/ingest/taalmodel/klaar': (env, ctx, data) => modelKlaar(env, ctx, data),
   '/ingest/snelstof': (env, ctx, data) => bewaarSnelstof(env, data),
   '/ingest/snel': (env, ctx, data) => ontvangSnel(env, data),
+  '/ingest/snel/werk': (env, ctx, data) => snelWerk(env, data),
+  '/ingest/snel/model': (env, ctx, data) => ontvangSnelModel(env, data),
   '/ingest/snel/klaar': (env, ctx, data) => snelKlaar(env, data),
   '/ingest/leren': (env, ctx, data) => bewaarLeren(env, data),
 };
@@ -1397,7 +1399,11 @@ async function ontvangEigen(env, data) {
        AND (t.sleutel IS NULL OR (t.intro = '' AND t.pagina_gelezen = 0))
      ORDER BY COALESCE(e.publicatie_tijd, e.eerste_gezien) DESC LIMIT ${ZONDER_INTRO_MAX}`,
   ).bind(siteId, JSON.stringify(rijen.map((r) => r.sleutel)), siteId.length + 2).all();
-  return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length, zonder_intro: zonder.results });
+  // snel.py wil weten welk nummer onze nieuwe artikelen kregen
+  const nummers = data.nummers !== true ? undefined : (await env.DB.prepare(
+    'SELECT id, url FROM eigen_artikelen WHERE sleutel IN (SELECT value FROM json_each(?1))',
+  ).bind(JSON.stringify(rijen.map((r) => r.sleutel))).all()).results;
+  return antwoord({ ok: true, site_id: siteId, opgeslagen: rijen.length, zonder_intro: zonder.results, nummers });
 }
 
 /** Wat de koppelaar nodig heeft: recente verhalen van concurrenten en onze eigen artikelen. */
@@ -1519,7 +1525,10 @@ async function ontvangModeloordelen(env, data) {
        WHERE true
        ON CONFLICT(artikel_id, regio) DO UPDATE SET
          eigen_id = excluded.eigen_id, oordeel = excluded.oordeel, gezien = excluded.gezien,
-         bijgewerkt = excluded.bijgewerkt`,
+         bijgewerkt = excluded.bijgewerkt
+       -- Vond het model tussen twee rondes al dat wij het hebben, dan wint dat van een machine die
+       -- hetzelfde verhaal nog zonder ons nieuwste artikel bekeek
+       WHERE modeloordelen.oordeel != 'gehad' OR excluded.oordeel = 'gehad'`,
     ).bind(JSON.stringify(rijen), regio, isoZonderMillis(new Date())).run();
   }
   return antwoord({ ok: true, opgeslagen: rijen.length });
@@ -1780,6 +1789,9 @@ async function modelKlaar(env, ctx, data) {
  * keer een paar rijen in plaats van tienduizenden.
  */
 
+const SNEL_UREN = 6;                      // zo lang blijft een vinkje staan als er geen nieuwe ronde komt
+const SNELWERK_MAX = 400;                // vragen die hooguit op het taalmodel wachten
+const SNEL_START_MS = 6 * 60000;         // zo lang mag een machine doen over het starten
 const SNELSTOF_MAX = 1900000;            // een rij van D1 mag hooguit 2 MB zijn
 
 async function bewaarSnelstof(env, data) {
@@ -1807,7 +1819,17 @@ async function ontvangSnel(env, data) {
   if (!RONDE_PATROON.test(stand.op ?? '') || !RONDE_PATROON.test(stand.stof_op ?? '')) return fout(400, 'op ontbreekt.');
   const kaart = (ruw) => Object.fromEntries(Object.entries(ruw && typeof ruw === 'object' ? ruw : {}).slice(0, 400)
     .map(([adres, waarde]) => [alleenWeb(adres), tekst(waarde, 500)]).filter(([adres, waarde]) => adres && waarde));
-  const gehad = (Array.isArray(stand.gehad) ? stand.gehad : []).slice(0, 500).map((g) => ({
+  // Vond het taalmodel intussen iets, dan blijft dat staan
+  const gehad = voegVinkjes((await leesMeta(env, `snel_${regio}`))?.gehad, leesVinkjes(stand.gehad));
+  await zetMeta(env, `snel_${regio}`, {
+    op: stand.op, stof_op: stand.stof_op, gehad, gedaan: kaart(stand.gedaan), teksten: kaart(stand.teksten),
+  });
+  return antwoord({ ok: true, gehad: gehad.length });
+}
+
+/** Vinkjes van buiten, nagelopen. */
+function leesVinkjes(ruw) {
+  return (Array.isArray(ruw) ? ruw : []).slice(0, 500).map((g) => ({
     id: Number.parseInt(g?.id, 10),
     op: RONDE_PATROON.test(g?.op ?? '') ? g.op : null,
     eigen: {
@@ -1815,9 +1837,39 @@ async function ontvangSnel(env, data) {
       tijd: RONDE_PATROON.test(g?.eigen?.tijd ?? '') ? g.eigen.tijd : null,
     },
   })).filter((g) => g.id > 0 && g.op && g.eigen.titel && g.eigen.url);
-  await zetMeta(env, `snel_${regio}`, {
-    op: stand.op, stof_op: stand.stof_op, gehad, gedaan: kaart(stand.gedaan), teksten: kaart(stand.teksten),
-  });
+}
+
+/** Wat er al stond plus wat erbij komt; per verhaal telt het laatste. */
+function voegVinkjes(oud, erbij) {
+  const grens = urenGeleden(SNEL_UREN);
+  const samen = new Map([...(oud ?? []), ...erbij].filter((g) => g.op >= grens).map((g) => [g.id, g]));
+  return [...samen.values()].slice(-500);
+}
+
+/** De wachtrij voor het taalmodel tussen twee rondes. snel.py zet er vragen in (`erbij`) en hoort of er
+    een machine moet starten. De machine haalt ze eruit (`neem`) en zegt tot wanneer hij nog kijkt. */
+async function snelWerk(env, data) {
+  const nu = isoZonderMillis(new Date());
+  const rij = (await leesMeta(env, 'snelwerk')) ?? { werk: [], tot: null };
+  if (Array.isArray(data.erbij)) {
+    const starten = !(rij.tot > nu);
+    const tot = starten ? isoZonderMillis(new Date(Date.now() + SNEL_START_MS)) : rij.tot;
+    await zetMeta(env, 'snelwerk', { werk: [...rij.werk, ...data.erbij].slice(-SNELWERK_MAX), tot });
+    return antwoord({ ok: true, starten });
+  }
+  const tot = RONDE_PATROON.test(data.tot ?? '') ? data.tot : null;
+  if (rij.werk.length > 0 || rij.tot !== tot) await zetMeta(env, 'snelwerk', { werk: [], tot });
+  return antwoord({ ok: true, werk: rij.werk });
+}
+
+/** Vinkjes die het taalmodel tussen twee rondes vond, bij die van de vaste regels. */
+async function ontvangSnelModel(env, data) {
+  const regio = tekst(data.regio, 20);
+  if (!REGIOS.has(regio)) return fout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const stand = await leesMeta(env, `snel_${regio}`);
+  if (!stand) return antwoord({ ok: true, gehad: 0 });
+  const gehad = voegVinkjes(stand.gehad, leesVinkjes(data.gehad));
+  await zetMeta(env, `snel_${regio}`, { ...stand, gehad });
   return antwoord({ ok: true, gehad: gehad.length });
 }
 

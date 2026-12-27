@@ -218,6 +218,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), het
   alarm (`src/alarm.js`), de regio's (`src/regios.json`), de tabellen (`schema.sql`) en de
   instellingen.
+- `.github/actions/model/`: haalt het taalmodel op en start het, voor `taalmodel.yml` en `snel.yml`.
 - `.github/workflows/`: `scrapen.yml` (het schema), `taalmodel.yml` (het taalmodel, na elke ronde), `snel.yml` (elke vijf minuten, zie *Hebben we binnen een paar minuten*), `uitrollen.yml` (zet Worker en database klaar),
   `bewaking.yml` (het alarm: mislukt met opzet als er iets te melden is, zodat GitHub mailt) en
   `proefronde.yml` (probeert nieuwe bronnen bij een pull request, zonder iets op te slaan).
@@ -479,8 +480,13 @@ publiceren. Daarom start de klok van Cloudflare elke vijf minuten, behalve in de
 `snel.yml`. Die haalt de feeds van onze eigen sites op (`snel.py`). Staat er iets nieuws in, dan
 vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de regels van `koppelen.py`.
 
-- **Alleen een zekere match** wordt doorgegeven. Twijfel, "niet bij ons" en verhalen die de regels niet
-  herkennen volgen bij de volgende ronde en het taalmodel.
+- **Alleen een zekere match** wordt doorgegeven. Twijfel en "niet bij ons" volgen bij de volgende ronde.
+- **Het taalmodel tussendoor.** Lijkt een open verhaal op een nieuw artikel van ons, maar zijn de regels niet
+  zeker, dan start een machine met het taalmodel (`python snel.py model`). Zegt dat ja, dan komt het vinkje er
+  ook. Het oordeel wordt gewoon bewaard in `modeloordelen`. De vragen wachten in de rij `snelwerk` in `meta`,
+  want de koppen horen niet in het openbare logboek. Na de laatste vraag kijkt de machine nog tien minuten of
+  er meer komt, want een nieuwe start betekent weer 14 GB ophalen. Nagespeeld met het archief van zaterdag
+  26 december 2026 gaat het om ongeveer 400 vragen en 50 tot 60 starts per dag.
 - **Weinig rijen.** Een ronde en het taalmodel bewaren per regio de grondstof voor de koppelaar ingepakt
   in één rij (`snelstof_<regio>` in `meta`). Is er niets nieuws, dan leest een run ongeveer 26 rijen en
   schrijft hij niets.
@@ -491,7 +497,7 @@ vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de r
 
 Gaat er iets mis, dan blijft de run groen (GitHub zou anders elke vijf minuten mailen) en staat er een
 waarschuwing in het logboek; bij de volgende ronde komt het vinkje er alsnog. Uitzetten: maak de variabele
-`JL_SNEL` met de waarde `uit`.
+`JL_SNEL` met de waarde `uit`. Met `JL_TAALMODEL` op `uit` kijken alleen de regels.
 
 ## Experimenteel: buren, verloop en blijvers
 

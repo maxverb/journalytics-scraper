@@ -8,7 +8,9 @@ worker/src/index.js), en die draait dit bestand:
   2. staat er iets nieuws van ons in, vergelijk dat dan met de verhalen op het bord die wij nog niet
      hadden, met dezelfde regels als in een ronde (koppelen.py);
   3. is een verhaal "gehad", geef dat dan door. De Worker legt het over de bewaarde lijsten heen
-     (metSnel), zonder iets opnieuw uit te rekenen.
+     (metSnel), zonder iets opnieuw uit te rekenen;
+  4. lijkt een ander verhaal op een nieuw artikel, zonder dat de regels zeker zijn, dan gaat het naar het
+     taalmodel (`python snel.py model`, op een eigen machine). Zegt dat ja, dan komt er ook een vinkje.
 
 Alleen een zekere match telt; twijfel en "niet bij ons" veranderen pas bij de volgende ronde. Die ziet
 de nieuwe artikelen zelf ook, dus een vinkje van hier vervalt zodra een ronde of het taalmodel er later
@@ -23,7 +25,9 @@ of ronde haalt het in. Het logboek is openbaar: alleen aantallen, nooit koppen.
 import base64
 import gzip
 import json
+import os
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
@@ -36,13 +40,21 @@ import taalmodel
 from bronnen import REGIOS
 
 _VERHAAL = ('id', 'titel', 'url', 'sectie', 'eerste_gezien')
-_OORDEEL = ('begin', 'model_oordeel', 'model_eigen_id', 'model_gezien', 'redactie')
+_OORDEEL = ('uitgever', 'begin', 'model_oordeel', 'model_eigen_id', 'model_gezien', 'redactie')
 _ARTIKEL = ('id', 'site_id', 'titel', 'url', 'sectie', 'publicatie_tijd', 'eerste_gezien', 'intro', 'trefwoorden')
 
 # Vlak na een ronde rekent die nog aan de lijsten. Wat in die minuten gevonden is wordt daarna nog een
 # keer doorgegeven, anders lijkt het ouder dan de ronde en valt het weg.
 NARONDE = timedelta(minutes=5)
 BEWAAR_UREN = 6         # zo lang blijft een vinkje van hier staan als er geen nieuwe ronde komt
+
+# Het taalmodel tussendoor
+VRAGEN_MAX = 30         # per regio per keer; ongeveer tien minuten werk. De rest ziet de volgende ronde
+# Een machine starten betekent 14 GB ophalen. Daarom kijkt hij na zijn laatste vraag nog even of er
+# meer komt; dat scheelt ongeveer een derde van de starts.
+BLIJF_MINUTEN = 10
+KIJK_SECONDEN = 30
+MACHINE_MAX = 50 * 60   # daarna stopt hij als zijn vragen op zijn
 
 
 def _kort(rij, velden):
@@ -127,6 +139,29 @@ def vergelijk(regio, stof, erbij):
     return uit
 
 
+def _met_nummers(artikelen, bekend):
+    """Onze artikelen met het nummer dat ze in de database kregen."""
+    return [dict(a, id=bekend[a['url']]) for a in artikelen if bekend.get(a['url'])]
+
+
+def zoek_vragen(regio, stof, vers, gehad):
+    """Welke open verhalen lijken op een artikel uit `vers`, zonder dat de regels zeker waren? `gehad`
+    zijn de verhalen die al een vinkje kregen. Geeft wat het taalmodel moet voorleggen."""
+    nieuw_ = {e['id'] for e in vers}
+    if regio not in taalmodel.MODELREGIOS or not vers:
+        return []
+    alle = [e for e in stof[0]['eigen'] if e['id'] not in nieuw_] + vers
+    uit = []
+    for groep in stof:
+        kandidaten = {e['id']: e for e in alle if groep is stof[0] or e['site_id'] in groep['eigen']}
+        for a, ids in taalmodel.vragen(groep['verhalen'], list(kandidaten.values()), [], nieuw_):
+            if a['id'] not in gehad:
+                uit.append({
+                    'regio': regio, 'verhaal': _kort(a, taalmodel.VERHAAL_VELDEN),
+                    'kandidaten': [{v: kandidaten[i].get(v) for v in _ARTIKEL} for i in ids]})
+    return uit[:VRAGEN_MAX]
+
+
 # ───────────────────────── de feeds ─────────────────────────
 
 def _lees_site(site):
@@ -150,7 +185,8 @@ def _met_intro(site, artikelen):
 
 
 def _regio(regio, sites, nu):
-    """Eén regio. Geeft (nieuwe artikelen, vinkjes erbij), of None als er nog niets bewaard is."""
+    """Eén regio. Geeft (nieuwe artikelen, vinkjes erbij, vragen voor het taalmodel), of None als er nog
+    niets bewaard is."""
     bewaard = opslag.haal_snel(regio)
     if not bewaard.get('stof'):
         return None
@@ -165,18 +201,19 @@ def _regio(regio, sites, nu):
     aantal = sum(len(v) for v in vers.values())
     opnieuw = bool(gedaan) and koppelen._tijd(stand['op']) < op + NARONDE <= nu
     if not aantal and not opnieuw:
-        return 0, 0
+        return 0, 0, []
 
     tijdstip = nu.strftime('%Y-%m-%dT%H:%M:%SZ')
     teksten = stand.get('teksten') or {} if zelfde_ronde else {}
-    erbij = []
+    erbij, nummers = [], {}
     for s in sites:
         sid = s['site_id']
         if vers[sid]:
             aangevuld = _met_intro(s, vers[sid])
             teksten.update({a['url']: a['intro'] for a, b in zip(aangevuld, vers[sid])
                             if a.get('intro') and not b.get('intro')})
-            opslag.stuur_eigen(tijdstip, s, aangevuld)
+            antwoord = opslag.stuur_eigen(tijdstip, s, aangevuld, nummers=True)
+            nummers.update({n['url']: n['id'] for n in antwoord.get('nummers') or []})
         erbij += [dict(a, eerste_gezien=tijdstip, intro=a.get('intro') or teksten.get(a['url'], ''),
                        trefwoorden=' | '.join(a.get('trefwoorden') or [])) for a in gevonden[sid]]
 
@@ -193,7 +230,7 @@ def _regio(regio, sites, nu):
         'gedaan': {a['url']: a['titel'] for a in erbij},
         'teksten': teksten,     # intro's die van de pagina van het artikel komen en niet uit de feed
     })
-    return aantal, len(gehad) - voor
+    return aantal, len(gehad) - voor, zoek_vragen(regio, stof, _met_nummers(erbij, nummers), set(gehad))
 
 
 def run():
@@ -202,7 +239,7 @@ def run():
         return 0
     nu = datetime.now(timezone.utc)
     per_regio = {r: [s for s in eigen.EIGEN_SITES if s['regio'] == r] for r in REGIOS}
-    totaal, vinkjes, fouten = 0, 0, 0
+    totaal, vinkjes, fouten, vragen = 0, 0, 0, []
     with ThreadPoolExecutor(max_workers=6) as draden:
         werk = {r: draden.submit(_regio, r, sites, nu) for r, sites in per_regio.items() if sites}
     for regio, w in werk.items():
@@ -210,8 +247,16 @@ def run():
             fouten += 1
             print(f'::warning::{regio}: snelle vergelijking mislukt ({type(w.exception()).__name__}).')
         elif w.result() and w.result()[0]:
-            totaal, vinkjes = totaal + w.result()[0], vinkjes + w.result()[1]
-            print(f'{regio}: {w.result()[0]} nieuwe eigen artikelen, {w.result()[1]} keer "Hebben we" erbij')
+            aantal, erbij, wacht = w.result()
+            totaal, vinkjes, vragen = totaal + aantal, vinkjes + erbij, vragen + wacht
+            print(f'{regio}: {aantal} nieuwe eigen artikelen, {erbij} keer "Hebben we" erbij, '
+                  f'{len(wacht)} verhalen naar het taalmodel')
+    if vragen:
+        try:
+            if opslag.stuur_snelwerk(vragen):
+                _uitvoer('model', 'ja')
+        except opslag.OpslagFout as e:
+            print(f'::warning::De vragen voor het taalmodel zijn niet bewaard ({type(e).__name__}).')
     if totaal:
         opslag.snel_klaar()
     print(f'Samen {totaal} nieuwe eigen artikelen en {vinkjes} vinkjes; {fouten} regio\'s mislukt. '
@@ -219,5 +264,82 @@ def run():
     return 0
 
 
+# ───────────────────────── het taalmodel tussendoor ─────────────────────────
+
+def _uitvoer(naam, waarde):
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+            f.write(f'{naam}={waarde}\n')
+
+
+def blijft_gehad(regio, stof, verhaal_id, oordeel, eigen_):
+    """Blijft een "ja" van het model staan naast de regels en de redactie? Rekent zoals een ronde, zodat
+    een vinkje van hier er na de ronde ook nog staat."""
+    for groep in stof:
+        if not any(a['id'] == verhaal_id for a in groep['verhalen']):
+            continue
+        verhalen = [dict(a, model_oordeel='gehad', model_eigen_id=oordeel['eigen_id'],
+                         model_gezien=json.dumps(oordeel['gezien'])) if a['id'] == verhaal_id else a
+                    for a in groep['verhalen']]
+        nummers = {e['id'] for e in eigen_}
+        k = koppelen.Koppelaar(verhalen, [e for e in stof[0]['eigen'] if e['id'] not in nummers
+                                          and (groep is stof[0] or e['site_id'] in groep['eigen'])] + eigen_)
+        k.concurrent = [a for a in k.concurrent if a['id'] == verhaal_id]
+        return taalmodel.voeg_samen(regio, k.concurrent, k.koppel())[0]['oordeel'] == 'gehad'
+    return False                # een ronde haalde het verhaal intussen van het bord
+
+
+def _leg_voor(w, voorbeelden):
+    """Eén vraag. Geeft 1 als er een vinkje bij kwam."""
+    regio, a, kandidaten = w['regio'], w['verhaal'], w['kandidaten']
+    oordeel = taalmodel.nieuw_oordeel(a, kandidaten, voorbeelden)
+    if oordeel['oordeel'] != 'gehad' and not a.get('model_oordeel'):
+        return 0                # de volgende ronde legt dit verhaal nog met al onze artikelen voor
+    opslag.stuur_modeloordelen(regio, [oordeel])
+    if oordeel['oordeel'] != 'gehad':
+        return 0
+    if not blijft_gehad(regio, pak_uit(opslag.haal_snel(regio)['stof']), a['id'], oordeel, kandidaten):
+        return 0
+    e = next(e for e in kandidaten if e['id'] == oordeel['eigen_id'])
+    nu = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    opslag.stuur_snelmodel(regio, [{'id': a['id'], 'op': nu, 'eigen': {
+        'titel': e['titel'], 'url': e['url'], 'site_id': e['site_id'], 'tijd': e.get('publicatie_tijd') or nu}}])
+    return 1
+
+
+def model():
+    """Op de machine met het taalmodel: de wachtrij leegmaken, en daarna nog even kijken of er meer komt."""
+    begin = time.monotonic()
+    voorbeelden = taalmodel.voorbeelden_nu()
+    gevraagd, vinkjes, fouten = 0, 0, 0
+    werk, stop, tot = [], begin, None
+    while fouten < taalmodel.FOUTEN_MAX:
+        if time.monotonic() >= stop and tot and not werk:
+            tot = None                      # laatste keer kijken: vanaf nu start snel.py een nieuwe machine
+        elif not tot or werk:
+            stop = min(time.monotonic() + BLIJF_MINUTEN * 60, begin + MACHINE_MAX)
+            tot = (datetime.now(timezone.utc) + timedelta(seconds=max(0, stop - time.monotonic()))
+                   ).strftime('%Y-%m-%dT%H:%M:%SZ')
+        werk += opslag.neem_snelwerk(tot)
+        if not werk:
+            if tot is None:
+                break
+            time.sleep(KIJK_SECONDEN)
+            continue
+        w = werk.pop(0)
+        try:
+            vinkjes += _leg_voor(w, voorbeelden)
+            gevraagd, fouten = gevraagd + 1, 0
+        except (taalmodel.ModelFout, opslag.OpslagFout) as e:
+            fouten += 1
+            print(f'::warning::Een vraag aan het taalmodel mislukte ({type(e).__name__}).')
+    if fouten:
+        opslag.neem_snelwerk(None)          # de volgende ronde legt ze alsnog voor
+    opslag.snel_klaar()
+    print(f'{gevraagd} verhalen voorgelegd, {vinkjes} keer "Hebben we" erbij. '
+          f'Database: {opslag.gelezen} rijen gelezen, {opslag.geschreven} geschreven.')
+    return 0
+
+
 if __name__ == '__main__':
-    sys.exit(run())
+    sys.exit(model() if sys.argv[1:] == ['model'] else run())
