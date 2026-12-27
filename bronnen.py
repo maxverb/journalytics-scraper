@@ -36,9 +36,13 @@ Niet opgenomen, met reden:
               Lekstroom hebben er wel een maar vragen een eigen scraper; die volgen later.
   Gelderland  Barneveldse Krant (geen artikelen met een nummer op de voorpagina), Hoog en Laag
               (de site weigert met een controlepagina), Regiobode, Zevenaar Post, Westervoort
-              Post, Hét Gemeentenieuws en REGIO8 (geen lijst). RN7, RTV Connect en A1 Mediagroep
+              Post en Hét Gemeentenieuws (geen lijst). RN7, RTV Connect en A1 Mediagroep
               hebben een lijst maar vragen een eigen scraper. De andere lokale omroepen zijn
               niet nagekeken.
+  112Press    zo'n dertig sites (112Drenthe, 112Amersfoort en andere). De lijst telt over weken: op
+              26 december 2026 stond bij twee ervan een verhaal van 29 november bovenaan.
+  Haarlem Updates  de balk "populair" toont willekeurige verhalen van de laatste zeven dagen
+  XYTO        van de ruim negentig plaatselijke dagbladen staan alleen de grote steden in dit bestand
 """
 from datetime import datetime, timezone
 
@@ -133,6 +137,17 @@ INWONERS = {
     'opsterland': 30, 'achtkarspelen': 28, 'weststellingwerf': 27, 'ooststellingwerf': 26,
     'dantumadiel': 19, 'harlingen': 16, 'terschelling': 5, 'ameland': 4, 'schiermonnikoog': 1,
     'vlieland': 1,
+    # Noord-Holland (CBS, 1 januari 2026). Bergen en Laren hebben de provincie in hun sleutel,
+    # zoals het AD in het adres. Wijdemeren gaat per 1 januari 2027 op in Hilversum.
+    'amsterdam': 942, 'haarlem': 169, 'haarlemmermeer': 167, 'zaanstad': 165, 'alkmaar': 113,
+    'amstelveen': 96, 'purmerend': 96, 'hilversum': 95, 'dijk-en-waard': 91, 'hoorn': 76,
+    'velsen': 70, 'gooise-meren': 61, 'den-helder': 57, 'hollands-kroon': 51, 'schagen': 49,
+    'medemblik': 46, 'beverwijk': 43, 'huizen': 41, 'heemskerk': 40, 'castricum': 37,
+    'edam-volendam': 37, 'aalsmeer': 33, 'diemen': 33, 'uithoorn': 32, 'bergen-nh': 30,
+    'heemstede': 28, 'heiloo': 25, 'bloemendaal': 24, 'koggenland': 24, 'stede-broec': 22,
+    'drechterland': 21, 'enkhuizen': 19, 'waterland': 18, 'zandvoort': 17, 'wormerland': 16,
+    'ouder-amstel': 15, 'texel': 14, 'blaricum': 13, 'opmeer': 13, 'uitgeest': 13,
+    'landsmeer': 12, 'laren-nh': 12, 'oostzaan': 10,
 }
 
 # Hoe zwaar een soort titel telt ten opzichte van de AD-gemeentepagina
@@ -213,12 +228,15 @@ SNEL = {
     'omroepzeeland_nl', 'rtvnoord_nl', 'rtvdrenthe_nl', 'l1_nl', 'ad_groningen', 'ad_venlo',
     # Brabant (25 december 2026): de eigen site en de vijf grootste steden
     'omroepbrabant_nl', 'ed_eindhoven', 'ed_helmond', 'bd_tilburg', 'bd_den_bosch', 'bndestem_breda',
+    # NH (25 december 2026): de twee eigen sites, en de twee stadspagina's met een volle lijst
+    'nhnieuws_nl', 'at5_nl', 'parool_amsterdam', 'ad_haarlem',
 }
 # Bronnen die naar hun soort op het langzaamste niveau zouden komen maar op het middelste horen:
 # de regionale kranten van Mediahuis. In Groningen, Drenthe en Limburg heeft DPG geen eigen
 # krant en is dit de grootste concurrent. (Het bronnenonderzoek zette ze op twee keer per dag
 # om tijd te sparen; drie keer per dag kost samen zo'n tien seconden per ronde meer.)
-MIDDEN = {'leidschdagblad_nl', 'dvhn_nl', 'limburger_nl', 'lc_nl'}
+MIDDEN = {'leidschdagblad_nl', 'dvhn_nl', 'limburger_nl', 'lc_nl',
+          'noordhollandsdagblad_nl'}
 # En andersom: naar hun soort op het middelste niveau, maar één keer per dag is genoeg
 TRAAG = {
     'ad_noordwijk', 'ad_hillegom', 'ad_teylingen', 'ad_oegstgeest', 'ad_voorschoten',
@@ -256,9 +274,19 @@ TRAAG = {
     'ad_schiermonnikoog', 'ad_smallingerland', 'ad_terschelling', 'ad_weststellingwerf',
     # De lijst van FRYN telt over een hele maand
     'fryn_nl',
+    # NH: één of twee verhalen op 23 december 2026
+    'ad_aalsmeer', 'ad_alkmaar', 'ad_amstelveen', 'ad_bergen_nh', 'ad_beverwijk', 'ad_blaricum',
+    'ad_bloemendaal', 'ad_castricum', 'ad_diemen', 'ad_dijk_en_waard', 'ad_drechterland',
+    'ad_edam_volendam', 'ad_enkhuizen', 'ad_gooise_meren', 'ad_haarlemmermeer', 'ad_heemskerk',
+    'ad_heemstede', 'ad_hilversum', 'ad_hoorn', 'ad_huizen', 'ad_koggenland', 'ad_landsmeer',
+    'ad_laren_nh', 'ad_medemblik', 'ad_oostzaan', 'ad_opmeer', 'ad_ouder_amstel', 'ad_purmerend',
+    'ad_stede_broec', 'ad_texel', 'ad_uitgeest', 'ad_velsen', 'ad_waterland', 'ad_zaanstad',
+    'ad_zandvoort',
     # Lokale omroepen met drie tot vijf verhalen, waarvan er op 25 december 2026 een of meer al
     # een week of langer in de lijst stonden
     'omroepzvl_nl', 'rtvslingeland_nl', 'rtvstichtsevecht_nl', '1zuid_nl', 'vrmg_nl',
+    # Drie of vier verhalen, waarvan er op 26 december 2026 een of meer al bijna een week in de lijst stonden
+    'regio8_nl', 'omroeppenm_nl', 'omroephorstaandemaas_nl', 'streek44_nl',
 }
 UREN = {'2u': 2, '8u': 8, '24u': 24}
 # Ook als er tijd over is hoeft een bron niet elke ronde mee: zoveel uur zit er minstens tussen
@@ -271,9 +299,9 @@ MIN_WACHT = {'8u': 3.5, '24u': 11}
 OCHTEND_UUR = 8
 OCHTEND_WACHT = 1.5
 # Het Leidsch Dagblad zet in een verse browser vaak eerst een wachtpagina voor (in de eerste dag
-# 8 van de 12 rondes). Het eerste bezoek kost dan 38 seconden en de lijst komt pas bij de
-# herkansing. Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
-# vier keer per dag, en mag het altijd herkansen. Tot 11 december 2026 stond het op '2u'. De
+# 8 van de 12 rondes). Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
+# vier keer per dag. Bij een wachtpagina stopt de scraper na zes seconden en komt er in die ronde geen
+# tweede poging (sinds 26 december 2026); bij een andere fout mag het altijd herkansen. De
 # andere kranten van Mediahuis hebben dezelfde voorpagina en krijgen dezelfde regel: zie
 # MIN_WACHT_BRON en ALTIJD_HERKANSEN onderaan, die uit het concern van de bron volgen.
 MEDIAHUIS_WACHT = 5.5
@@ -284,10 +312,17 @@ WISSELEND = {
     'dagblad010_nl', 'dagblad070_nl', 'barendrechtsdagblad_nl', 'ridderkerksdagblad_nl',
     'albrandswaardsdagblad_nl', 'zoetermeersdagblad_nl', 'voorburgsdagblad_nl', 'goudsdagblad_nl',
     'rijswijksdagblad_nl', 'almeredezeweek_nl',
+    # 112Twente: op 26 december 2026 waren alle vijf de verhalen hooguit twee dagen oud
+    '112twente_nl',
 }
 # Eén keer per dag is genoeg: ongeveer één nieuw verhaal per week, en ophalen duurde op 24 december
 # 2026 gemiddeld twintig seconden
-DAGELIJKS = {'denhaagcentraal_net', '112hm_nl'}
+# De drie kleinere kranten van Mediahuis in Noord-Holland toonden in beide proefrondes van 25 december
+# 2026 de wachtpagina; één keer per dag proberen is dan genoeg.
+DAGELIJKS = {
+    'denhaagcentraal_net', '112hm_nl',
+    'haarlemsdagblad_nl', 'gooieneemlander_nl', 'ijmuidercourant_nl',
+}
 DAGELIJKS_WACHT = 23
 
 
@@ -530,6 +565,53 @@ AD_FRYSLAN = [
 FRYSLAN = tuple(sleutel for sleutel, _ in AD_FRYSLAN) + (
     'waadhoeke', 'tytsjerksteradiel', 'opsterland', 'dantumadiel', 'harlingen', 'vlieland')
 
+# ─────────────────────────── NH ───────────────────────────
+#
+# Aangesloten op 25 december 2026. Alle gemeenten behalve Wijdemeren hebben een AD-pagina met een
+# lijst, meestal van één of twee verhalen (zie TRAAG). Voor Amsterdam telt Het Parool, dat een
+# eigen blok "Best gelezen" heeft (zie platforms.parool).
+AD_NH = [
+    ('haarlem', 'Haarlem'), ('haarlemmermeer', 'Haarlemmermeer'), ('zaanstad', 'Zaanstad'),
+    ('alkmaar', 'Alkmaar'), ('amstelveen', 'Amstelveen'), ('purmerend', 'Purmerend'),
+    ('hilversum', 'Hilversum'), ('dijk-en-waard', 'Dijk en Waard'), ('hoorn', 'Hoorn'),
+    ('velsen', 'Velsen'), ('gooise-meren', 'Gooise Meren'), ('den-helder', 'Den Helder'),
+    ('hollands-kroon', 'Hollands Kroon'), ('schagen', 'Schagen'), ('medemblik', 'Medemblik'),
+    ('beverwijk', 'Beverwijk'), ('huizen', 'Huizen'), ('heemskerk', 'Heemskerk'),
+    ('castricum', 'Castricum'), ('edam-volendam', 'Edam-Volendam'), ('aalsmeer', 'Aalsmeer'),
+    ('diemen', 'Diemen'), ('uithoorn', 'Uithoorn'), ('bergen-nh', 'Bergen (NH)'),
+    ('heemstede', 'Heemstede'), ('heiloo', 'Heiloo'), ('bloemendaal', 'Bloemendaal'),
+    ('koggenland', 'Koggenland'), ('stede-broec', 'Stede Broec'),
+    ('drechterland', 'Drechterland'), ('enkhuizen', 'Enkhuizen'), ('waterland', 'Waterland'),
+    ('zandvoort', 'Zandvoort'), ('wormerland', 'Wormerland'), ('ouder-amstel', 'Ouder-Amstel'),
+    ('texel', 'Texel'), ('blaricum', 'Blaricum'), ('opmeer', 'Opmeer'), ('uitgeest', 'Uitgeest'),
+    ('landsmeer', 'Landsmeer'), ('laren-nh', 'Laren (NH)'), ('oostzaan', 'Oostzaan'),
+]
+INDEBUURT_NH = [('amsterdam', 'Amsterdam'), ('haarlem', 'Haarlem')]
+# De edities van Rodi: het stuk in het adres, de naam en de gemeente. Twee edities zijn een deel
+# van Amsterdam; het getal is het inwonertal van dat stadsdeel, in duizendtallen.
+RODI_NH = [
+    ('alkmaar', 'Alkmaar', 'alkmaar'), ('amsterdam-nieuw-west', 'Amsterdam Nieuw-West', 170),
+    ('amsterdam-noord', 'Amsterdam-Noord', 110), ('bergen', 'Bergen', 'bergen-nh'),
+    ('beverwijk', 'Beverwijk', 'beverwijk'), ('castricum', 'Castricum', 'castricum'),
+    ('denhelder', 'Den Helder', 'den-helder'), ('dijkenwaard', 'Dijk en Waard', 'dijk-en-waard'),
+    ('drechterland', 'Drechterland', 'drechterland'),
+    ('edam-volendam', 'Edam-Volendam', 'edam-volendam'), ('enkhuizen', 'Enkhuizen', 'enkhuizen'),
+    ('haarlem', 'Haarlem', 'haarlem'), ('haarlemmermeer', 'Haarlemmermeer', 'haarlemmermeer'),
+    ('heemskerk', 'Heemskerk', 'heemskerk'), ('heiloo', 'Heiloo', 'heiloo'),
+    ('hollandskroon', 'Hollands Kroon', 'hollands-kroon'), ('hoorn', 'Hoorn', 'hoorn'),
+    ('koggenland', 'Koggenland', 'koggenland'), ('landsmeer', 'Landsmeer', 'landsmeer'),
+    ('medemblik', 'Medemblik', 'medemblik'), ('oostzaan', 'Oostzaan', 'oostzaan'),
+    ('opmeer', 'Opmeer', 'opmeer'), ('purmerend', 'Purmerend', 'purmerend'),
+    ('schagen', 'Schagen', 'schagen'), ('stedebroec', 'Stede Broec', 'stede-broec'),
+    ('uitgeest', 'Uitgeest', 'uitgeest'), ('waterland', 'Waterland', 'waterland'),
+    ('wormerland', 'Wormerland', 'wormerland'), ('zaanstad', 'Zaanstad', 'zaanstad'),
+]
+NOORD_HOLLAND_NOORD = (
+    'alkmaar', 'dijk-en-waard', 'hoorn', 'den-helder', 'hollands-kroon', 'schagen', 'medemblik',
+    'bergen-nh', 'castricum', 'heiloo', 'koggenland', 'stede-broec', 'drechterland', 'enkhuizen',
+    'texel', 'opmeer', 'uitgeest', 'zaanstad', 'purmerend', 'edam-volendam', 'waterland',
+    'wormerland', 'landsmeer', 'oostzaan')
+
 # De dagbladen van DPG Media met gemeentepagina's: voorvoegsel van de site_id, korte naam in de
 # kop van een blok ('AD Delft', 'DG Nijmegen'; 'De Gelderlander Nijmegen' past daar niet) en het
 # domein.
@@ -542,7 +624,6 @@ DPG_TITELS = {
     'bd': ('BD', 'bd.nl'),
     'bndestem': ('BN DeStem', 'bndestem.nl'),
     'pzc': ('PZC', 'pzc.nl'),
-    'parool': ('Parool', 'parool.nl'),
 }
 
 # Onder welke uitgever een verhaal ontdubbeld wordt. Titels die kopij en artikelnummers delen en
@@ -692,7 +773,22 @@ def _nieuwsnl(plaats, naam, regio, *gebied):
     site_id = f"nieuwsnl_{plaats.replace('-', '_')}"
     return _los(site_id, f'Nieuws.nl {naam}', regio, 'online', f'https://{plaats}.nieuws.nl/',
                 platforms.nieuws_nl, 'online', *gebied, concern='nieuwsnl',
-                via_artikel=platforms.nieuws_nl_artikelen, sectie=platforms.eerste_padstuk)
+                via_artikel=platforms.nieuws_nl_artikelen,
+                te_oud=platforms.nieuws_nl_te_oud, sectie=platforms.eerste_padstuk)
+
+
+def _xyto(site_id, naam, regio, *gebied):
+    """Een plaatselijk dagblad van XYTO. Van de ruim negentig sites staan hier alleen die van grote
+    steden: bij de kleine plaatsen bestaat de lijst bijna helemaal uit gedeelde stukken. Die worden
+    overgeslagen (platforms.XYTO_GEDEELD)."""
+    return _los(site_id, naam, regio, 'online', f"https://www.{site_id.replace('_nl', '.nl')}/",
+                platforms.xyto_dagblad, 'online', *gebied, concern='xyto', sectie=platforms.eerste_padstuk)
+
+
+def _streekomroep(site_id, naam, regio, *gebied):
+    """Een lokale omroep op hetzelfde platform als RTV Dordrecht, met drie verhalen in de lijst."""
+    return _los(site_id, naam, regio, 'lokaal', f"https://www.{site_id.replace('_nl', '.nl')}/",
+                platforms.rtv_dordrecht, 'omroep', *gebied)
 
 
 def _lokaal_west():
@@ -752,6 +848,8 @@ def _lokaal_west():
         _los('112hm_nl', '112HM', 'west', 'online', 'https://112hm.nl/', platforms.hollands_midden_112,
              'online', 'gouda', 'alphen-aan-den-rijn', 'leiden', 'bodegraven-reeuwijk', 'waddinxveen',
              'zuidplas', 'krimpenerwaard'),
+        # Gevonden op 26 december 2026
+        _xyto('haagsdagblad_nl', 'Haags Dagblad', 'west', 'den-haag'),
     ]
 
 
@@ -822,6 +920,8 @@ def _lokaal_rijnmond():
         _lokaal24('schiedam24_nl', 'Schiedam24', 'schiedam24.nl', 'schiedam'),
         _lokaal24('vlaardingen24_nl', 'Vlaardingen24', 'vlaardingen24.nl', 'vlaardingen'),
         _lokaal24('maassluis24_nl', 'Maassluis24', 'maassluis24.nl', 'maassluis'),
+        # Gevonden op 26 december 2026
+        _xyto('rotterdammerdagblad_nl', 'Rotterdammer Dagblad', 'rijnmond', 'rotterdam'),
     ]
 
 
@@ -865,6 +965,9 @@ def _lokaal_utrecht():
         _los('rtvstichtsevecht_nl', 'RTV Stichtse Vecht', 'utrecht', 'lokaal', 'https://rtvstichtsevecht.nl/',
              platforms.prepr_blok, 'omroep', 'stichtse-vecht'),
         _nieuwsnl('utrecht', 'Utrecht', 'utrecht', 'utrecht'),
+        # Gevonden op 26 december 2026
+        _xyto('dagbladutrecht_nl', 'Dagblad Utrecht', 'utrecht', 'utrecht'),
+        _xyto('amersfoortsdagblad_nl', 'Amersfoorts Dagblad', 'utrecht', 'amersfoort'),
     ]
 
 
@@ -932,6 +1035,18 @@ def _lokaal_gelderland():
         _nieuwsnl('apeldoorn', 'Apeldoorn', 'gelderland', 'apeldoorn'),
         _nieuwsnl('ede', 'Ede', 'gelderland', 'ede'),
         _nieuwsnl('barneveld', 'Barneveld', 'gelderland', 'barneveld'),
+        # Gevonden op 26 december 2026
+        _streekomroep('regio8_nl', 'REGIO8', 'gelderland', 'doetinchem', 'bronckhorst', 'montferland',
+                      'oude-ijsselstreek', 'aalten'),
+        # Apeldoorn, Zutphen en Deventer; staat daarom ook op het bord van Oost
+        _los('stedendriehoek_nl', 'Stedendriehoek', 'gelderland', 'online',
+             'https://www.stedendriehoek.nl/', platforms.stedendriehoek, 'online', 'apeldoorn', 'zutphen'),
+        _pubble('montferlandjournaal_nl', 'Montferland Journaal', 'gelderland',
+                'https://www.montferlandjournaal.nl/', 'montferland'),
+        _pubble('nieuwsbladschaapskooi_nl', 'Nieuwsblad Schaapskooi', 'gelderland',
+                'https://www.nieuwsbladschaapskooi.nl/', 'epe', 'heerde', uitgever='brugmedia', via_artikel=True),
+        _xyto('arnhemmerdagblad_nl', 'Arnhemmer Dagblad', 'gelderland', 'arnhem'),
+        _xyto('nijmeegsedagblad_nl', 'Nijmeegse Dagblad', 'gelderland', 'nijmegen'),
     ]
 
 
@@ -958,6 +1073,10 @@ def _lokaal_flevoland():
         _pubble('zeewolde_actueel_nl', 'Zeewolde Actueel', 'flevoland',
                 'https://www.zeewolde-actueel.nl/', 'zeewolde', uitgever='brugmedia', via_artikel=True),
         _nieuwsnl('noordoostpolder', 'Noordoostpolder', 'flevoland', 'noordoostpolder'),
+        _los('112lelystad_nl', '112Lelystad', 'flevoland', 'online', 'https://112lelystad.nl/',
+             platforms.lelystad_112, 'online', 'lelystad'),
+        # Gevonden op 26 december 2026
+        _xyto('almeredagblad_nl', 'Almere Dagblad', 'flevoland', 'almere'),
     ]
 
 
@@ -983,6 +1102,24 @@ def _lokaal_oost():
                 'https://www.huisaanhuisenschede.nl/', 'enschede', uitgever='huisaanhuis_twente'),
         _pubble('hengelosweekblad_nl', "Hengelo's Weekblad", 'oost',
                 'https://www.hengelosweekblad.nl/', 'hengelo', uitgever='huisaanhuis_twente'),
+        # Gevonden op 26 december 2026. Geen lijst: Hart van Losser en Hart van Noordoost Twente. Hart van
+        # Wierden toonde maar een verhaal.
+        _pubble('almeloosweekblad_nl', 'Almeloos Weekblad', 'oost', 'https://www.almeloosweekblad.nl/', 'almelo',
+                uitgever='huisaanhuis_twente', via_artikel=True),
+        _pubble('hartvanborne_nl', 'Hart van Borne', 'oost', 'https://www.hartvanborne.nl/', 'borne',
+                uitgever='huisaanhuis_twente', via_artikel=True),
+        _pubble('hartvannijverdal_com', 'Hart van Nijverdal', 'oost', 'https://www.hartvannijverdal.com/',
+                'hellendoorn', uitgever='huisaanhuis_twente', via_artikel=True),
+        _pubble('brugnieuws_nl', 'De Brug', 'oost', 'https://www.brugnieuws.nl/', 'kampen',
+                uitgever='brugmedia', via_artikel=True),
+        _los('112twente_nl', '112Twente', 'oost', 'online', 'https://112twente.nl/', platforms.twente_112,
+             'online', 'enschede', 'hengelo', 'almelo', 'oldenzaal', 'hellendoorn'),
+        # Twee sites van één uitgever die verhalen delen: hetzelfde verhaal telt als één verhaal
+        _los('glimlachtwente_nl', 'Glimlach Twente', 'oost', 'online', 'https://www.glimlachtwente.nl/',
+             platforms.glimlach_twente, 'online', 'oldenzaal', 'dinkelland', uitgever='lokaaltwente'),
+        _los('lokaaltwente_nl', 'Lokaal Twente', 'oost', 'online', 'https://www.lokaaltwente.nl/',
+             platforms.glimlach_twente, 'online', 'dinkelland', 'oldenzaal', 'losser', uitgever='lokaaltwente'),
+        _xyto('enschedesdagblad_nl', 'Enschedes Dagblad', 'oost', 'enschede'),
     ]
 
 
@@ -1003,6 +1140,8 @@ def _lokaal_zeeland():
                 'terneuzen', 'hulst', 'sluis', uitgever='zva', via_artikel=True),
         _pubble('hetgelekrantje_nl', 'Het Gele Krantje', 'zeeland', 'https://www.hetgelekrantje.nl/',
                 'noord-beveland', uitgever='zva', via_artikel=True),
+        # Gevonden op 26 december 2026
+        _xyto('middelburgsdagblad_nl', 'Middelburgs Dagblad', 'zeeland', 'middelburg', 'vlissingen'),
     ]
 
 
@@ -1021,6 +1160,10 @@ def _lokaal_limburg():
              'maastricht', 'meerssen', 'eijsden-margraten', 'valkenburg-aan-de-geul'),
         _pubble('maasduinencentraal_nl', 'MaasduinenCentraal', 'l1', 'https://www.maasduinencentraal.nl/',
                 'bergen-l', 'gennep'),
+        # Gevonden op 26 december 2026
+        _streekomroep('omroeppenm_nl', 'Omroep P&M', 'l1', 'peel-en-maas'),
+        _streekomroep('omroephorstaandemaas_nl', 'Omroep Horst aan de Maas', 'l1', 'horst-aan-de-maas'),
+        _xyto('maastrichterdagblad_nl', 'Maastrichter Dagblad', 'l1', 'maastricht'),
     ]
 
 
@@ -1081,6 +1224,46 @@ def _lokaal_brabant():
             ('gilze-en-rijen', 'Gilze en Rijen'), ('geertruidenberg', 'Geertruidenberg'))),
         _los('tilburgers_nl', 'Tilburgers.nl', 'brabant', 'online', 'https://www.tilburgers.nl/',
              platforms.tilburgers, 'online', 'tilburg'),
+        # Gevonden op 26 december 2026
+        # Weekbladen van Em. de Jong Media, de uitgever van Goirles Belang en Groeiend Best.
+        # Geen lijst: Oosterhout en Dongen. Gilze & Rijen en De Hilverbode toonden maar een verhaal.
+        _pubble('stadsnieuws_nl', 'Stadsnieuws Tilburg', 'brabant',
+                'https://www.stadsnieuws.nl/', 'tilburg', concern='emdejong', via_artikel=True),
+        _pubble('weekbladwaalwijk_nl', 'Weekblad Waalwijk', 'brabant',
+                'https://www.weekbladwaalwijk.nl/', 'waalwijk', concern='emdejong', via_artikel=True),
+        _pubble('weekbladheusden_nl', 'Weekblad Heusden', 'brabant',
+                'https://www.weekbladheusden.nl/', 'heusden', concern='emdejong', via_artikel=True),
+        _pubble('weekbladtcarillon_nl', "Weekblad 't Carillon", 'brabant',
+                'https://www.weekbladtcarillon.nl/', 'drimmelen', concern='emdejong', via_artikel=True),
+        _pubble('duinkoerier_nl', 'De Duinkoerier', 'brabant',
+                'https://www.duinkoerier.nl/', 'loon-op-zand', concern='emdejong', via_artikel=True),
+        _pubble('ons_weekblad_nl', 'Ons Weekblad', 'brabant',
+                'https://www.ons-weekblad.nl/', 'alphen-chaam', 'baarle-nassau', concern='emdejong', via_artikel=True),
+        _pubble('nieuwsklok_nl', 'De Nieuwsklok', 'brabant',
+                'https://www.nieuwsklok.nl/', 'oisterwijk', concern='emdejong', via_artikel=True),
+        _pubble('de_langstraat_nl', 'Weekblad De Langstraat', 'brabant',
+                'https://www.de-langstraat.nl/', 'geertruidenberg', concern='emdejong', via_artikel=True),
+        _pubble('oirschotsweekjournaal_nl', 'Oirschots Weekjournaal', 'brabant',
+                'https://www.oirschotsweekjournaal.nl/', 'oirschot', concern='emdejong', via_artikel=True),
+        # Weekbladen van DAS Mediacentrum, zusters van Weekblad voor Deurne en Peelbelang
+        _pubble('valkenswaardsweekblad_nl', 'Valkenswaards Weekblad', 'brabant',
+                'https://www.valkenswaardsweekblad.nl/', 'valkenswaard', concern='dasmedia', via_artikel=True),
+        _pubble('middenstandsbelangen_nl', 'Middenstandsbelangen', 'brabant',
+                'https://www.middenstandsbelangen.nl/', 'geldrop-mierlo', concern='dasmedia', via_artikel=True),
+        _pubble('weekbladdeschakel_nl', 'Weekblad De Schakel', 'brabant',
+                'https://www.weekbladdeschakel.nl/', 'waalre', concern='dasmedia', via_artikel=True),
+        _pubble('hetcontact_nl', 'Het Contact', 'brabant',
+                'https://www.hetcontact.nl/', 'someren', concern='dasmedia', via_artikel=True),
+        _pubble('mooilaarbeek_nl', 'Mooi Laarbeek', 'brabant', 'https://www.mooilaarbeek.nl/', 'laarbeek'),
+        # Schijndel hoort bij Meierijstad; het getal is een schatting van het aantal inwoners
+        _pubble('mooischijndel_nl', 'Mooi Schijndel', 'brabant', 'https://www.mooischijndel.nl/', 24,
+                via_artikel=True),
+        klik('demaasdriehoek', 'De Maasdriehoek', 'land-van-cuijk'),
+        _los('omroeplvc_nl', 'Omroep Land van Cuijk', 'brabant', 'lokaal',
+             'https://www.omroeplvc.nl/meest-gelezen', platforms.wos, 'omroep', 'land-van-cuijk', **prepr),
+        _xyto('dagbladeindhoven_nl', 'Dagblad Eindhoven', 'brabant', 'eindhoven'),
+        _xyto('tilburgsdagblad_nl', 'Tilburgs Dagblad', 'brabant', 'tilburg'),
+        _xyto('bredasdagblad_nl', 'Bredas Dagblad', 'brabant', 'breda'),
     ]
 
 
@@ -1108,6 +1291,73 @@ def _lokaal_fryslan():
         _los('waldnet_nl', 'WâldNet', 'fryslan', 'online', 'https://www.waldnet.nl/', platforms.waldnet,
              'online', 'smallingerland', 'noardeast-fryslan', 'tytsjerksteradiel', 'opsterland',
              'achtkarspelen', 'dantumadiel', id_patroon=r'/nieuws/(\d+)/'),
+        # Gevonden op 26 december 2026
+        # RondOm Vandaag: een site met een voorpagina per streek. Sneek toont maar een verhaal.
+        _pubble('rondomvandaag_drachten', 'RondOm Vandaag Drachten', 'fryslan',
+                'https://www.rondomvandaag.nl/drachten', 'smallingerland', uitgever='rondomvandaag'),
+        _pubble('rondomvandaag_heerenveen', 'RondOm Vandaag Heerenveen', 'fryslan',
+                'https://www.rondomvandaag.nl/heerenveen', 'heerenveen', uitgever='rondomvandaag'),
+        _pubble('rondomvandaag_leeuwarden', 'RondOm Vandaag Leeuwarden', 'fryslan',
+                'https://www.rondomvandaag.nl/leeuwarden', 'leeuwarden', uitgever='rondomvandaag'),
+        _pubble('rondomvandaag_stellingwerven', 'RondOm Vandaag Stellingwerven', 'fryslan',
+                'https://www.rondomvandaag.nl/stellingwerven', 'weststellingwerf', uitgever='rondomvandaag'),
+        _xyto('leeuwarderdagblad_nl', 'Leeuwarder Dagblad', 'fryslan', 'leeuwarden'),
+    ]
+
+
+def _parool(regio, gemeente, naam):
+    """Een stadspagina van Het Parool. Het is een titel van DPG, maar het blok is anders dan bij het
+    AD. Hij telt als soort 'ad', net als de andere gemeentepagina's."""
+    site_id = f"parool_{gemeente.replace('-', '_')}"
+    url = f'https://www.parool.nl/{gemeente}/'
+    return _bron(site_id, f'Parool {naam}', regio, 'ad', url, maak_scraper(
+        site_id, f'Parool {naam}', url, platforms.parool, uitgever=DPG_NOORDHOLLAND,
+        id_patroon=r'~([A-Za-z0-9]{6,})', sectie=platforms.eerste_padstuk,
+        wacht_op=platforms.PAROOL_ITEM), _bereik('ad', gemeente), concern='dpg')
+
+
+def _lokaal_nh():
+    # Twee ketens op Pubble. Of de titels binnen een keten hun artikelnummers delen is niet
+    # nagekeken, dus elke titel telt als eigen uitgever; het concern is wel hetzelfde.
+    gooi, regiomedia = dict(concern='entermedia'), dict(concern='regiomediagroep')
+    return [
+        *(_rodi(editie, naam, 'nh', gebied) for editie, naam, gebied in RODI_NH),
+        _pubble('hilversumsnieuws_nl', 'HilversumsNieuws', 'nh', 'https://www.hilversumsnieuws.nl/',
+                'hilversum', **gooi),
+        _pubble('gooisemerennieuws_nl', 'GooiseMerenNieuws', 'nh',
+                'https://www.gooisemerennieuws.nl/', 'gooise-meren', **gooi),
+        _pubble('huizernieuws_nl', 'HuizerNieuws', 'nh', 'https://www.huizernieuws.nl/', 'huizen', **gooi),
+        _pubble('belnieuws_nl', 'BelNieuws', 'nh', 'https://www.belnieuws.nl/',
+                'blaricum', 'laren-nh', **gooi),
+        # Weesp hoort bij Amsterdam; het getal is het inwonertal van de stad
+        _pubble('weespernieuws_nl', 'WeesperNieuws', 'nh', 'https://www.weespernieuws.nl/', 21, **gooi),
+        _pubble('castricummer_nl', 'De Castricummer', 'nh', 'https://www.castricummer.nl/',
+                'castricum', **regiomedia),
+        _pubble('amstelveensnieuwsblad_nl', 'Amstelveens Nieuwsblad', 'nh',
+                'https://www.amstelveensnieuwsblad.nl/', 'amstelveen', **regiomedia),
+        _pubble('hcnieuws_nl', 'HCnieuws', 'nh', 'https://www.hcnieuws.nl/', 'haarlemmermeer', **regiomedia),
+        _pubble('texelsecourant_nl', 'Texelse Courant', 'nh', 'https://www.texelsecourant.nl/', 'texel'),
+        _pubble('uitkijkpost_nl', 'Uitkijkpost', 'nh', 'https://www.uitkijkpost.nl/', 'heiloo', 'bergen-nh'),
+        _pubble('zandvoortsecourant_nl', 'Zandvoortse Courant', 'nh',
+                'https://www.zandvoortsecourant.nl/', 'zandvoort', via_artikel=True),
+
+        _los('deorkaan_nl', 'De Orkaan', 'nh', 'online', 'https://www.deorkaan.nl/',
+             platforms.de_orkaan, 'online', 'zaanstad', 'oostzaan', 'wormerland'),
+        _los('streekomroepwestfriesland_nl', 'Streekomroep West-Friesland', 'nh', 'lokaal',
+             'https://www.streekomroepwestfriesland.nl/', platforms.west_friesland, 'omroep', 'hoorn',
+             'medemblik', 'drechterland', 'enkhuizen', 'stede-broec', 'koggenland', 'opmeer'),
+        _los('nieuw_volendam_nl', 'NIVO', 'nh', 'online', 'https://www.nieuw-volendam.nl/',
+             platforms.nivo, 'online', 'edam-volendam'),
+        _nieuwsnl('haarlem', 'Haarlem', 'nh', 'haarlem'),
+        _nieuwsnl('alkmaar', 'Alkmaar', 'nh', 'alkmaar'),
+        # Gevonden op 26 december 2026
+        _los('streek44_nl', 'Streek44', 'nh', 'lokaal', 'https://streek44.nl/', platforms.streek44, 'omroep',
+             'haarlemmermeer', 'amstelveen', 'aalsmeer', 'uithoorn', 'ouder-amstel'),
+        _pubble('weekbladvoorouderamstel_nl', 'Weekblad voor Ouder-Amstel', 'nh',
+                'https://www.weekbladvoorouderamstel.nl/', 'ouder-amstel', via_artikel=True),
+        _xyto('amsterdamsdagblad_nl', 'Amsterdams Dagblad', 'nh', 'amsterdam'),
+        _xyto('zaandamsdagblad_nl', 'Zaandams Dagblad', 'nh', 'zaanstad'),
+        _xyto('ijmuidensdagblad_nl', 'IJmuidens Dagblad', 'nh', 'velsen'),
     ]
 
 
@@ -1195,6 +1445,13 @@ def _bouw():
                  'omroep', 'groningen', via_artikel=platforms.oog_artikelen),
             _los('menterwolde_info', 'Menterwolde.info', 'noord', 'online', 'https://menterwolde.info/',
                  platforms.menterwolde, 'online', 'midden-groningen'),
+            _los('noordernieuws_nl', 'NoorderNieuws', 'noord', 'online', 'https://www.noordernieuws.nl/',
+                 platforms.noorder_nieuws, 'online', *GRONINGEN,
+                 via_artikel=platforms.noorder_nieuws_artikelen),
+            # Gevonden op 26 december 2026
+            _los('oldambtnu_nl', 'OldambtNu', 'noord', 'online', 'https://www.oldambtnu.nl/',
+                 platforms.oldambt_nu, 'online', 'oldambt'),
+            _xyto('dagbladgroningen_nl', 'Dagblad Groningen', 'noord', 'groningen'),
         ],
         'drenthe': [
             _regiogroei('rtvdrenthe_nl', 'drenthe', uitgever='regiogroei_drenthe', alleen_met_kop=True,
@@ -1234,6 +1491,24 @@ def _bouw():
             _mediahuis('lc_nl', 'Leeuwarder Courant', 'fryslan', 'lc.nl', *FRYSLAN),
             *_lokaal_fryslan(),
         ],
+        'nh': [
+            # NH en AT5 zijn van één organisatie en hebben hetzelfde platform. AT5 telt als tweede
+            # eigen site, zoals Den Haag FM bij West. Elk nummert zijn eigen artikelen.
+            _eigen_los('nhnieuws_nl', 'nh', platforms.nh_media, id_patroon=r'/nieuws/(\d+)/'),
+            _eigen_los('at5_nl', 'nh', platforms.nh_media, id_patroon=r'/artikelen/(\d+)/'),
+            _parool('nh', 'amsterdam', 'Amsterdam'),
+            *_dpg('nh', AD_NH, 'ad', DPG_NOORDHOLLAND),
+            _mediahuis('noordhollandsdagblad_nl', 'Noordhollands Dagblad', 'nh',
+                       'noordhollandsdagblad.nl', *NOORD_HOLLAND_NOORD),
+            _mediahuis('haarlemsdagblad_nl', 'Haarlems Dagblad', 'nh', 'haarlemsdagblad.nl',
+                       'haarlem', 'haarlemmermeer', 'heemstede', 'bloemendaal', 'zandvoort'),
+            _mediahuis('gooieneemlander_nl', 'De Gooi- en Eemlander', 'nh', 'gooieneemlander.nl',
+                       'hilversum', 'gooise-meren', 'huizen', 'blaricum', 'laren-nh'),
+            _mediahuis('ijmuidercourant_nl', 'IJmuider Courant', 'nh', 'ijmuidercourant.nl',
+                       'velsen', 'beverwijk', 'heemskerk'),
+            *_indebuurt('nh', INDEBUURT_NH),
+            *_lokaal_nh(),
+        ],
     }
     onbekend = set(per_regio) - set(regios.ALLE_REGIOS)
     if onbekend:
@@ -1248,6 +1523,12 @@ def _bouw():
     # Het Dagblad van het Noorden is de krant van Groningen én Drenthe: één voorpagina, twee borden
     dvhn = next(b for b in per_regio['noord'] if b['site_id'] == 'dvhn_nl')
     extra['drenthe'].append(_ook_in(dvhn, 'drenthe', _bereik('dagblad', *DRENTHE)))
+    noorder = next(b for b in per_regio['noord'] if b['site_id'] == 'noordernieuws_nl')
+    extra['drenthe'].append(_ook_in(noorder, 'drenthe', _bereik('online', *DRENTHE)))
+
+    # Stedendriehoek schrijft over Apeldoorn en Zutphen (Gelderland) en over Deventer (Oost)
+    driehoek = next(b for b in per_regio['gelderland'] if b['site_id'] == 'stedendriehoek_nl')
+    extra['oost'].append(_ook_in(driehoek, 'oost', _bereik('online', 'deventer')))
 
     # De plek op het bord: eigen sites eerst, daarna op geschat bereik. Bij gelijk bereik
     # blijft de volgorde van dit bestand staan.
@@ -1271,7 +1552,8 @@ BRONNEN = _bouw()
 # De regio's met een bord: die waar bronnen voor zijn, in de volgorde van regios.json
 REGIOS = tuple(dict.fromkeys(b['regio'] for b in BRONNEN))
 
-# De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans
+# De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans, behalve
+# als er een wachtpagina voor stond (bij_wachtpagina in main.py)
 MIN_WACHT_BRON = {b['site_id']: MEDIAHUIS_WACHT for b in BRONNEN if b['concern'] == 'mediahuis'}
 ALTIJD_HERKANSEN = set(MIN_WACHT_BRON)
 MIN_WACHT_BRON.update({site_id: DAGELIJKS_WACHT for site_id in DAGELIJKS})
@@ -1290,9 +1572,12 @@ CONCERN_NAMEN = {
     'hetkontakt': 'Kontakt Mediapartners', 'digitaaldagblad': 'Digitaal Dagblad',
     'lokaal24': 'Lokaal24', 'schakel': 'De Schakel', 'koerier': 'De Koerier',
     'debode': 'Uitgeverij de Bode', 'grootmedia': 'GrootMedia', 'kliknieuws': 'Kliknieuws',
-    'nieuwsnl': 'Nieuws.nl', 'brugmedia': 'Brugmedia', 'huisaanhuis_twente': 'Huis aan Huis Twente',
+    'nieuwsnl': 'Nieuws.nl', 'entermedia': 'Enter Media', 'regiomediagroep': 'Regio Media Groep',
+    'brugmedia': 'Brugmedia', 'huisaanhuis_twente': 'Huis aan Huis Twente',
     'huisaanhuis_veluwe': 'Huis aan Huis Veluwe',
     'zva': 'Zeeuwsch Vlaams Advertentieblad', 'drentsnieuws': 'Drents Nieuws',
+    'emdejong': 'Em. de Jong Media', 'dasmedia': 'DAS Mediacentrum', 'xyto': 'Dagbladen van XYTO',
+    'rondomvandaag': 'RondOm Vandaag',
 }
 
 

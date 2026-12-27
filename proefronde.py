@@ -37,7 +37,7 @@ import koppelen
 import licht
 from bronnen import BRONNEN, concern_naam, plekken
 from browser import BrowserSessie, vergeet_toestemming
-from main import _scrape, _voorpagina
+from main import _scrape, _voorpagina, bij_wachtpagina
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 MAX_BRONNEN = int(os.environ.get('JL_PROEF_MAX', '250'))
@@ -177,7 +177,7 @@ _verhalen = {}
 
 def _proef_bron(bron):
     artikelen, fout, duur, definitief = _scrape(bron)
-    if fout and not definitief:
+    if fout and not definitief and not bij_wachtpagina(fout):
         print('  ↻ tweede poging')
         vergeet_toestemming(bron['scrape_url'])
         artikelen, fout, duur2, definitief = _scrape(bron)

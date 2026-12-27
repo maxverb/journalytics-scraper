@@ -4,6 +4,7 @@ Zonder JL_WORKER_URL en JL_INGEST_TOKEN draait de scraper als droogloop: hij haa
 en print het, maar slaat niets op. Handig om lokaal een scraper te testen.
 """
 import os
+import threading
 import time
 
 import requests
@@ -28,6 +29,7 @@ class OpslagFout(Exception):
 # per dag toelaat (5 miljoen gelezen en 100.000 geschreven rijen).
 gelezen = 0
 geschreven = 0
+_telslot = threading.Lock()      # er sturen er een paar tegelijk (main.py, _Opslaan)
 
 
 def _tel(antwoord):
@@ -37,10 +39,11 @@ def _tel(antwoord):
             n = int(antwoord.headers.get(kop) or 0)
         except ValueError:
             n = 0
-        if kop == 'X-Gelezen':
-            gelezen += n
-        else:
-            geschreven += n
+        with _telslot:
+            if kop == 'X-Gelezen':
+                gelezen += n
+            else:
+                geschreven += n
 
 
 def _post(pad, data, pogingen=3, methode='POST', wachttijd=30):
@@ -128,22 +131,67 @@ def stuur_koppelingen(regio, koppelingen):
     return _post('/ingest/koppelingen', {'regio': regio, 'koppelingen': koppelingen})
 
 
-def vraag_model(regio, artikel_id, kandidaten):
-    """Laat het taalmodel één verhaal van een concurrent beoordelen. `kandidaten` zijn de id's van
-    eigen artikelen, de best passende eerst. Eén poging: een vraag die te lang duurt kan bij
-    Cloudflare gewoon doorlopen, en opnieuw vragen kost dan twee keer tegoed."""
+def stuur_modeloordelen(regio, oordelen):
+    """Bewaart wat het taalmodel van verhalen van concurrenten vond (taalmodel.py)."""
     if not ACTIEF:
-        return {'ok': False, 'reden': 'droogloop'}
-    return _post('/ingest/taalmodel', {'regio': regio, 'artikel_id': artikel_id, 'kandidaten': kandidaten},
-                 pogingen=1, wachttijd=120)
+        return {'opgeslagen': len(oordelen), 'droogloop': True}
+    return _post('/ingest/taalmodel', {'regio': regio, 'oordelen': oordelen})
 
 
-def model_klaar():
-    """Meldt dat de stap met het taalmodel klaar is. De Worker leegt zijn cache en zegt hoeveel van
-    het dagtegoed er gebruikt is."""
+def stuur_modelwerk(deel, werk, tel=False):
+    """Bewaart de verhalen die machine `deel` aan het taalmodel voorlegt. Met tel=True telt de Worker
+    de rijen mee die tot nu toe gelezen zijn (voor het statusscherm)."""
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/taalmodel/werk', {'deel': deel, 'werk': werk, 'rijen_gelezen': gelezen if tel else 0})
+
+
+def haal_modelwerk(deel):
+    if not ACTIEF:
+        return []
+    return _post(f'/ingest/taalmodel/werk?deel={deel}', None, methode='GET')['werk']
+
+
+def haal_voorbeelden():
+    """Paren die een redacteur beoordeelde, en de uitkomst van de vorige meting (taalmodel.py, `leer`)."""
+    if not ACTIEF:
+        return {'paren': [], 'leren': None}
+    return _post('/ingest/voorbeelden', None, methode='GET')
+
+
+def stuur_leren(uitkomst):
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/leren', uitkomst)
+
+
+def model_klaar(beoordeeld=0, fout=None):
+    """Meldt dat de stap met het taalmodel klaar is, hoeveel verhalen er lukten en welke fout er
+    was. De Worker leegt zijn cache."""
     if not ACTIEF:
         return {}
-    return _post('/ingest/taalmodel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
+    return _post('/ingest/taalmodel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven,
+                                            'beoordeeld': beoordeeld, 'fout': fout})
+
+
+def bewaar_snelstof(regio, stof):
+    """Wat snel.py tot de volgende ronde nodig heeft, ingepakt als één tekst."""
+    if ACTIEF:
+        _post('/ingest/snelstof', {'regio': regio, 'stof': stof})
+
+
+def haal_snel(regio):
+    """{'op', 'stof'}: wat er het laatst bewaard is, en 'stand': wat snel.py er sindsdien bij vond."""
+    return _post(f'/ingest/snel?regio={regio}', None, methode='GET', pogingen=2)
+
+
+def stuur_snel(regio, stand):
+    return _post('/ingest/snel', {'regio': regio, 'stand': stand})
+
+
+def snel_klaar():
+    """Telt mee wat deze run in de database las en schreef."""
+    _post('/ingest/snel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
 
 
 def haal_archief(**vraag):
@@ -201,3 +249,16 @@ def stuur_kansen(regio, kansen, verhalen, onderwerpen=None):
     if onderwerpen is not None:
         pakket['onderwerpen'] = onderwerpen
     return _post('/ingest/kansen', pakket)
+
+
+def haal_experiment(regio):
+    """Het verloop van de onderwerpen tot en met de vorige ronde (experiment.py)."""
+    if not ACTIEF:
+        return {}
+    return _post(f'/ingest/experiment?regio={regio}', None, methode='GET')
+
+
+def stuur_experiment(regio, stand, buren):
+    if not ACTIEF:
+        return {'droogloop': True}
+    return _post('/ingest/experiment', {'regio': regio, **stand, 'buren': buren})

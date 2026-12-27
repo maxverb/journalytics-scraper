@@ -45,6 +45,7 @@ INTRO_UIT = os.environ.get('JL_INTRO', '').strip().lower() in ('uit', '0', 'nee'
 # Een eigen artikel telt alleen als het rond dezelfde tijd speelt als het verhaal van de concurrent.
 DAGEN_ERVOOR = 5
 DAGEN_ERNA = 3
+BEGIN_GELIJK = 70       # zoveel tekens aan het begin gelijk: dan is het artikel overgenomen
 
 STOPWOORDEN = frozenset('''
 aan aangezien achter af al alle alleen als altijd ander andere anders ben bent bij bijna binnen
@@ -350,6 +351,34 @@ _PLAATSEN = {
     'dantumadiel': 'dantumadiel damwald', 'harlingen': 'harlingen harlinger',
     'terschelling': 'terschelling', 'ameland': 'ameland', 'schiermonnikoog': 'schiermonnikoog',
     'vlieland': 'vlieland',
+    # Noord-Holland (25 december 2026). Niet opgenomen als gewoon woord of achternaam: Helder, Zwaag,
+    # Blokker, Petten, Marken, Broek, De Rijp, Koog, Velsen (Van Velzen), Zaanse (Van Zanen) en
+    # Schalkwijk. Hoorn (Den Hoorn) en Ouderkerk liggen ook in Zuid-Holland; Schiphol is landelijk.
+    'amsterdam': 'amsterdam amsterdams amsterdamse amsterdammer weesp',
+    'haarlem': 'haarlem haarlems haarlemse haarlemmer',
+    'haarlemmermeer': 'haarlemmermeer hoofddorp vennep badhoevedorp zwanenburg',
+    'zaanstad': 'zaanstad zaandam krommenie wormerveer assendelft',
+    'alkmaar': 'alkmaar alkmaars alkmaarse', 'amstelveen': 'amstelveen amstelveense',
+    'purmerend': 'purmerend purmerendse beemster', 'hilversum': 'hilversum hilversums hilversumse',
+    'dijk-en-waard': 'heerhugowaard langedijk',
+    'velsen': 'velserbroek ijmuiden santpoort driehuis',
+    'gooise-meren': 'bussum naarden muiden muiderberg', 'den-helder': 'denhelder julianadorp',
+    'hollands-kroon': 'wieringen wieringermeer wieringerwerf',
+    'schagen': 'schagen schager warmenhuizen callantsoog',
+    'medemblik': 'medemblik wognum andijk wervershoof', 'beverwijk': 'beverwijk beverwijkse',
+    'heemskerk': 'heemskerk heemskerkse', 'castricum': 'castricum castricumse akersloot limmen',
+    'edam-volendam': 'edam volendam volendamse volendammer',
+    'aalsmeer': 'aalsmeer aalsmeerse kudelstaart', 'diemen': 'diemen diemense',
+    'uithoorn': 'uithoorn uithoornse kwakel', 'bergen-nh': 'egmond schoorl',
+    'heemstede': 'heemstede heemsteedse', 'heiloo': 'heiloo heilooer',
+    'bloemendaal': 'bloemendaal bloemendaalse overveen bennebroek',
+    'koggenland': 'koggenland obdam avenhorn', 'stede-broec': 'bovenkarspel grootebroek',
+    'drechterland': 'drechterland hoogkarspel venhuizen', 'enkhuizen': 'enkhuizen enkhuizer',
+    'waterland': 'monnickendam', 'zandvoort': 'zandvoort zandvoortse',
+    'wormerland': 'wormerland jisp', 'ouder-amstel': 'duivendrecht',
+    'texel': 'texel texels texelse', 'blaricum': 'blaricum blaricumse',
+    'opmeer': 'opmeer spanbroek', 'uitgeest': 'uitgeest', 'landsmeer': 'landsmeer',
+    'laren-nh': 'larense', 'oostzaan': 'oostzaan',
 }
 
 _NIET_WOORD = re.compile(r'[^a-z0-9]+')
@@ -359,6 +388,19 @@ _TOKEN = re.compile(r"[^\W_][\w]*", re.UNICODE)
 _WEGNUMMER = re.compile(r'^[an]\d{1,3}$')
 # Woorden in hoofdletters die een etiket zijn en geen naam
 _ETIKETTEN = frozenset('update live lees terug video foto fotos premium net binnen column opinie'.split())
+
+
+# Dagoverzichten ("Brand in villa, kerstman gestolen en vrijspraak voor agent op 22 december",
+# "Nieuwsoverzicht 23/12 | ..."). Ze noemen elk nieuwtje van die dag en wonnen het zo van het
+# artikel zelf, of van een heel ander verhaal.
+_OVERZICHT = re.compile(
+    r"^(het )?(nieuws|week)overzicht\b"
+    r"|(, | en ).* op ((maan|dins|woens|donder|vrij|zater|zon)dag )?\d{1,2} (januari|februari|maart|april|mei|juni"
+    r"|juli|augustus|september|oktober|november|december)$", re.IGNORECASE)
+
+
+def is_overzicht(titel):
+    return bool(_OVERZICHT.search((titel or '').strip()))
 
 
 def _zonder_accenten(tekst):
@@ -546,10 +588,11 @@ class Koppelaar:
 
     def __init__(self, concurrent, eigen):
         """Beide lijsten bevatten dicts met ten minste id, titel en url. Voor de tijd wordt
-        'eerste_gezien' gebruikt (en bij eigen artikelen liever 'publicatie_tijd')."""
+        'eerste_gezien' gebruikt (en bij eigen artikelen liever 'publicatie_tijd'). Eigen
+        dagoverzichten doen niet mee."""
         self.concurrent = [self._bereid(a, _tijd(a.get('eerste_gezien'))) for a in concurrent]
         self.eigen = [self._bereid(a, _tijd(a.get('publicatie_tijd')) or _tijd(a.get('eerste_gezien')))
-                      for a in eigen]
+                      for a in eigen if not is_overzicht(a.get('titel'))]
 
         # Hoe zeldzaam is elk woord in alle koppen samen? Zeldzaam telt kwadratisch zwaarder:
         # een gedeelde achternaam zegt veel meer dan twee keer een gedeeld alledaags woord.
@@ -578,6 +621,10 @@ class Koppelaar:
             # moet de uitkomst precies dezelfde zijn als voorheen.
             if a['_wi']:
                 a['_ni'] = (a['_ni'] | (a.pop('_ni0') & (zeker | a['_ni']))) - a['_n']
+
+        self._per_kop = {}
+        for a in self.eigen:
+            self._per_kop.setdefault(_kale_kop(a.get('titel')), []).append(a)
 
         # Per woordstam: welke eigen artikelen hebben hem (voor de snelheid)
         self._index = {}
@@ -866,11 +913,30 @@ class Koppelaar:
                 top = (s, treffers, b, via)
         return top
 
+    def _letterlijk(self, a):
+        """Het eigen artikel met woord voor woord dezelfde kop of hetzelfde begin, of None: een
+        overgenomen verhaal. Koppen van minder dan vijf woorden tellen niet ("Brand in woning Gouda"
+        kan twee keer). Het begin kennen we alleen van een verhaal van een tweede eigen site."""
+        kop, begin = _kale_kop(a.get('titel')), _kale_kop(a.get('begin'))[:BEGIN_GELIJK]
+        zelfde = self._per_kop.get(kop, []) if len(kop.split()) >= 5 else []
+        if len(begin) == BEGIN_GELIJK:
+            zelfde = zelfde + [b for b in self.eigen if _kale_kop(b.get('intro')).startswith(begin)]
+        for b in zelfde:
+            if not a['_t'] or not b['_t'] or (a['_t'] - timedelta(days=DAGEN_ERVOOR) <= b['_t']
+                                              <= a['_t'] + timedelta(days=DAGEN_ERNA)):
+                return b
+        return None
+
     def koppel(self):
         """Per verhaal van een concurrent: {'artikel_id', 'eigen_id', 'score', 'oordeel'}, en
         'via': 'intro' als de intro van ons artikel de doorslag gaf (alleen om te tellen)."""
         uit = []
         for a in self.concurrent:
+            zelfde = self._letterlijk(a)
+            if zelfde:
+                uit.append({'artikel_id': a['id'], 'eigen_id': zelfde['id'], 'score': 1.0, 'oordeel': 'gehad',
+                            'letterlijk': True})
+                continue
             top = self.beste(a)
             if top is None or top[0] < 0.12:
                 uit.append({'artikel_id': a['id'], 'eigen_id': None, 'score': 0.0, 'oordeel': 'gemist'})
@@ -884,5 +950,24 @@ class Koppelaar:
         return uit
 
 
+def _kale_kop(titel):
+    return ' '.join(w for w in _NIET_WOORD.split(_zonder_accenten(titel or '').lower()) if w)
+
+
 def koppel(concurrent, eigen):
     return Koppelaar(concurrent, eigen).koppel()
+
+
+def groepen(stof):
+    """Wat er in een regio met wat vergeleken wordt: [(verhalen, eigen artikelen)]. Eerst de
+    concurrenten met alles van ons. Heeft de omroep een tweede eigen site (Den Haag FM, AT5), dan
+    daarna de verhalen in de lijst van die site met de artikelen van de hoofdsite."""
+    eigen = stof.get('eigen', [])
+    uit = [(stof.get('concurrent', []), eigen)]
+    if stof.get('neven'):
+        apart = set(stof.get('nevensites') or [])
+        intro = {e['url']: e.get('intro') for e in eigen}
+        # Van een eigen verhaal kennen we het begin: het taalmodel krijgt dat erbij
+        uit.append(([dict(a, begin=intro.get(a['url'])) for a in stof['neven']],
+                    [e for e in eigen if e.get('site_id') not in apart]))
+    return uit

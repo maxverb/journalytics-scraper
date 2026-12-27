@@ -2,14 +2,13 @@
 
 Volgt de meest-gelezen-lijsten van de directe concurrenten van de regionale omroepen. Nu zijn dat
 Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oost en sinds
-25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant en Omrop Fryslân:
+25 december 2026 Omroep Zeeland, RTV Noord, RTV Drenthe, L1, Omroep Brabant, Omrop Fryslân en NH Nieuws (met AT5):
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
-het Brabants Dagblad en BN DeStem, indebuurt, titels van Mediahuis, lokale omroepen,
+het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 531 bronnen in twaalf regio's (west 62, rijnmond 61, utrecht 56, gelderland 86, flevoland 12,
-oost 39, brabant 97, zeeland 22, fryslan 23, noord 16, drenthe 17, l1 40). Omrop Fryslân heeft zelf
-geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen". NH staat al in de
-lijst met regio's (`worker/src/regios.json`) en krijgt een bord zodra er bronnen voor zijn.
+Samen 684 bronnen in dertien regio's (west 63, rijnmond 62, utrecht 58, gelderland 92, flevoland 14,
+oost 47, nh 101, brabant 117, zeeland 23, fryslan 28, noord 19, drenthe 17, l1 43). Omrop Fryslân heeft zelf
+geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
 Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.md).**
 
@@ -29,9 +28,9 @@ beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 34: de twaalf eigen sites, elf AD-pagina's (Rotterdam, Den Haag, Zoetermeer, Leiden, Dordrecht, Delft, Gouda, Utrecht, Amersfoort, Groningen en Venlo), Nijmegen en Arnhem van De Gelderlander, Apeldoorn, Almere en Zwolle van de Stentor, Enschede van Tubantia, Eindhoven en Helmond van het ED, Tilburg en Den Bosch van het BD en Breda van BN DeStem | elke ronde |
-| `8u` midden | 178: de andere gemeentepagina's van de regionale titels van DPG, de lokale omroepen, en vier kranten van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) | minstens drie keer per dag, vaker als er tijd over is (nagerekend ongeveer zes keer) |
-| `24u` langzaam | 267: huis-aan-huisbladen, weekkranten, alleen-online titels, indebuurt, Sikkom en 102 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 44: de veertien eigen sites, 29 dagbladpagina's waarvan de lijst het vaakst verandert (onder andere Rotterdam, Den Haag, Utrecht, Nijmegen, Zwolle, Enschede, Eindhoven, Tilburg, Breda, Haarlem en Amsterdam van Het Parool; zie `SNEL`) en de WOS | elke ronde |
+| `8u` midden | 192: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
+| `24u` langzaam | 391: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -83,9 +82,18 @@ begonnen minuut rekende. In een openbare repo zijn de minuten gratis. Voor 359 b
 300 genoeg: met tien rondes komt het middelste niveau dan nagerekend ongeveer zes keer per dag langs en
 het langzame 1,7 keer; met 180 seconden zou het middelste niveau op drie keer blijven steken en
 bleven er elke dag bronnen liggen (zie `HANDLEIDING.md`). Brabant en Fryslân vragen volgens de
-proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
+proefronde samen ongeveer 60 seconden per ronde extra; daarom werd het 400. Met de 52 bronnen uit de zoekronde van 25 december 2026 en die van NH Nieuws erbij komt een gewone ronde nagerekend op ongeveer 384 seconden; om lucht te houden voor een site die traag antwoordt is het doel nu 450. De 55 bronnen van 26 december 2026 kosten nagerekend ongeveer 25 seconden per ronde extra. Een bron die aan de beurt was (zijn 8 of 24 uur zijn om) en blijft liggen telt
 als overgeslagen en staat de volgende ronde vooraan; een bron die nog kon wachten telt nergens
 mee. Een testrun met alle bronnen heeft dat doel niet.
+
+**Drie uitgevers tegelijk.** Een ronde haalt drie uitgevers naast elkaar op (`tegelijk.py`,
+variabele `JL_TEGELIJK`; 1 = een voor een). Elke uitgever krijgt nog altijd één verzoek tegelijk: al
+zijn pagina's lopen deze ronde door dezelfde browser, met de pauzes die er al waren. NH Nieuws en AT5 tellen
+daarbij als één uitgever. De lijsten gaan intussen naar de Worker, zodat het ophalen daar niet op
+wacht. DPG is de grootste met ruim de helft van de bronnen en bepaalt hoe kort een ronde kan: met de
+tijden uit de rondes van 25 december 2026 nagerekend is het ophalen in de zwaarste rondes na 180 tot
+235 seconden klaar. In een proef op GitHub (75 bronnen, 26 december) duurde een pagina van het AD 1,7
+seconde, iets langer dan alleen; reken dus op ongeveer 280. Meer dan drie tegelijk scheelt niets meer.
 
 **Zo licht mogelijk ophalen.** Een pagina wordt opgehaald op de lichtste manier die werkt:
 
@@ -110,15 +118,19 @@ en zijn een schatting die je kunt bijstellen.
 
 **Geen lijst.** Heeft een pagina (nu) geen meest-gelezen-lijst, zoals sommige AD-pagina's van
 kleine gemeenten, dan is dat een geldige uitkomst en geen storing. De ronde probeert het dan niet
-opnieuw.
+opnieuw. Nieuws.nl laat het blok weg als een editie twee dagen niets nieuws plaatste (`te_oud` in
+`sites/lijst.py`). Staat er wel een recent artikel en is het blok er niet, dan blijft het een storing.
 
 **Wachtpagina.** Zet een site een wachtpagina of een controle voor de echte pagina ("Even
 geduld...", "Just a moment..."), dan heeft die site zijn lijst wel, maar kreeg de scraper hem niet
 te zien. Dat is een mislukte poging en geen "geen lijst": de melding begint dan met `NietBinnen`
 en niet met `Niets gevonden`, zodat de site het blok laat staan met de laatst bekende lijst en
-niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet; een volgende
-ronde probeert het opnieuw. De herkenning zit in `sites/lijst.py` (`is_wachtpagina`), voor de
-kranten van Mediahuis ook in `sites/mediahuis.py`.
+niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet. Hij geeft hem
+zes seconden om vanzelf door te gaan (`JL_WACHTPAGINA_MS`) en stopt dan, zonder tweede poging in
+dezelfde ronde; een volgende ronde probeert het opnieuw. Tot 26 december 2026 kostte dat bij
+Mediahuis twee keer 38 seconden per krant. De tweede poging leverde op 23 en 24 december nog twee
+keer een lijst op (Leidsch Dagblad), op 25 december geen enkele keer. De herkenning zit in `browser.py`
+(`is_wachtpagina`), voor de kranten van Mediahuis ook in `sites/mediahuis.py`.
 
 **Cache.** Antwoorden van de Worker blijven in de Cloudflare-cache staan. Zodra een scrape-ronde
 klaar is, leegt de Worker die cache, zodat de site meteen de nieuwe lijsten krijgt.
@@ -192,14 +204,17 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `browser.py`: de gedeelde browser, cookiemeldingen, wachten tot de lijst er staat. De browser
   zegt wie hij is (`Journalytics/1.0` in de user-agent) en verbergt niet dat hij geautomatiseerd is.
 - `licht.py`: haalt een pagina op zonder browser.
+- `tegelijk.py`: verdeelt de uitgevers over de draden van een ronde en houdt het logboek leesbaar.
 - `opslag.py`: stuurt de resultaten naar de Worker.
 - `eigen.py`: verzamelt alle artikelen van de eigen sites (nieuwsfeed en voorpagina), met hun intro en
   trefwoorden voor de vergelijking.
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
-- `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`, voor West en Rijnmond.
+- `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`.
+- `snel.py`: zet tussen twee rondes door "Hebben we" bij verhalen, een paar minuten na publicatie.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
+- `experiment.py`: voor het onderdeel Experimenteel op de site: het verloop van elk onderwerp, de blijvers en wat er bij de buren speelt.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
   regiogroei-omroep en de titels van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden,
   De Limburger, Sikkom) hebben een eigen bestand.
@@ -207,7 +222,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `worker/`: de Cloudflare Worker (`src/index.js`), de klok van de rondes (`src/klok.js`), het
   alarm (`src/alarm.js`), de regio's (`src/regios.json`), de tabellen (`schema.sql`) en de
   instellingen.
-- `.github/workflows/`: `scrapen.yml` (het schema), `taalmodel.yml` (het taalmodel, na elke ronde), `uitrollen.yml` (zet Worker en database klaar),
+- `.github/workflows/`: `scrapen.yml` (het schema), `taalmodel.yml` (het taalmodel, na elke ronde), `snel.yml` (elke vijf minuten, zie *Hebben we binnen een paar minuten*), `uitrollen.yml` (zet Worker en database klaar),
   `bewaking.yml` (het alarm: mislukt met opzet als er iets te melden is, zodat GitHub mailt) en
   `proefronde.yml` (probeert nieuwe bronnen bij een pull request, zonder iets op te slaan).
 
@@ -223,6 +238,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
 | `/api/kansen?regio=west` | De kansenlijst: hooguit 30 onderwerpen die zwaar in de lijsten staan en die wij niet of misschien hebben |
 | `/api/onderwerpen?regio=west` | Elk onderwerp dat nu in de lijsten staat, één keer, ook wat wij al hebben; op volgorde van hoe breed het gelezen wordt |
+| `/api/experiment?regio=west` | Voor het onderdeel Experimenteel: per onderwerp het verloop over hooguit vier dagen en of het een blijver is, en wat er in minstens twee andere regio's speelt. Zegt niets over wat een omroep zelf heeft |
 | `/api/gebruikscijfers` | Wat er gebruikt wordt: per omroep en voor alles samen, over 7 en 30 dagen, per telling het aantal apparaten en hoe vaak |
 | `/api/patronen?regio=west` | Patronen over de bewaartermijn. Wordt uitgerekend als iemand het scherm opent en de vorige uitkomst ouder is dan 26 uur; tot 23 december 2026 gebeurde dat elke nacht voor elke regio |
 | `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag gelezen en geschreven zijn (`rijen`), wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
@@ -232,6 +248,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/artikelen?id=1,2,3` | Artikelgegevens op id |
 | `/api/verloop?id=123` | Het verloop van één verhaal: per lijst elke meting met de plek, tot en met de meting waarin het eruit was |
 | `/api/gepubliceerd?regio=west` | Net binnen: wat de dagbladen in de regio de afgelopen twee dagen als nieuw toonden, en of het daarna in een lijst kwam |
+| `/api/week?regio=west` | Elk verhaal dat de laatste zeven dagen in een lijst van de regio stond, met de lijsten en de hoogste plek. De site zoekt er zelf in (het zoekwoord gaat niet naar de Worker). Wordt hooguit eens per zes uur uitgerekend |
 
 **Wie ziet wat.** Er zijn drie soorten inlog: de beheerder (`JOURNALYTICS_BEHEER`), het gedeelde
 wachtwoord (`JOURNALYTICS_WACHTWOORD`) en een wachtwoord per omroep. De eerste twee zien alles. Met
@@ -242,7 +259,7 @@ wachtwoorden, trekt ze in en zet het gedeelde uit. In de database staat van elk 
 een gezouten afdruk, in de tabel `meta` onder `toegang`. Zie *Wie mag wat* in `worker/src/index.js`.
 
 Schrijven kan alleen de scraper, met zijn eigen wachtwoord: `POST /ingest`, `POST /ingest/klaar`,
-`POST /ingest/eigen`, `GET /ingest/koppelstof`, `POST /ingest/koppelingen`, `POST /ingest/uit` en,
+`POST /ingest/eigen`, `POST /ingest/snelstof`, `GET` en `POST /ingest/snel`, `GET /ingest/koppelstof`, `POST /ingest/koppelingen`, `POST /ingest/uit` en,
 voor het archief, `GET` en `POST /ingest/archief`.
 
 **Gebruik van de site.** De site meldt één keer per dag per apparaat dat hij gebruikt is
@@ -300,8 +317,8 @@ afgelopen 48 uur op, zoekt per verhaal van een concurrent het best passende eige
 stuurt de uitkomst terug. Het rekenwerk draait dus op GitHub en niet in de Worker, die op het
 gratis abonnement maar heel kort mag rekenen.
 
-De vergelijking in de ronde (`koppelen.py`) gebruikt geen taalmodel; voor West en Rijnmond kijkt er
-daarna wel een mee (zie hieronder). `koppelen.py` kijkt naar twee dingen:
+De vergelijking in de ronde (`koppelen.py`) gebruikt geen taalmodel; daarna
+kijkt er wel een mee (zie hieronder). `koppelen.py` kijkt naar twee dingen:
 
 - **Gelijkenis:** welk deel van de koppen (en de woorden in het webadres) gedeeld wordt. Zeldzame
   woorden tellen zwaar, woorden die in veel koppen staan nauwelijks.
@@ -381,41 +398,114 @@ alleen op de koppen.
 Mislukt het verzamelen of het koppelen, dan gaat de ronde gewoon door; de meest-gelezen-lijsten
 gaan voor. Met `JL_ZONDER_MISSEN=1` sla je dit onderdeel helemaal over.
 
-### Een taalmodel kijkt mee (West en Rijnmond)
+Een kop die woord voor woord gelijk is aan een van onze eigen koppen (vijf woorden of meer) is een
+overgenomen verhaal: altijd "hebben wij ook", ook zonder taalmodel.
+
+**Een tweede eigen site.** Den Haag FM hoort bij Omroep West en AT5 bij NH Nieuws. Hun verhalen tellen niet
+als concurrent en dus nooit als gemist. Wel vergelijkt elke ronde de verhalen in hun lijst met de
+artikelen van de hoofdsite (`koppelen.groepen`), zodat het bord er "Hebben we" bij kan zetten. Begint
+ons artikel met dezelfde zeventig tekens, dan is het ook overgenomen, met een andere kop.
+
+### Een taalmodel kijkt mee
 
 De vergelijking op woorden mist verhalen die wij onder een heel andere kop hebben, en zet soms twee
-verschillende verhalen bij elkaar. Daarom kijkt voor de regio's in `JL_TAALMODEL` een taalmodel mee:
-Gemma 4 bij Cloudflare (Workers AI). Dat gebeurt na elke ronde in een eigen workflow
-(`taalmodel.yml`, `taalmodel.py`), zodat een ronde er niet langer door duurt. Tot die klaar is geldt
-voor een nieuw verhaal het oordeel van `koppelen.py`.
+verschillende verhalen bij elkaar. Daarom kijkt er een taalmodel mee, voor alle omroepen: Gemma 4, een
+open model van Google. Het draait op de machines van GitHub Actions zelf, na elke ronde, in een eigen
+workflow (`taalmodel.yml`, `taalmodel.py`), zodat een ronde er niet langer door duurt. Tot die klaar is
+geldt voor een nieuw verhaal het oordeel van `koppelen.py`.
 
-Per verhaal kiest `taalmodel.py` de eigen artikelen die er het meest op lijken. De Worker vraagt het
-model dan in drie stappen: welke kop past het best, gaan die twee over precies dezelfde gebeurtenis,
-en bij een "ja" dezelfde vraag nog eens met denkstap. Alleen twee keer ja is "hebben wij ook". Het
-model ziet alleen koppen. Zegt het nee terwijl `koppelen.py` de overeenkomst in onze intro vond, dan
-wordt het twijfel. Het oordeel blijft bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag
-als er een nieuw eigen artikel verschijnt dat erop lijkt.
+Per verhaal kiest `taalmodel.py` de eigen artikelen van de afgelopen tien dagen die er het meest op
+lijken, op letters, op bijzondere woorden en op de intro. Het model krijgt dan hooguit drie vragen:
 
-| 502 koppen van West en Rijnmond, 18 tot en met 20 december 2026 | alleen `koppelen.py` | met taalmodel |
+1. welk van die artikelen past het best, of geen;
+2. gaan die twee over precies dezelfde gebeurtenis (het ziet de kop van de concurrent, en van ons de
+   kop en het begin van het artikel);
+3. bij een ja of misschien: schrijf van beide op wat er gebeurt en wat verschilt, en antwoord opnieuw.
+
+Alleen twee keer ja is "hebben wij ook", en dan moet het model bij de eerste ja ook nog zeker genoeg
+zijn: 90 procent, of 99,5 procent als het begin van ons artikel niet bekend is. Het oordeel blijft
+bewaard (tabel `modeloordelen`); er komt pas een nieuwe vraag als er een nieuw eigen artikel
+verschijnt dat erop lijkt. Landelijk nieuws in een regionale lijst gaat niet naar het model.
+
+Gemeten op 413 koppen van concurrenten van 25 december 2026, van twaalf omroepen (NH Nieuws ontbrak die dag).
+De goede antwoorden lagen vast voordat het model ze zag:
+
+| | vaste regels | met het taalmodel |
 |---|---|---|
-| "Hebben wij ook" | 27, waarvan 6 fout | 31, waarvan 0 fout en 3 niet te beoordelen |
-| Van de 53 verhalen die wij echt hadden: zeker herkend | 21 | 28 |
-| als twijfel | 14 | 24 |
-| gemist | 18 | 1 |
+| "hebben wij ook", goed / fout / onduidelijk | 28 / 1 / 2 | 51 / 0 / 4 |
+| "missen wij", goed / fout / onduidelijk | 324 / 13 / 14 | 331 / 2 / 7 |
+| van de 57 die wij echt hadden: zeker / twijfel / gemist | 28 / 16 / 13 | 51 / 4 / 2 |
 
-De goede antwoorden zijn door Claude bepaald, niet door een redacteur. De twijfellijst wordt langer:
-53 in plaats van 36.
+Bij twee van de 28 goede van de vaste regels stond er een verkeerd eigen artikel bij, bij een van de 51
+van het model een ander artikel over dezelfde zaak.
 
-**Het mag niets kosten.** Cloudflare geeft 10.000 neurons per dag gratis. Een dag van West en
-Rijnmond kost naar schatting rond de 2.000. De Worker reserveert vóór elk verhaal het duurste geval
-en stopt bij 8.000 (`NEURONS_PER_DAG`); tot 00:00 UTC gelden dan de regels van `koppelen.py`. Het
-verslag van de workflow noemt het verbruik van de dag. De stop telt alleen wat deze Worker
-gebruikt: ga je Workers AI in hetzelfde Cloudflare-account ook ergens anders voor gebruiken, verlaag
-de grens dan.
+De goede antwoorden zijn door Claude bepaald, niet door een redacteur.
 
-`JL_TAALMODEL` is een variabele van de repo: leeg is `west,rijnmond`, `uit` zet het model uit en
-laat de eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij
-een oordeel van het model een vaste gelijkenis (0,9 of 0,4).
+**Wat de redactie zegt gaat voor.** Op de site zegt een redacteur of een verhaal en een artikel van ons
+hetzelfde nieuws zijn. Dat antwoord (tabel `redactieoordelen`) gaat boven de regels en boven het model, en
+is meteen te zien: de Worker legt het over de bewaarde lijsten heen (`metRedactie`). Wees de redactie het
+artikel af dat het model koos, dan kijkt het model nog eens naar de andere kandidaten.
+
+**Leren van die antwoorden.** Het model wordt niet getraind. Zijn er veertig bruikbare antwoorden, van alle
+omroepen samen, dan meet `python taalmodel.py leer` hoe vaak het model het goed heeft op beoordeelde paren,
+zonder en met zes ervan als voorbeeld in de opdracht. Die zes doen niet mee in de test. Alleen als er met
+voorbeelden niet meer fouten zijn en het ook echt beter gaat, gaan ze voortaan mee. Dat gebeurt hooguit eens per week,
+op een eigen machine in dezelfde workflow, en kan de voorbeelden er ook weer uit halen. De test bestaat
+vooral uit twijfelgevallen, dus de uitkomst zegt niet hoe goed "hebben wij ook" in het algemeen is. De koppen
+blijven in de database en komen niet in deze repo of in het logboek.
+
+De eerste stap van de workflow (`plan`) leest de koppen van alle omroepen, kiest de kandidaten en
+bewaart per machine een kant-en-klare lijst in de Worker (`modelwerk_N` in de tabel `meta`). De machines
+lezen alleen die. Tot 26 december 2026 las elke machine alles zelf: tien keer zoveel rijen, bij tien
+rondes per dag geschat ruim 4 miljoen van de 5 miljoen die gratis zijn.
+
+**Het mag niets kosten.** Voor een openbare repo zijn de standaardmachines van GitHub gratis en is er
+geen daglimiet. Een verhaal kost ongeveer een halve minuut. Het werk wordt verdeeld over hooguit
+acht machines tegelijk (`DELEN_MAX`); elke machine haalt eerst het model op (14 GB, anderhalve
+minuut). Wordt de repo besloten, dan kost dit wel geld of tegoed: zet `JL_TAALMODEL` dan eerst op
+`uit`. Tot 26 december 2026 draaide het model bij Cloudflare (Workers AI). Dat weigerde een etmaal
+lang met fout 4006 ("dagtegoed op"), en het gratis tegoed was te klein voor dertien omroepen.
+
+Het model en het programma dat het draait (llama.cpp) staan in de workflow op een vaste versie met een
+controlegetal. Dat programma start vóór de sleutels van de Worker in beeld komen.
+
+Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
+halve dag, dan komt er een melding van het alarm.
+
+`JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
+eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
+oordeel van het model een vaste gelijkenis (0,9 of 0,4).
+
+### Hebben we binnen een paar minuten
+
+Een ronde loopt om de twee uur, dus zonder meer staat "Hebben we" er pas uren nadat wij een verhaal
+publiceren. Daarom start de klok van Cloudflare elke vijf minuten, behalve in de nachtpauze, de workflow
+`snel.yml`. Die haalt de feeds van onze eigen sites op (`snel.py`). Staat er iets nieuws in, dan
+vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de regels van `koppelen.py`.
+
+- **Alleen een zekere match** wordt doorgegeven. Twijfel, "niet bij ons" en verhalen die de regels niet
+  herkennen volgen bij de volgende ronde en het taalmodel.
+- **Weinig rijen.** Een ronde en het taalmodel bewaren per regio de grondstof voor de koppelaar ingepakt
+  in één rij (`snelstof_<regio>` in `meta`). Is er niets nieuws, dan leest een run ongeveer 26 rijen en
+  schrijft hij niets.
+- **De cache blijft staan.** De vinkjes staan in `snel_<regio>` en de Worker legt ze over de bewaarde
+  lijsten heen (`metSnel`), net als de antwoorden van de redactie, die er weer boven gaan. Een vinkje
+  vervalt zodra een latere ronde of het taalmodel over het verhaal geoordeeld heeft.
+- De lijsten van de concurrenten worden hierdoor niet vaker opgehaald.
+
+Gaat er iets mis, dan blijft de run groen (GitHub zou anders elke vijf minuten mailen) en staat er een
+waarschuwing in het logboek; bij de volgende ronde komt het vinkje er alsnog. Uitzetten: maak de variabele
+`JL_SNEL` met de waarde `uit`.
+
+## Experimenteel: buren, verloop en blijvers
+
+Na de kansenlijst werkt `experiment.py` per regio één rij bij (`experiment_<regio>` in de tabel `meta`).
+Hij rekent met de onderwerpen die dan al gebundeld zijn en leest de tabel met plekken niet. Gemeten op een
+kopie met twaalf regio's: 24 gelezen en 14 geschreven rijen per ronde. De grootste rij was 199 kB, van de 2 MB
+die mag. Mislukt deze stap, dan gaat de ronde gewoon door.
+
+De redenen achter de grenzen staan bovenaan het bestand. Ze zijn gekozen door de lijsten van 14 tot en met 25 december
+2026 na te spelen en de uitkomst door te lezen; er is niet geteld hoe vaak het goed gaat.
 
 ## Gelezen en geschreven rijen: de krapste grens
 
@@ -478,7 +568,8 @@ Dat was de schatting vooraf. Gemeten op 24 december 2026, met zes omroepen: de n
 nachtwerk zitten daar niet in; het dagtotaal staat op het statusscherm. Voor tien omroepen is de
 schatting 50.000 tot 60.000 geschreven rijen per dag, dus de laatste drie passen er niet zomaar
 bij. Omroep Brabant (12.500) en Omrop Fryslân (3.500) komen daar volgens de proefronde van 25
-december 2026 bij, samen dus ongeveer 66.000 tot 76.000. Wat er sinds 25 december 2026 aan
+december 2026 bij, samen dus ongeveer 66.000 tot 76.000.
+NH Nieuws vraagt er zonder de besparingen hieronder ongeveer 10.000. Wat er sinds 25 december 2026 aan
 gedaan is staat hieronder.
 
 **Ongewijzigde lijsten.** Van 18 tot en met 20 december 2026 was 39 procent van de lijsten gelijk aan
@@ -491,6 +582,11 @@ is of als `laatste_gezien` ouder is dan 20 uur. Nagespeeld met 60 echte rondes v
 143.287 naar 94.345 geschreven rijen, en op de laatste dag van 28.096 naar 17.021. Wie een nieuwe
 opdracht op de database schrijft leest dus niet alleen `posities`, maar gebruikt `METINGEN` of
 `STAAT_ONDER` uit `worker/src/index.js`.
+
+**Geen index op tijdstip.** Sinds 26 december 2026 heeft `posities` geen index meer op alleen het
+tijdstip. Elke plek kost daardoor twee geschreven rijen in plaats van drie (gemeten op een lokale D1;
+opschonen kost met of zonder index één rij per plek). Een nieuwe opdracht op `posities` begint dus bij `site_id` (de
+primaire sleutel) of bij `artikel_id`; op alleen het tijdstip zoeken leest de hele tabel.
 
 **Eigen artikelen.** Sinds 25 december 2026 schrijft de Worker een eigen artikel alleen als het
 nieuw is, als de kop, het adres, de rubriek of het tijdstip veranderd is, of als `laatste_gezien`
@@ -523,4 +619,3 @@ proefronde, die ook uitrekent wat de bronnen een gewone ronde kosten:
   Met 30 dagen bewaren blijft de database naar schatting onder de 30 MB. De rijen per dag zijn de
   krapste grens: zie het hoofdstuk hieronder.
 - Cloudflare Workers: 100.000 aanvragen per dag.
-- Cloudflare Workers AI: 10.000 neurons per dag. De Worker stopt zelf bij 8.000.

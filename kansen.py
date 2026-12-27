@@ -57,6 +57,9 @@ BUNDEL_UREN = 72
 # Een lijst die langer dan dit niet is gemeten zegt niets meer over nu (de traagste bronnen
 # komen één keer per dag langs)
 LIJST_MAX_UREN = 30
+# Een lijst ververst als hij ten minste zoveel verhalen heeft en de helft jonger is dan LEVEND_UREN
+LEVEND_UREN = 48
+LEVEND_MIN = 3
 AANTAL = 30                 # zoveel onderwerpen gaan naar de Worker; de site toont er tien
 TWIJFEL_FACTOR = 0.5
 # Alle onderwerpen van een regio, ook die wij al hebben: voor het Nu-scherm ("wat de regio nu
@@ -298,6 +301,14 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
         a['ruw'] = sum(l['punten'] for l in a['lijsten'])
         a['punten'] = a['ruw'] * a['factor']
 
+    # Lijsten die zelf verversen: alleen daarin zegt het iets als een verhaal blijft staan
+    leeftijden = {}
+    for a in artikelen.values():
+        for l in a['lijsten']:
+            leeftijden.setdefault(l['site_id'], []).append(_uren(_tijd(a['eerste_gezien']), nu) or 0.0)
+    levend = {s for s, uren in leeftijden.items()
+              if len(uren) >= LEVEND_MIN and 2 * sum(u < LEVEND_UREN for u in uren) >= len(uren)}
+
     kansen = []
     alle = []
     reeksen = series(artikelen.values())
@@ -326,6 +337,8 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
             'ids': [a['id'] for a in leden][:20],
         }
         eigen_van = gehad if hebben_wij else twijfel
+        licht = is_licht(leden)
+        landelijk = all(is_landelijk(a) for a in leden)
         alle.append({
             'punten': round(sum(a['ruw'] for a in leden), 1),
             **vast,
@@ -336,18 +349,22 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
             'lijsten': [{'site_id': l['site_id'], 'naam': l['naam'], 'plek': l['plek']} for l in lijsten[:8]],
             'ook': [{'titel': a['titel'], 'url': a['url'],
                      'bron': max(a['lijsten'], key=lambda l: l['punten'])['naam']} for a in leden[1:4]],
+            # Voor experiment.py; de Worker bewaart deze drie niet bij de onderwerpen
+            'licht': licht,
+            'landelijk': landelijk,
+            'levend': any(l['site_id'] in levend for l in lijsten),
         })
         if hebben_wij:
             continue                                    # dit onderwerp hebben wij: geen kans
         # Alleen als elke titel het landelijk brengt: staat het ook in een regionale rubriek of
         # bij een lokale titel, dan speelt het hier
-        if all(is_landelijk(a) for a in leden):
+        if landelijk:
             continue
         punten = sum(a['punten'] for a in leden) * (TWIJFEL_FACTOR if twijfel else 1.0)
         if serie:
             punten = (max(l['punten'] * a['factor'] for a in leden for l in a['lijsten'])
                       * (TWIJFEL_FACTOR if twijfel else 1.0))
-        if is_licht(leden):
+        if licht:
             punten *= LICHT_FACTOR
         kansen.append({
             'punten': round(punten, 1),

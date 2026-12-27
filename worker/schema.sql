@@ -40,8 +40,10 @@ CREATE TABLE IF NOT EXISTS posities (
 ) WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS posities_artikel ON posities (artikel_id);
--- Voor het archief (alle plekken van één ronde) en voor het opschonen op datum
-CREATE INDEX IF NOT EXISTS posities_tijdstip ON posities (tijdstip);
+-- Er is geen index op tijdstip alleen: die kostte bij elke plek een extra geschreven rij.
+-- Een opdracht op tijdstip begint daarom bij site_id (de
+-- primaire sleutel), zoals VERWIJDER_PLEKKEN in src/index.js. Tot 26 december 2026 bestond hij wel.
+DROP INDEX IF EXISTS posities_tijdstip;
 
 -- Een meting waarop de lijst precies gelijk was aan een eerdere: één rij in plaats van alle plekken
 -- opnieuw. De plekken staan in `posities` onder tijdstip `van` (zie METINGEN in src/index.js).
@@ -173,6 +175,8 @@ CREATE TABLE IF NOT EXISTS oordelen (
   bijgewerkt TEXT NOT NULL,
   PRIMARY KEY (artikel_id, regio)
 ) WITHOUT ROWID;
+-- Alleen de twijfelgevallen: zo leest /api/twijfel niet alle oordelen van alle omroepen
+CREATE INDEX IF NOT EXISTS oordelen_twijfel ON oordelen (bijgewerkt) WHERE oordeel = 'twijfel';
 
 -- Wat het taalmodel vond, apart van `oordelen`: daar schrijft de vergelijking op woorden elke ronde
 -- overheen. koppelen.py en dit oordeel worden samengevoegd in taalmodel.py.
@@ -186,11 +190,22 @@ CREATE TABLE IF NOT EXISTS modeloordelen (
   PRIMARY KEY (artikel_id, regio)
 ) WITHOUT ROWID;
 
--- Hoeveel neurons het taalmodel per dag (UTC) gebruikte, met wat er gereserveerd is. Hierop stopt
--- de Worker voordat het gratis dagtegoed op is.
-CREATE TABLE IF NOT EXISTS modelverbruik (
-  dag      TEXT PRIMARY KEY,
-  neurons  REAL NOT NULL,
-  verhalen INTEGER NOT NULL
-) WITHOUT ROWID;
 
+-- Wat een redacteur van een paar vond (het onderdeel Twijfel en "Klopt niet" op de site). Gaat boven
+-- `oordelen` en `modeloordelen`. De koppen staan erbij en deze tabel wordt niet opgeruimd: het zijn de
+-- voorbeelden waarmee gemeten wordt of het taalmodel het goed doet.
+CREATE TABLE IF NOT EXISTS redactieoordelen (
+  regio       TEXT NOT NULL,
+  artikel_id  INTEGER NOT NULL,            -- het verhaal van de concurrent
+  eigen_id    INTEGER NOT NULL,            -- het artikel van ons
+  antwoord    TEXT NOT NULL,               -- 'zelfde', 'anders' of 'onbekend' (weet ik niet)
+  titel       TEXT NOT NULL,
+  eigen_titel TEXT NOT NULL,
+  eigen_intro TEXT NOT NULL DEFAULT '',
+  was         TEXT NOT NULL,               -- wat de site ervan vond: 'gehad', 'twijfel' of 'gemist'
+  model       TEXT,                        -- wat het taalmodel ervan vond; leeg als het dit paar niet zag
+  rol         TEXT NOT NULL,               -- met welke soort inlog: 'gedeeld', 'omroep' of 'beheer'
+  bijgewerkt  TEXT NOT NULL,
+  PRIMARY KEY (regio, artikel_id, eigen_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS redactieoordelen_tijd ON redactieoordelen (regio, bijgewerkt);
