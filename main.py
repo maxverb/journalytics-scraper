@@ -227,11 +227,12 @@ def _koppel():
 def _kansen():
     """Rekent per regio de kansenlijst uit (kansen.py) en stuurt hem naar de Worker."""
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
+    uitgever_van = {p['site_id']: b['concern'] for b in BRONNEN for p in plekken(b)}
     onderwerpen_van = {}
     for regio in REGIOS:
         try:
             uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik,
-                                       gewichten_uit=_recent.get(regio))
+                                       gewichten_uit=_recent.get(regio), uitgever_van=uitgever_van)
             lijst, onderwerpen = uit['kansen'], uit['onderwerpen']
             opslag.stuur_kansen(regio, lijst, onderwerpen, uit['alle'])
             onderwerpen_van[regio] = uit['alle']

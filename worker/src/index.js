@@ -1967,6 +1967,7 @@ async function ontvangKansen(env, data) {
         ? { titel: tekst(k.eigen.titel, 300), url: alleenWeb(k.eigen.url) } : null,
       sinds: RONDE_PATROON.test(k.sinds || '') ? k.sinds : null,
       titels: Math.round(getal(k.titels, 500)),
+      uitgevers: Math.round(getal(k.uitgevers, 500)),
       ids: (Array.isArray(k.ids) ? k.ids : []).slice(0, 20)
         .map((id) => Number.parseInt(id, 10)).filter((id) => Number.isInteger(id) && id > 0),
       lijsten: (Array.isArray(k.lijsten) ? k.lijsten : []).slice(0, 12).map((l) => ({

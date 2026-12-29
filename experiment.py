@@ -7,7 +7,8 @@ meta) en geeft hem via /api/experiment. Zo kost dit per regio per ronde één ge
 geschreven rij, en hoeft niemand de tabel met alle plekken door te lezen.
 
 1. Verloop. Per onderwerp de punten bij elke ronde: hoe hoog en in hoeveel lijsten het stond
-   (dezelfde punten als in kansen.py, zonder tijdfactor). Twee onderwerpen van opeenvolgende rondes
+   (de punten per lijst uit kansen.py kaal opgeteld, zonder tijdfactor en zonder per uitgever samen
+   te nemen). Twee onderwerpen van opeenvolgende rondes
    zijn hetzelfde als ze een artikel delen. Zo loopt de lijn door als een titel een vervolg brengt
    en het eerste artikel uit de lijst zakt. Er komt alleen een punt bij als er iets veranderde.
 
@@ -94,7 +95,7 @@ def werk_bij(oud, alle, ronde):
             v[veld] = o.get(veld)
         v['blijver'] = bool(o.get('levend') and not o.get('licht') and not o.get('landelijk')
                             and v['sinds'] and v['sinds'] <= blijft_sinds)
-        stand = [o['punten'], o['titels'], min((l['plek'] for l in o['lijsten']), default=0)]
+        stand = [o['som'], o['titels'], min((l['plek'] for l in o['lijsten']), default=0)]
         if not v['reeks'] or v['reeks'][-1][1:] != stand:
             v['reeks'].append([nu, *stand])
     for n, v in enumerate(verhalen):
