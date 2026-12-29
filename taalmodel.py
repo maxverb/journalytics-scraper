@@ -105,6 +105,16 @@ def _gezien(a):
         return set()
 
 
+def _zonder_begin_gezien(a, eigen):
+    """Onze artikelen die het model bekeek toen we hun begin nog niet kenden, en waarvan we dat nu wel
+    hebben. Op alleen de kop zegt het model bijna nooit zeker ja, dus die mogen nog eens. Wat de redactie
+    van een paar zei blijft gelden."""
+    vorige = koppelen._tijd(a.get('model_bijgewerkt'))
+    if vorige is None:
+        return set()
+    return {e['id'] for e in eigen if e.get('intro_op') and koppelen._tijd(e['intro_op']) > vorige} - set(_redactie(a))
+
+
 def _redactie(a):
     """Wat de redactie van dit verhaal vond: {eigen_id: 'zelfde' | 'anders' | 'onbekend'}."""
     try:
@@ -217,7 +227,7 @@ def vragen(concurrent, eigen, uitkomst, nieuw=None):
         op_letters = sorted(paren, key=lambda p: -p[0])[:PER_MAAT]
         op_bewijs = sorted(paren, key=lambda p: -p[1])[:PER_MAAT]
         op_intro = sorted(paren, key=lambda p: -p[3])[:PER_INTRO]
-        gezien = _gezien(a)
+        gezien = _gezien(a) - _zonder_begin_gezien(a, k.eigen)
         l_min, b_min, i_min = ((LETTERS_LATER, BEWIJS_LATER, INTRO_LATER) if a.get('model_oordeel') or nieuw is not None
                                else (LETTERS_MIN, BEWIJS_MIN, INTRO_MIN))
         # Om en om uit de twee lijsten, elke kop één keer
@@ -376,7 +386,7 @@ def nieuw_oordeel(a, kandidaten, voorbeelden=()):
     if a.get('model_oordeel') and RANG[a['model_oordeel']] >= RANG[oordeel]:
         oordeel, eigen_id = a['model_oordeel'], a.get('model_eigen_id')
     return {'artikel_id': a['id'], 'eigen_id': eigen_id, 'oordeel': oordeel,
-            'gezien': sorted(_gezien(a)) + [e['id'] for e in kandidaten]}
+            'gezien': sorted(_gezien(a) | {e['id'] for e in kandidaten})}
 
 
 def voorbeelden_nu():

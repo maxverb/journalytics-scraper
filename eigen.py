@@ -57,8 +57,9 @@ TREFWOORDEN_MAX = 10
 # Hooguit zoveel artikelpagina's per site per ronde om een ontbrekende intro op te halen
 PAGINA_MAX = 12
 # Vraagt een site in robots.txt om een pauze tussen aanvragen ("pauze" in regios.json, in seconden),
-# dan houdt de scraper zich daaraan en leest hij minder artikelpagina's, zodat de ronde niet vastloopt
-PAGINA_MAX_PAUZE = 4
+# dan houdt de scraper zich daaraan en leest hij minder artikelpagina's, zodat de ronde niet vastloopt.
+# Meestal zijn het er nul tot drie; alleen als er iets in te halen is worden het er zoveel (een minuut).
+PAGINA_MAX_PAUZE = 8
 
 # Een artikeladres op deze sites: /rubriek/1234567/kop-van-het-artikel. Bij Omroep Flevoland
 # staan er ook leestekens in het laatste stuk (een dubbele punt, een gecodeerde apostrof).
@@ -368,10 +369,23 @@ def _json_ld(soup):
     return {}
 
 
+# De eerste alinea's van het artikel zelf, op het platform van NH en AT5. De klassenamen hebben een
+# wisselend achtervoegsel.
+_ALINEAS = '[class*="article-block_intro"], [class*="article-block_text"]'
+
+
+def _begin_van_artikel(soup, ld):
+    """Het begin van de tekst zelf, voor een artikel zonder bruikbare beschrijving."""
+    if isinstance(ld.get('articleBody'), str) and ld['articleBody'].strip():
+        return ld['articleBody']
+    return ' '.join(b.get_text(' ', strip=True) for b in soup.select(_ALINEAS, limit=2))
+
+
 def lees_artikelpagina(html, titel='', algemeen=''):
     """De intro en de trefwoorden uit een artikelpagina: de beschrijving die de site voor
     zoekmachines en sociale media in de pagina zet. `algemeen` is de beschrijving van de
-    voorpagina: staat die ook op het artikel, dan is het de slogan van de site en geen intro."""
+    voorpagina: staat die ook op het artikel, dan is het de slogan van de site en geen intro.
+    AT5 zet in de beschrijving alleen de kop nog een keer; dan is het begin van de tekst de intro."""
     soup = html if isinstance(html, BeautifulSoup) else BeautifulSoup(html, 'html.parser')
     meta = {}
     tags = []
@@ -394,6 +408,7 @@ def lees_artikelpagina(html, titel='', algemeen=''):
         intro = maak_intro(k, titel)
         if intro:
             break
+    intro = intro or maak_intro(_begin_van_artikel(soup, ld), titel)
     sleutelwoorden = ld.get('keywords')
     if isinstance(sleutelwoorden, str):
         sleutelwoorden = [sleutelwoorden]
