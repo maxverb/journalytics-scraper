@@ -215,6 +215,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `snel.py`: zet tussen twee rondes door "Hebben we" bij verhalen, een paar minuten na publicatie.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
+- `collega.py`: zoekt bij wat wij missen of een andere regionale omroep het al heeft.
 - `experiment.py`: voor het onderdeel Experimenteel op de site: het verloop van elk onderwerp, de blijvers en wat er bij de buren speelt.
 - `sites/`: AD-gemeente (ook De Gelderlander, de Stentor, Tubantia en de PZC), indebuurt,
   regiogroei-omroep en de titels van Mediahuis (Leidsch Dagblad, Dagblad van het Noorden,
@@ -237,7 +238,7 @@ inloggen tien minuten geblokkeerd.
 | Pad | Inhoud |
 |---|---|
 | `/api/nu?regio=west` | De actuele lijst van elke bron in de regio, plus de vorige meting per bron |
-| `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel |
+| `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel, en in `onze_lijst` wat er de afgelopen 48 uur in de eigen meest-gelezen-lijst stond |
 | `/api/kansen?regio=west` | De kansenlijst: hooguit 30 onderwerpen die zwaar in de lijsten staan en die wij niet of misschien hebben |
 | `/api/onderwerpen?regio=west` | Elk onderwerp dat nu in de lijsten staat, één keer, ook wat wij al hebben; op volgorde van hoe breed het gelezen wordt |
 | `/api/experiment?regio=west` | Voor het onderdeel Experimenteel: per onderwerp het verloop over hooguit vier dagen en of het een blijver is, en wat er in minstens twee andere regio's speelt. Zegt niets over wat een omroep zelf heeft |
@@ -512,6 +513,19 @@ vergelijkt hij dat met de verhalen op het bord die wij nog niet hadden, met de r
 Gaat er iets mis, dan blijft de run groen (GitHub zou anders elke vijf minuten mailen) en staat er een
 waarschuwing in het logboek; bij de volgende ronde komt het vinkje er alsnog. Uitzetten: maak de variabele
 `JL_SNEL` met de waarde `uit`. Met `JL_TAALMODEL` op `uit` kijken alleen de regels.
+
+## Heeft een collega-omroep het al?
+
+Bij elk onderwerp dat wij niet of misschien hebben zoekt `collega.py` in de eigen artikelen van de andere
+omroepen. Die heeft de ronde dan al opgehaald, dus het kost geen extra rijen. De uitkomst gaat als `collega` mee
+met `/api/kansen` en `/api/onderwerpen`. Wie een andere omroep bekijkt met een eigen wachtwoord krijgt hem niet,
+want hij verraadt wat die omroep mist.
+
+De lat ligt hoger dan bij "hebben wij ook", want in dertien regio's samen is er elke dag wel ergens een auto in
+de sloot. Nagespeeld met de lijsten van 17 tot en met 27 december 2026 (22 december dun): 17 verschillende verhalen kregen een
+collega-omroep, waarvan 13 terecht, 2 fout en 2 onduidelijk. De grenzen zijn op dezelfde dagen gekozen, dus dat
+is iets te gunstig. Met de gewone regels was het grootste deel fout. Dit mist er ook: staat er niets, dan zegt
+dat niets. Rekentijd: hooguit 18 seconden per ronde voor alle regio's samen.
 
 ## Experimenteel: buren, verloop en blijvers
 
