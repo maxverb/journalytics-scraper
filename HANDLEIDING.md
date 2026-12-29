@@ -167,6 +167,7 @@ Wat erin staat, per dag (Nederlandse tijd):
 - `posities/2026/2026-12-09.csv`: elke meting, dus welke kop wanneer op welke plek stond bij
   welke bron, met de vraag of wij het verhaal ook hadden
 - `eigen/2026/2026-12-09.csv`: de artikelen die die dag op de eigen sites verschenen
+- `mislukt/2026/2026-12-09.csv`: welke bron wanneer geen lijst gaf, en waarom
 - `LEESMIJ.md`: uitleg van de kolommen
 
 **In de gaten houden.** Op het statusscherm van de site staat onder *Rondes* tot welke dag het

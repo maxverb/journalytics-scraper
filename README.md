@@ -140,7 +140,8 @@ De termijn staat in `worker/wrangler.toml` (`BEWAAR_DAGEN`).
 
 **Archief.** Wat de database weggooit blijft bewaard als CSV op de branch `archief-data`: per
 afgeronde dag (Nederlandse tijd) een bestand met elke meting, een met de eigen artikelen, een met
-hun intro's en een met wat de dagbladen als nieuw toonden (Net binnen). De scraper doet dat aan het eind van elke ronde (`dagarchief.py`): hij kijkt welke
+hun intro's, een met wat de dagbladen als nieuw toonden (Net binnen) en een met de metingen die
+niets opleverden, met de reden (`mislukt/`). De scraper doet dat aan het eind van elke ronde (`dagarchief.py`): hij kijkt welke
 dagen nog ontbreken, haalt die per ronde op bij de Worker en zet ze via de GitHub-API op de
 branch. Het kost geen extra run. De branch deelt geen geschiedenis met `main` en wordt de eerste
 keer vanzelf aangemaakt.

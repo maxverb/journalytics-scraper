@@ -11,6 +11,7 @@ scraper het archief niet.
   eigen/2026/2026-12-09.csv      de artikelen die die dag op de eigen sites verschenen
   netbinnen/2026/2026-12-09.csv  wat de dagbladen die dag als nieuw toonden (het blok Net binnen)
   intros/2026/2026-12-09.csv     de intro en trefwoorden van de eigen artikelen van die dag
+  mislukt/2026/2026-12-09.csv    de metingen die niets opleverden, met de reden
   LEESMIJ.md                     uitleg van de kolommen
 
 Waarom een eigen branch en niet een map op main: zo haalt een scrape-ronde het groeiende
@@ -21,7 +22,8 @@ Een dag loopt van middernacht tot middernacht, Nederlandse tijd. Elke ronde kijk
 welke dagen nog ontbreken en vult ze aan, de oudste eerst. Valt het archief een tijd stil, dan
 haalt hij dat dus vanzelf in, zolang de Worker de metingen nog heeft. Een bestand dat er al
 staat wordt nooit overschreven. Net binnen en de intro's kwamen er op 25 december 2026 bij; voor
-dagen die al in het archief stonden vult de scraper ze apart aan.
+dagen die al in het archief stonden vult de scraper ze apart aan. De mislukte metingen kwamen er op
+29 december 2026 bij en gaan op dezelfde manier.
 
 Instellingen (omgevingsvariabelen, gezet in .github/workflows/scrapen.yml):
   JL_ARCHIEF_REPO     de repo, bijvoorbeeld maxverb/journalytics-scraper
@@ -70,6 +72,9 @@ NETBINNEN_KOLOMMEN = (
     'rubriek', 'gepubliceerd', 'publicatiedag', 'artikel_id', 'in_lijst_utc',
 )
 INTRO_KOLOMMEN = ('datum', 'regio', 'site_id', 'url', 'intro', 'trefwoorden')
+MISLUKT_KOLOMMEN = (
+    'datum', 'tijd', 'tijdstip_utc', 'regio', 'bron', 'bron_id', 'soort', 'reden', 'melding', 'duur_seconden',
+)
 
 LEESMIJ = """# Journalytics-archief
 
@@ -77,7 +82,7 @@ Dit archief wordt automatisch bijgehouden door de scraper van Journalytics. De d
 Journalytics zelf bewaart metingen maar ongeveer een maand; hier blijft alles staan. Deze branch
 bevat alleen gegevens; de code staat op de branch main.
 
-Per dag komen er vier bestanden bij, in CSV (komma als scheidingsteken, UTF-8). Een dag loopt
+Per dag komen er vijf bestanden bij, in CSV (komma als scheidingsteken, UTF-8). Een dag loopt
 van middernacht tot middernacht, Nederlandse tijd.
 
 ## posities/JAAR/JJJJ-MM-DD.csv
@@ -141,9 +146,23 @@ stond: wat de concurrent publiceert, ook als het nooit in een meest-gelezen-lijs
 De intro (hooguit 320 tekens) en de trefwoorden van de eigen artikelen van die dag. Hoort bij
 eigen/ via de kolom url. Alleen artikelen waarvan een intro of trefwoord bekend is.
 
+## mislukt/JAAR/JJJJ-MM-DD.csv
+
+Eén rij per meting die geen lijst opleverde. Zo is een gat in posities te verklaren: staat een bron
+op een tijdstip niet in posities en wel hier, dan is het geprobeerd en mislukt. Staat hij in geen
+van beide, dan was hij die ronde niet aan de beurt.
+
+| Kolom | Betekenis |
+|---|---|
+| datum, tijd, tijdstip_utc | Moment van de meting, zoals bij posities |
+| regio, bron, bron_id, soort | Zoals bij posities; leeg (behalve bron_id) als de bron er niet meer is |
+| reden | geen lijst (de pagina was in orde, maar toonde geen lijst), wachtpagina (de site liet ons niet binnen) of storing |
+| melding | De melding van de scraper |
+| duur_seconden | Hoe lang de poging duurde |
+
 Een dag zonder metingen (bijvoorbeeld door een storing) heeft geen bestand in posities. In
-netbinnen en intros betekent een bestand met alleen de kolomnamen: voor die dag was er niets
-bewaard.
+netbinnen, intros en mislukt betekent een bestand met alleen de kolomnamen: voor die dag was er
+niets bewaard.
 """
 
 
@@ -247,6 +266,26 @@ def intros_csv(rijen):
         'datum': _nl(r.get('eerste_gezien'))[0], 'regio': r.get('regio'), 'site_id': r.get('site_id'),
         'url': r.get('url'), 'intro': r.get('intro'), 'trefwoorden': r.get('trefwoorden'),
     } for r in rijen if r.get('intro') or r.get('trefwoorden')])
+
+
+def _reden(melding):
+    """De eerste woorden van een melding zeggen wat er was (zie _scrape in main.py)."""
+    if melding.startswith('Niets gevonden'):
+        return 'geen lijst'
+    return 'wachtpagina' if melding.startswith('NietBinnen') else 'storing'
+
+
+def mislukt_csv(rijen):
+    regels = []
+    for r in rijen:
+        datum, tijd = _nl(r.get('ronde'))
+        melding = ' '.join((r.get('foutmelding') or '').split())
+        regels.append({
+            'datum': datum, 'tijd': tijd, 'tijdstip_utc': r.get('ronde'), 'regio': r.get('regio'),
+            'bron': r.get('bron'), 'bron_id': r.get('site_id'), 'soort': r.get('soort'),
+            'reden': _reden(melding), 'melding': melding[:300], 'duur_seconden': r.get('duur_seconden'),
+        })
+    return _csv(MISLUKT_KOLOMMEN, regels)
 
 
 # ─────────────────────────── GitHub ───────────────────────────
@@ -379,17 +418,20 @@ def _haal_dag(dag):
     return posities, eigen
 
 
+AANVULLING = ('netbinnen', 'intros', 'mislukt')
+
+
 def _vul_aan(dagen):
-    """Net binnen en de intro's van de dagen die ze nog niet hebben, de oudste eerst. Los van de
-    metingen, zodat ook dagen die al in het archief stonden ze alsnog krijgen. Een dag waarvan
+    """Net binnen, de intro's en de mislukte metingen van de dagen die ze nog niet hebben, de oudste
+    eerst. Los van de lijsten, zodat ook dagen die al in het archief stonden ze alsnog krijgen. Een dag waarvan
     niets bewaard is krijgt een bestand met alleen de kolomnamen; anders zou de scraper er elke
     ronde opnieuw naar vragen. Geeft het aantal dagen terug waarvoor er iets bij kwam."""
     staat_er = {(soort, jaar): aanwezig(soort, jaar)
-                for soort in ('netbinnen', 'intros') for jaar in sorted({d.year for d in dagen})}
+                for soort in AANVULLING for jaar in sorted({d.year for d in dagen})}
     aantal = 0
     for dag in dagen:
         naam = dag.isoformat()
-        mist = [s for s in ('netbinnen', 'intros') if naam not in staat_er[(s, dag.year)]]
+        mist = [s for s in AANVULLING if naam not in staat_er[(s, dag.year)]]
         if not mist:
             continue
         if aantal >= MAX_DAGEN:
@@ -407,6 +449,12 @@ def _vul_aan(dagen):
             if rijen and 'intro' not in rijen[0]:
                 return aantal
             nieuw |= zet(f'intros/{dag.year}/{naam}.csv', intros_csv(rijen), f"Intro's van {naam}")
+        if 'mislukt' in mist:
+            rijen = opslag.haal_archief(mislukt=1, van=van, tot=tot).get('rijen')
+            if rijen is None:
+                return aantal
+            nieuw |= zet(f'mislukt/{dag.year}/{naam}.csv', mislukt_csv(rijen),
+                         f'Mislukte metingen van {naam} ({len(rijen)})')
         aantal += 1 if nieuw else 0
     if aantal:
         ververs_uitleg()
@@ -465,7 +513,7 @@ def werk_bij(nu_utc=None):
             pass
         return f'mislukt: {fout}'
 
-    erbij = f"; net binnen en intro's van {extra} dag(en) erbij" if extra else ''
+    erbij = f'; aanvulling van {extra} dag(en) erbij' if extra else ''
     achter = len(ontbreekt) - len(geschreven)
     if geschreven:
         staart = f', nog {achter} dagen na te lopen' if achter > 0 and len(geschreven) >= MAX_DAGEN else ''
