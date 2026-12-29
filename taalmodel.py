@@ -374,7 +374,7 @@ def nieuw_oordeel(a, kandidaten, voorbeelden=()):
     oordeel, eigen_id = beoordeel(a['titel'], kandidaten, a.get('begin'), voorbeelden)
     # Eerder al beoordeeld met andere kandidaten? Dan telt het sterkste van de twee oordelen
     if a.get('model_oordeel') and RANG[a['model_oordeel']] >= RANG[oordeel]:
-        oordeel, eigen_id = a['model_oordeel'], a['model_eigen_id']
+        oordeel, eigen_id = a['model_oordeel'], a.get('model_eigen_id')
     return {'artikel_id': a['id'], 'eigen_id': eigen_id, 'oordeel': oordeel,
             'gezien': sorted(_gezien(a)) + [e['id'] for e in kandidaten]}
 
