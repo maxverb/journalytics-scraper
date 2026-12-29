@@ -2306,6 +2306,7 @@ function alarmSamenvatting(alarm) {
  *   ?ronde=...               alle plekken van die ronde, met artikel, bron en oordeel
  *   ?eigen=1&van=...&tot=... de eigen artikelen die in dat tijdvak voor het eerst gezien zijn
  *   ?netbinnen=1&van=...&tot=... wat uitgevers in dat tijdvak als nieuw toonden (Net binnen)
+ *   ?mislukt=1&van=...&tot=... de metingen in dat tijdvak die niets opleverden, met de melding
  * Metingen gaan per ronde, zodat een antwoord klein blijft.
  */
 async function archiefstof(env, url) {
@@ -2364,6 +2365,18 @@ async function archiefstof(env, url) {
        ORDER BY g.eerste_gezien, g.regio, g.site_id, g.url
        LIMIT 10000`,
     ).bind(van, tot, ...regios).all();
+    return antwoord({ van, tot, rijen: rijen.results });
+  }
+
+  if (url.searchParams.get('mislukt')) {
+    if (!tijdvak) return fout(400, 'van en tot ontbreken of hebben niet de vorm 2026-12-09T14:17:00Z.');
+    const rijen = await db.prepare(
+      `SELECT l.ronde, l.site_id, s.regio, s.naam AS bron, s.soort, l.foutmelding, l.duur_seconden
+       FROM scrape_log l LEFT JOIN sites s ON s.site_id = l.site_id
+       WHERE l.ronde >= ?1 AND l.ronde < ?2 AND l.succes = 0
+       ORDER BY l.ronde, l.site_id
+       LIMIT 10000`,
+    ).bind(van, tot).all();
     return antwoord({ van, tot, rijen: rijen.results });
   }
 
