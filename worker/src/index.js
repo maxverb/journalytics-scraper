@@ -83,6 +83,7 @@ const SESSIE_DAGEN = 30;
 const MAX_INLOGPOGINGEN = 10;          // per adres per tien minuten
 const PATRONEN_HOUDBAAR_UUR = 26;
 const MISSEN_UREN = 24;                // hoe ver "wat wij missen" terugkijkt
+const ONZE_LIJST_UREN = 48;            // hoe ver terug de site ziet wat er in onze eigen lijst stond
 const KOPPEL_UREN = 48;                // welke verhalen van concurrenten de koppelaar bekijkt
 const WEEK_DAGEN = 7;                  // hoe ver het zoeken op de site terugkijkt
 const WEEK_VERS_UREN = 6;              // zo lang geldt de bewaarde lijst om in te zoeken
@@ -307,7 +308,7 @@ const binnen = {
       if (pad === '/api/onderwerpen' && gelezen.ok && !magMissers(wie, gevraagd)) {
         const data = await gelezen.json();
         inhoud = JSON.stringify({
-          ...data, onderwerpen: (data.onderwerpen || []).map((o) => ({ ...o, oordeel: null, eigen: null })),
+          ...data, onderwerpen: (data.onderwerpen || []).map((o) => ({ ...o, oordeel: null, eigen: null, collega: [] })),
         });
       } else if (pad === '/api/twijfel' && gelezen.ok) {
         // Alleen de omroepen waar deze inlog over gaat, en zonder wat al beoordeeld is
@@ -1975,6 +1976,10 @@ async function ontvangKansen(env, data) {
       ook: (Array.isArray(k.ook) ? k.ook : []).slice(0, 6).map((o) => ({
         titel: tekst(o?.titel, 300), url: alleenWeb(o?.url), bron: tekst(o?.bron, 120),
       })).filter((o) => o.titel && o.url),
+      // Collega-omroepen die dit verhaal al hebben (collega.py); alleen bij wat wij niet zeker hebben
+      collega: (Array.isArray(k.collega) ? k.collega : []).slice(0, 3).map((c) => ({
+        regio: REGIOS.has(c?.regio) ? c.regio : null, titel: tekst(c?.titel, 300), url: alleenWeb(c?.url),
+      })).filter((c) => c.regio && c.regio !== regio && c.titel && c.url),
     };
   };
   const lijst = (Array.isArray(data.kansen) ? data.kansen.slice(0, 40) : [])
@@ -2771,7 +2776,7 @@ async function missen(env, url) {
   if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
   const db = env.DB;
   const vanaf = urenGeleden(MISSEN_UREN);
-  const [verhalen, eigen, gekoppeld, neven] = await db.batch([
+  const [verhalen, eigen, gekoppeld, neven, onzeLijst] = await db.batch([
     db.prepare(
       `WITH recent AS (
          SELECT p.artikel_id, COUNT(DISTINCT p.site_id) AS bronnen, MIN(p.positie) AS beste,
@@ -2810,6 +2815,14 @@ async function missen(env, url) {
        WHERE k.regio = ?1 AND k.oordeel != 'gemist' AND k.artikel_id IN (
          SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND s.site_id IN (SELECT value FROM json_each(?3)) AND ${t}.tijdstip >= ?2`)} m)`,
     ).bind(regio, vanaf, nevensites(regio)),
+    // Wat er de afgelopen twee dagen in onze eigen lijst stond: zo ziet de site welke van onze verhalen
+    // alleen bij een ander gelezen worden
+    db.prepare(
+      `SELECT a.url, MIN(m.positie) AS beste, MAX(m.tijdstip) AS laatste
+       FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort = 'eigen' AND ${t}.tijdstip >= ?2`)} m
+       JOIN artikelen a ON a.id = m.artikel_id
+       GROUP BY m.artikel_id`,
+    ).bind(regio, urenGeleden(ONZE_LIJST_UREN)),
   ]);
 
   let gekoppeldOp = null;
@@ -2820,6 +2833,7 @@ async function missen(env, url) {
     vanaf,
     gekoppeld_op: gekoppeldOp,
     eigen_sites: eigen.results,
+    onze_lijst: onzeLijst.results,
     // Verhalen in de lijst van een nevensite (Den Haag FM, AT5) die de hoofdsite ook heeft
     neven: neven.results.map(({ id, oordeel, kop, adres, sinds, eigen_id, ...artikel }) => ({
       id, oordeel, titel: kop, url: adres, eerste_gezien: sinds, eigen: { id: eigen_id, ...artikel },

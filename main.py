@@ -38,6 +38,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+import collega
 import eigen
 import experiment
 import kansen
@@ -183,6 +184,8 @@ def _vul_intros_aan(ronde, site, antwoord):
 # De recente verhalen van concurrenten per regio, onthouden uit het koppelen: de kansenlijst
 # gebruikt ze om te bepalen welke woorden bijzonder zijn.
 _recent = {}
+# En de eigen artikelen per regio: daarin zoekt collega.py of een andere omroep een verhaal al heeft
+_eigen_van = {}
 
 
 def _koppel():
@@ -193,6 +196,7 @@ def _koppel():
         try:
             stof = opslag.haal_koppelstof(regio)
             _recent[regio] = stof.get('concurrent', [])
+            _eigen_van[regio] = stof.get('eigen', [])
             uitkomst = koppelen.koppel(stof.get('concurrent', []), stof.get('eigen', []))
             # Wat het taalmodel na een eerdere ronde al beoordeelde blijft gelden. Het model zelf
             # draait pas na de ronde, in een eigen workflow (taalmodel.py).
@@ -224,6 +228,16 @@ def _koppel():
     return tellingen
 
 
+def _collega(regio, uit):
+    """Welke collega-omroep heeft het verhaal al dat wij missen (collega.py)? Mislukt dit, dan gaat de
+    kansenlijst gewoon door zonder."""
+    try:
+        return collega.voeg_toe(regio, uit, _recent.get(regio, []), _eigen_van)
+    except Exception as e:
+        print(f'  ✗ Collega-omroepen voor {regio} mislukt: {type(e).__name__}: {e}')
+        return 0
+
+
 def _kansen():
     """Rekent per regio de kansenlijst uit (kansen.py) en stuurt hem naar de Worker."""
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
@@ -233,11 +247,13 @@ def _kansen():
             uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik,
                                        gewichten_uit=_recent.get(regio))
             lijst, onderwerpen = uit['kansen'], uit['onderwerpen']
+            bij_collega = _collega(regio, uit)
             opslag.stuur_kansen(regio, lijst, onderwerpen, uit['alle'])
             onderwerpen_van[regio] = uit['alle']
             # Alleen aantallen: het logboek van een ronde is in een openbare repo voor iedereen te
             # lezen, en welk verhaal een redactie mist hoort daar niet in.
-            print(f'  {regio}: {onderwerpen} onderwerpen in de lijsten, {len(lijst)} kansen')
+            print(f"  {regio}: {onderwerpen} onderwerpen in de lijsten, {len(lijst)} kansen, "
+                  f"{bij_collega} ook bij een collega-omroep")
         except Exception as e:      # mag de ronde nooit breken
             print(f'  ✗ Kansenlijst voor {regio} mislukt: {type(e).__name__}: {e}')
     return onderwerpen_van
