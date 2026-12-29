@@ -181,7 +181,8 @@ def _bron(site_id, naam, regio, soort, scrape_url, scrape, bereik, concern=None)
 # ─────────────────────────── ritme: hoe vaak een bron wordt opgehaald ───────────────────────────
 #
 # Drie niveaus. Hoe vaker een lijst verandert en hoe groter het bereik, hoe vaker hij langskomt.
-#   2u   elke ronde: de eigen sites en de dagbladpagina's waarvan de lijst het vaakst verandert
+#   2u   elke ronde: de eigen sites en de dagbladpagina's waarvan de lijst het vaakst verandert, en
+#        bij de omroepen van de pilot ook alles wat elders op 8u staat (VAAKST)
 #   8u   om de ronde, vijf keer per dag, en bij krappe tijd minstens drie keer: de andere
 #        dagbladpagina's, de lokale omroepen, het Leidsch Dagblad (zie MEDIAHUIS_WACHT) en een
 #        paar online titels waarvan de lijst steeds anders is (WISSELEND)
@@ -324,11 +325,23 @@ DAGELIJKS = {
     'haarlemsdagblad_nl', 'gooieneemlander_nl', 'ijmuidercourant_nl',
 }
 DAGELIJKS_WACHT = 23
+# De omroepen van de pilot: hun bronnen van het middelste niveau gaan elke ronde mee, behalve de titels
+# die het zelf niet verdragen (Mediahuis, DAGELIJKS). Dat zijn er 37 en het kost ongeveer 50 seconden
+# per ronde. Eén regio erbij of eraf is alles wat er voor een volgende omroep nodig is.
+VAAKST = {'west', 'rijnmond'}
 
 
 def _ritme(bron):
     if bron['site_id'] in SNEL:
         return '2u'
+    ritme = _gewoon_ritme(bron)
+    if (ritme == '8u' and bron['regio'] in VAAKST and bron['concern'] != 'mediahuis'
+            and bron['site_id'] not in DAGELIJKS):
+        return '2u'
+    return ritme
+
+
+def _gewoon_ritme(bron):
     if bron['site_id'] in MIDDEN or bron['site_id'] in WISSELEND:
         return '8u'
     if bron['site_id'] in TRAAG or bron['soort'] in ('krant', 'online', 'indebuurt'):
@@ -1616,7 +1629,7 @@ def concern_naam(sleutel):
 
 def groep_voor(tijd_utc):
     """In welk blok van twee uur dit valt, Nederlandse tijd: 0 vanaf 06:00 tot en met 9 om 00:00.
-    Een ronde die met de hand in de nachtpauze start krijgt 10 of 11."""
+    Een ronde in de nachtpauze krijgt 10 of 11."""
     lokaal = tijd_utc.astimezone(klok.NEDERLAND)
     return ((lokaal.hour - klok.PAUZE_TOT_UUR) % 24) // 2
 

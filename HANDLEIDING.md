@@ -118,9 +118,14 @@ GitHub kan een workflow zelf op een schema starten, maar slaat geplande runs ger
 de rondes: elke tien minuten kijkt hij of het tijd is, en zo ja start hij de workflow *Scrapen*.
 Daarvoor heeft hij één sleutel nodig.
 
-Een ronde start elk uur van 06:00 tot en met 18:00, Nederlandse tijd, en daarna om 20:00, 22:00 en
-00:00. Dat zijn zestien rondes per dag. Tussen de ronde van middernacht en 06:00 is het **nachtpauze** en start
-er niets, ook de reserve van GitHub niet. Met de hand een ronde starten kan altijd.
+Er start elk uur een ronde, dag en nacht. Tussen de ronde van middernacht en 06:00, Nederlandse tijd,
+is het **nachtpauze**: een ronde haalt dan alleen de snelle bronnen op en vergelijkt niets met onze
+eigen artikelen, en de reserve van GitHub springt niet in. Met de hand een ronde starten kan altijd;
+met *Alle bronnen in één keer* is dat ook 's nachts een volledige ronde.
+
+**Wordt het te veel voor de gratis database?** Boven de 80 procent komt er een melding. Haal dan in
+`worker/src/klok.js` bij `RONDE_UREN` eerst de uren 1 tot en met 5 weg, en is dat niet genoeg in
+`bronnen.py` bij `VAAKST` een omroep.
 
 1. **Maak een sleutel die alleen in deze repo Actions mag starten.** Klik op GitHub rechtsboven
    op je profielfoto, dan **Settings**, links onderaan **Developer settings**, **Personal access

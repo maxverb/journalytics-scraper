@@ -1,7 +1,7 @@
 """Journalytics-scraper: de meest-gelezen-lijsten van de concurrenten van Omroep West, Rijnmond,
 RTV Utrecht, Omroep Gelderland, Omroep Flevoland en RTV Oost.
 
-Draait overdag elk uur en 's avonds om de twee uur op GitHub Actions. Er zijn drie niveaus (zie bronnen.py): de eigen sites en
+Draait elk uur op GitHub Actions, 's nachts alleen de snelle bronnen. Er zijn drie niveaus (zie bronnen.py): de eigen sites en
 de grootste concurrenten gaan elke ronde mee, de andere AD-pagina's, indebuurt en de lokale
 omroepen minstens drie keer per dag, de huis-aan-huisbladen en online titels minstens één keer
 per dag. Een ronde vult zijn tijd met wat het langst wacht, dus een gemiste ronde wordt vanzelf
@@ -474,17 +474,21 @@ def run():
     doel = 0 if (alles or alleen) else DOEL_SECONDEN
     uit, uit_onbekend = uitgezet(os.environ.get('JL_UIT'))
     uit_ids = {b['site_id'] for b in uit}
+    # 's Nachts alleen de snelle bronnen, zonder onze eigen artikelen, koppelen en kansen: dat rekenwerk
+    # leest elke ronde bijna 100.000 rijen en om 06:00 is het vroeg genoeg. Met de hand alle of losse
+    # bronnen ophalen kan ook 's nachts gewoon.
+    nacht = klok.in_nachtpauze(nu) and not (alles or alleen)
     if alleen:
         te_doen = [b for b in BRONNEN if b['site_id'] in alleen and b['site_id'] not in uit_ids]
         keuze = 'met de hand gekozen'
     else:
-        # Een run uit GitHubs eigen schema is de reserve. In de nachtpauze (klok.py) lopen er geen
-        # rondes, dus dan heeft Cloudflare ook niets gemist.
-        if os.environ.get('JL_AANLEIDING') == 'schedule' and klok.in_nachtpauze(nu):
-            print('Nachtpauze: tussen de ronde van middernacht en 06:00 lopen er geen rondes. '
+        # Een run uit GitHubs eigen schema is de reserve. 's Nachts (klok.py) springt die niet in: een
+        # gemiste lichte ronde is niet erg.
+        if os.environ.get('JL_AANLEIDING') == 'schedule' and nacht:
+            print('Nachtpauze: tussen de ronde van middernacht en 06:00 springt de reserve niet in. '
                   'Deze geplande run slaat over.')
             _schrijf_samenvatting('## Overgeslagen\n\nNachtpauze: tussen de ronde van middernacht en '
-                                  '06:00 lopen er geen rondes.\n')
+                                  '06:00 springt de reserve niet in.\n')
             return 0
         rooster = None if alles else opslag.haal_rooster()
         # De rondes worden gestart door de bewaker in de Worker, 118 tot 128 minuten na de vorige.
@@ -502,6 +506,9 @@ def run():
         te_doen = kies_bronnen(nu, alles=alles, laatste=rooster, uit=uit)
         keuze = ('alle bronnen' if alles else 'wat het langst wacht' if rooster is not None
                  else f'vaste indeling op de klok, blok {groep_voor(nu) + 1} van de dag')
+        if nacht:
+            te_doen = [b for b in te_doen if b['ritme'] == '2u']
+            keuze = 'nacht, alleen de snelle bronnen'
 
     # Welke bronnen echt aan de beurt zijn (hun acht of vierentwintig uur zijn om). De rest van de
     # rij gaat alleen mee als er tijd over is; komt zo'n bron niet aan bod, dan is er niets aan de
@@ -542,7 +549,7 @@ def run():
             print(f'✗ Doorgeven welke bronnen uit staan mislukt: {e}')
 
     licht.begin_ronde()
-    met_missen = not _aan('JL_ZONDER_MISSEN') and not alleen
+    met_missen = not _aan('JL_ZONDER_MISSEN') and not alleen and not nacht
     ophalen = _Ophalen(ronde, start, doel, te_doen, aan_de_beurt, met_eigen=met_missen)
     with tegelijk.logboek():
         ophalen.draai()

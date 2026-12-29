@@ -2048,8 +2048,8 @@ async function experiment(env, url) {
  * De bewaker. GitHub slaat geplande runs geregeld over (in december 2026 negen van de tien), dus
  * de klok van Cloudflare start de rondes: elke tien minuten kijkt de Worker of het tijd is, en
  * zo ja start hij de workflow Scrapen via de GitHub-API. Wanneer het tijd is staat in klok.js:
- * elk uur van 06:00 tot en met 18:00, Nederlandse tijd, en om 20:00, 22:00 en 00:00. Tussen de
- * ronde van middernacht en 06:00 start er niets (de nachtpauze). Dat zijn zestien rondes per dag.
+ * elk uur, dag en nacht. Tussen de ronde van middernacht en 06:00 (de nachtpauze) zijn dat lichte
+ * rondes met alleen de snelle bronnen.
  * Draait er toch een ronde uit GitHubs eigen schema of een handmatige, dan telt die gewoon mee.
  *
  * Nodig: het secret START_TOKEN (een GitHub-sleutel die alleen in deze repo Actions mag starten)
@@ -2369,7 +2369,7 @@ async function archiefstof(env, url) {
 
   if (tijdvak) {
     // Van tijdstip naar het volgende tijdstip springen in de index, in plaats van alle plekken
-    // van de dag te lezen om er een stuk of zestien rondes uit te halen
+    // van de dag te lezen om er een stuk of vierentwintig rondes uit te halen
     const rondes = await db.prepare(
       `WITH RECURSIVE stap(tijdstip) AS (
          SELECT MIN(ronde) FROM scrape_log WHERE ronde >= ?1 AND ronde < ?2
@@ -2502,7 +2502,7 @@ async function berekenPatronen(env, regio) {
   // regio zonder bronnen. De artikelen worden pas opgezocht als de plekken per verhaal zijn
   // opgeteld, dus één keer per verhaal en niet één keer per plek.
   // De uren zijn een schatting. Een snelle bron ('2u') werd tot eind december 2026 om de twee uur
-  // gemeten en sindsdien overdag elk uur; daarom tellen daar de blokken van twee uur waarin het
+  // gemeten en sindsdien elk uur; daarom tellen daar de blokken van twee uur waarin het
   // verhaal in de lijst stond, niet de metingen.
   const [verhalen, rubrieken, bronnen] = await db.batch([
     db.prepare(

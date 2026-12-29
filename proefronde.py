@@ -50,7 +50,7 @@ GEREEDSCHAP = ('browser.py', 'licht.py', 'eigen.py', 'netbinnen.py', 'proefronde
 
 # Welk deel van de rondes een bron meegaat en hoe vaak per dag, per ritme (zie bronnen.py)
 AANDEEL = {'2u': 1, '8u': 1 / 3, '24u': 1 / 5}
-PER_DAG = {'2u': 10, '8u': 5, '24u': 2}
+PER_DAG = {'2u': 24, '8u': 5, '24u': 2}
 # Wat een meting aan geschreven rijen kost bij Cloudflare (gratis: 100.000 per dag), gemeten op
 # de lokale Worker op 23 december 2026: drie rijen vast, vier per verhaal dat er al stond en
 # vijf per nieuw verhaal. Een omroep met een eigen site schrijft daarnaast zijn nieuwe en veranderde
