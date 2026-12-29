@@ -239,13 +239,19 @@ def meld_uit(bronnen, onbekend=()):
     })
 
 
+rem = 0        # de stand van de rem (klok.js), bekend na haal_rooster; 3 = geen rondes meer vandaag
+
+
 def haal_rooster():
     """Per bron wanneer hij voor het laatst geprobeerd is, om te kiezen wat aan de beurt is.
     Geeft None terug als de Worker het niet kan zeggen; de scraper valt dan terug op de klok."""
+    global rem
     if not ACTIEF:
         return None
     try:
-        return _post('/ingest/rooster', None, pogingen=2, methode='GET').get('laatste')
+        antwoord = _post('/ingest/rooster', None, pogingen=2, methode='GET')
+        rem = antwoord.get('rem') or 0
+        return antwoord.get('laatste')
     except OpslagFout:
         return None
 

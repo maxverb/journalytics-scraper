@@ -110,6 +110,7 @@ const opsomming = (namen, max = 5) => {
  *                   die nog nooit liep of uit staat (JL_SNEL)
  *   snelmodel       { starts, sinds }: starts van het taalmodel tussendoor sinds het laatst lukte, of null
  *   bewaarDagen     hoeveel dagen de database bewaart
+ *   rem             de stand van de rem (remStand in klok.js), 0 tot en met 3
  */
 export function problemen(stand, nu) {
   const lijst = [];
@@ -117,8 +118,8 @@ export function problemen(stand, nu) {
   const start = stand.start ?? null;
   const rondes = (stand.rondes ?? []).filter((r) => vers(r.ronde));
 
-  // 1. Er komt geen ronde meer binnen
-  if (!inNachtpauze(nu)) {
+  // 1. Er komt geen ronde meer binnen. Staan de rondes stil door de rem, dan zegt punt 9 dat al.
+  if (!inNachtpauze(nu) && !(stand.rem >= 3)) {
     const { uur, minuut } = nederlandseTijd(nu);
     let vanaf = stand.laatsteRonde ?? 0;
     if (uur >= PAUZE_TOT_UUR) {
@@ -253,7 +254,7 @@ export function problemen(stand, nu) {
     lijst.push({
       sleutel: wat,
       kop: `${vandaag >= vorige ? 'Vandaag' : 'Gisteren'} ${getal(hoogste)} van de ${getal(Number(t.grens))} gratis rijen ${wat}`,
-      tekst: 'Boven de grens weigert de database van Cloudflare de rest van de dag alles: de site is dan leeg en elke ronde mislukt, tot 01:00. Op het statusscherm staat onder Rondes wie het meest leest en schrijft. Zet met JL_UIT een deel van de bronnen uit of neem het betaalde abonnement van Cloudflare (5 dollar per maand).',
+      tekst: 'De scraper remt vanzelf: vanaf 70 procent vallen de extra rondes weg, vanaf 78 procent loopt er een ronde om de twee uur, en vanaf 85 procent stopt hij tot de telling om 01:00 opnieuw begint (in de zomer 02:00). De site blijft dan werken met de laatste lijsten. Op het statusscherm staat onder Rondes wie het meest leest en schrijft. Komt dit vaker voor, haal dan een omroep uit VAAKST in bronnen.py, zet met JL_UIT een deel van de bronnen uit of neem het betaalde abonnement van Cloudflare (5 dollar per maand).',
     });
   }
 
@@ -302,7 +303,7 @@ export function problemen(stand, nu) {
 
   // 12. De snelle vergelijking (snel.py) loopt niet, of slaat een regio over. Niet als er ook geen
   //     rondes zijn: zonder ronde heeft hij niets om mee te vergelijken.
-  if (stand.snel?.op && !inNachtpauze(nu) && !lijst.some((p) => p.sleutel === 'stil')) {
+  if (stand.snel?.op && !inNachtpauze(nu) && !(stand.rem >= 3) && !lijst.some((p) => p.sleutel === 'stil')) {
     const { uur, minuut } = nederlandseTijd(nu);
     // 's Nachts loopt hij niet; 's ochtends telt de stilte vanaf 06:00
     const zesUur = uur >= PAUZE_TOT_UUR ? nu - ((uur - PAUZE_TOT_UUR) * 60 + minuut) * MINUUT : 0;

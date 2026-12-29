@@ -495,6 +495,11 @@ def run():
         # GitHubs eigen schema blijft als reserve staan en doet alleen iets als Cloudflare een
         # ronde gemist heeft. Tot 11 december 2026 sprong de reserve al na een uur in; dat gaf een
         # extra ronde terwijl Cloudflare gewoon werkte.
+        if os.environ.get('JL_AANLEIDING') == 'schedule' and opslag.rem >= 3:
+            print('De gratis ruimte van de database is bijna op: vandaag geen rondes meer. '
+                  'Deze geplande run slaat over.')
+            _schrijf_samenvatting('## Overgeslagen\n\nDe gratis ruimte van de database is bijna op.\n')
+            return 0
         geleden = _minuten_sinds_laatste(rooster, nu)
         if os.environ.get('JL_AANLEIDING') == 'schedule' and geleden < RESERVE_MINUTEN:
             print(f'De laatste ronde is {geleden:.0f} minuten geleden; Cloudflare is nog niet te laat. '
