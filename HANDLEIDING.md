@@ -123,9 +123,12 @@ is het **nachtpauze**: een ronde haalt dan alleen de snelle bronnen op en vergel
 eigen artikelen, en de reserve van GitHub springt niet in. Met de hand een ronde starten kan altijd;
 met *Alle bronnen in één keer* is dat ook 's nachts een volledige ronde.
 
-**Wordt het te veel voor de gratis database?** Boven de 80 procent komt er een melding. Haal dan in
-`worker/src/klok.js` bij `RONDE_UREN` eerst de uren 1 tot en met 5 weg, en is dat niet genoeg in
-`bronnen.py` bij `VAAKST` een omroep.
+**Wordt het te veel voor de gratis database?** De scraper remt vanzelf
+(`remStand` in `worker/src/klok.js`). Vanaf 70 procent van wat er per dag gratis is vallen de rondes van
+de nacht en van 19:00, 21:00 en 23:00 weg, vanaf 78 procent loopt er een ronde om de twee uur, en vanaf
+85 procent stopt hij tot de telling om 01:00 opnieuw begint (in de zomer 02:00). De site blijft dan werken
+met de laatste lijsten. Boven de 80 procent komt er een melding. Gebeurt het vaker, haal dan in `bronnen.py`
+bij `VAAKST` een omroep weg. Een ronde die je zelf start wordt niet geremd.
 
 1. **Maak een sleutel die alleen in deze repo Actions mag starten.** Klik op GitHub rechtsboven
    op je profielfoto, dan **Settings**, links onderaan **Developer settings**, **Personal access

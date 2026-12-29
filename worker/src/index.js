@@ -54,7 +54,7 @@
  */
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { inNachtpauze, magStarten, volgendeRonde } from './klok.js';
+import { inNachtpauze, magStarten, remStand, volgendeRonde } from './klok.js';
 import {
   opmaak as alarmOpmaak, plat, problemen as alarmProblemen, werkBij as alarmWerkBij,
   STIL_MINUTEN as ALARM_STIL_MINUTEN,
@@ -216,6 +216,7 @@ const binnen = {
         const rijen = await env.DB.prepare('SELECT site_id, laatste_poging FROM sites').all();
         return antwoord({
           laatste: Object.fromEntries(rijen.results.map((r) => [r.site_id, r.laatste_poging])),
+          rem: await leesRem(env),
         });
       }
 
@@ -703,6 +704,17 @@ function tellingSamenvatting(rijen, moment = Date.now()) {
   // Een dag telt als heel als hij na de dag ligt waarop het tellen begon
   const heel = dagen.filter((d) => d.dag < dag && (!sinds || d.dag > sinds.slice(0, 10)));
   return { grens: D1_GRATIS, sinds, vandaag, vorige: heel.at(-1) ?? null, dagen: dagen.slice(-TELLING_DAGEN) };
+}
+
+/** De stand van de rem (klok.js) op dit moment. Lukt het lezen niet, dan geen rem: de telling mag de
+    rondes niet stilleggen. */
+async function leesRem(env, moment = Date.now()) {
+  try {
+    return remStand(tellingSamenvatting((await tellingOpdracht(env.DB).all()).results, moment));
+  } catch (e) {
+    console.error('De rem lezen mislukt:', e);
+    return 0;
+  }
 }
 
 async function leesMeta(env, sleutel) {
@@ -2130,6 +2142,7 @@ const KLOK_CRON = '*/5 * * * *';
     bijgehouden: gaat het een keer mis, dan volgt over vijf minuten de volgende. */
 async function startSnel(env, moment) {
   if (!env.START_TOKEN || !env.START_REPO || inNachtpauze(moment)) return;
+  if (await leesRem(env, moment) >= 3) return;
   const r = await fetch(
     `${env.START_API || 'https://api.github.com'}/repos/${env.START_REPO}/actions/workflows/snel.yml/dispatches`,
     {
@@ -2157,7 +2170,7 @@ async function bewaakRondes(env, ctx, moment) {
   ]);
   const minutenSinds = (tekst) => (tekst ? (nu - Date.parse(tekst)) / 60000 : Infinity);
   const laatsteRonde = laatste?.ronde ? Date.parse(laatste.ronde) : null;
-  if (!magStarten(nu, laatsteRonde, start?.gelukt === false)) return;
+  if (!magStarten(nu, laatsteRonde, start?.gelukt === false, await leesRem(env, nu))) return;
   // Na een startpoging eerst afwachten of de ronde binnenkomt, ook als het starten mislukte
   const wacht = Number(env.START_WACHT_MINUTEN) || 25;
   if (minutenSinds(start?.tijd) < wacht) return;
@@ -2251,6 +2264,7 @@ async function alarmStand(env, nu) {
     snelmodel: m.eigenstand?.snel_uit ? null : m.snelmodel ?? null,
     databaseProcent: Number.isFinite(bytes) && bytes > 0 ? (bytes / D1_GRATIS_MAX_BYTES) * 100 : null,
     bewaarDagen: bewaarDagen(env),
+    rem: remStand(tellingSamenvatting(telling.results, nu)),
     // Gelezen en geschreven rijen: vandaag (UTC) en de laatste hele dag, tegen de gratis grens
     rijen: (() => {
       const t = tellingSamenvatting(telling.results, nu);
@@ -2700,6 +2714,7 @@ async function status(env) {
     try { m[r.sleutel] = JSON.parse(r.waarde); } catch { m[r.sleutel] = null; }
   }
   const bytes = m.database_bytes ?? null;
+  const rem = remStand(tellingSamenvatting(telling.results));
   return {
     laatste_ronde: rondes.results[0] ?? null,
     recente_rondes: rondes.results,
@@ -2730,7 +2745,8 @@ async function status(env) {
       ingesteld: Boolean(env.START_TOKEN && env.START_REPO),
       ...(m.start ?? {}),
       nachtpauze: inNachtpauze(Date.now()),
-      volgende: isoZonderMillis(new Date(volgendeRonde(Date.now()))),
+      volgende: isoZonderMillis(new Date(volgendeRonde(Date.now(), rem))),
+      rem,
     },
     // Bronnen die met JL_UIT zijn uitgezet: hoeveel, van welke uitgever en sinds wanneer
     uit: uitSamenvatting(m.uit),
