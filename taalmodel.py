@@ -530,13 +530,15 @@ VERHAAL_VELDEN = ('id', 'titel', 'begin', 'model_oordeel', 'model_eigen_id', 'mo
 
 def _overslaan(begin, eind):
     """Waarom het model na deze run van Scrapen niet hoeft, of None als het wel moet. Elke keer kost
-    ongeveer 130.000 gelezen rijen, van de 5 miljoen die per dag gratis zijn. Overdag loopt er elk uur
-    een ronde; het model volgt alleen op de even uren. `begin` en `eind` zijn de tijden van die run."""
+    ongeveer 130.000 gelezen rijen, van de 5 miljoen die per dag gratis zijn. Er loopt elk uur
+    een ronde; het model volgt alleen op de even uren, en niet op de lichte rondes van de nacht. `begin` en `eind` zijn de tijden van die run."""
     begin, eind = koppelen._tijd(begin), koppelen._tijd(eind)
     if begin is None or eind is None:           # met de hand gestart
         return None
     if eind - begin < RONDE_MINSTENS:
         return 'er is geen ronde gedraaid (de reserve van GitHub sloeg over)'
+    if klok.in_nachtpauze(begin):
+        return "lichte ronde in de nacht, daar valt niets te vergelijken"
     if begin.astimezone(klok.NEDERLAND).hour % 2:
         return 'extra ronde op een oneven uur, het model volgt na de volgende'
     return None

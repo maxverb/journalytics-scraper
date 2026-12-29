@@ -205,9 +205,10 @@ def stuur_snelmodel(regio, gehad):
     return _post('/ingest/snel/model', {'regio': regio, 'gehad': gehad})
 
 
-def snel_klaar():
-    """Telt mee wat deze run in de database las en schreef."""
-    _post('/ingest/snel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven})
+def snel_klaar(**uitkomst):
+    """Telt mee wat deze run in de database las en schreef. Voor het alarm: `mis` is {regio: reden} van
+    de vergelijking, `model_klaar` zegt of het taalmodel zijn werk afmaakte."""
+    _post('/ingest/snel/klaar', {'rijen_gelezen': gelezen, 'rijen_geschreven': geschreven, **uitkomst})
 
 
 def haal_archief(**vraag):

@@ -1273,6 +1273,10 @@ async function rondAf(env, ctx, data) {
   ).run();
 
   await zetMeta(env, 'database_bytes', uitkomst.meta?.size_after ?? null);
+  // `eigen` ontbreekt als deze ronde onze eigen artikelen niet las (JL_ZONDER_MISSEN)
+  if (data.eigen === true) {
+    try { await volgEigen(env, ronde, data.snel_uit === true); } catch (e) { console.error('Eigen artikelen volgen mislukt:', e); }
+  }
   // Wat deze ronde las en schreef: wat de scraper optelde uit de koppen van de antwoorden, plus
   // dit afronden zelf (en twee rijen voor het bijschrijven van de telling)
   const gelezen = Math.round(getal(data.rijen_gelezen)) + (env.teller?.gelezen ?? 0);
@@ -1285,6 +1289,38 @@ async function rondAf(env, ctx, data) {
   const cacheGeleegd = await leegCache(ctx);
   return antwoord({ ok: true, ronde, cache_geleegd: cacheGeleegd,
     rijen_gelezen: gelezen, rijen_geschreven: geschreven });
+}
+
+/**
+ * Voor het alarm, aan het eind van elke ronde: kwam er van elke eigen site iets binnen, en wanneer
+ * was dat voor het laatst iets nieuws? ontvangEigen schrijft het eerste artikel van een site elke ronde
+ * opnieuw, dus een site zonder rij van deze ronde gaf niets.
+ */
+async function volgEigen(env, ronde, snelUit) {
+  const regios = [...REGIOS];
+  const [vorig, gezien] = await Promise.all([
+    leesMeta(env, 'eigenstand'),
+    // Een halve dag terug is genoeg: wat ouder is staat al in de vorige stand
+    env.DB.prepare(
+      `SELECT site_id, MAX(laatste_gezien) AS gezien, MAX(eerste_gezien) AS nieuw FROM eigen_artikelen
+       WHERE regio IN (${regios.map((_, i) => `?${i + 2}`).join(', ')}) AND laatste_gezien >= ?1
+       GROUP BY site_id`,
+    ).bind(eerder(ronde, 12), ...regios).all(),
+  ]);
+  if (vorig?.ronde >= ronde) return;       // een ronde die nog eens wordt afgerond telt niet dubbel
+  const nu = new Map(gezien.results.map((r) => [r.site_id, r]));
+  const sites = {};
+  for (const s of REGIO_LIJST.flatMap((r) => r.eigen)) {
+    const was = vorig?.sites?.[s.site_id];
+    const r = nu.get(s.site_id);
+    sites[s.site_id] = {
+      naam: s.naam,
+      mis: r?.gezien >= ronde ? 0 : (was?.mis ?? 0) + 1,
+      // Nog nooit iets gezien: tellen vanaf de eerste ronde die dit bijhoudt
+      nieuw: [r?.nieuw, was?.nieuw].filter(Boolean).sort().pop() ?? ronde,
+    };
+  }
+  await zetMeta(env, 'eigenstand', { ronde, sites, snel_uit: snelUit });
 }
 
 /* ───────────────────────── wat wij missen: eigen artikelen en koppelingen ───────────────────────── */
@@ -1865,6 +1901,11 @@ async function snelWerk(env, data) {
     const starten = !(rij.tot > nu);
     const tot = starten ? isoZonderMillis(new Date(Date.now() + SNEL_START_MS)) : rij.tot;
     await zetMeta(env, 'snelwerk', { werk: [...rij.werk, ...data.erbij].slice(-SNELWERK_MAX), tot });
+    if (starten) {
+      // Voor het alarm: starts sinds het model zijn werk voor het laatst afmaakte (snelKlaar)
+      const was = await leesMeta(env, 'snelmodel');
+      await zetMeta(env, 'snelmodel', { starts: (was?.starts ?? 0) + 1, sinds: was?.starts ? was.sinds : nu });
+    }
     return antwoord({ ok: true, starten });
   }
   const tot = RONDE_PATROON.test(data.tot ?? '') ? data.tot : null;
@@ -1883,8 +1924,20 @@ async function ontvangSnelModel(env, data) {
   return antwoord({ ok: true, gehad: gehad.length });
 }
 
+/** Het eind van een run van snel.py. Voor het alarm: `mis` is per regio waarom die niet lukte (van de
+    vergelijking), `model_klaar` zegt dat het taalmodel zijn werk afmaakte. */
 async function snelKlaar(env, data) {
   const getal = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
+  if (data.mis && typeof data.mis === 'object') {
+    const was = (await leesMeta(env, 'snelstand'))?.mis ?? {};
+    const mis = {};
+    for (const { id, naam } of REGIO_LIJST) {
+      const reden = tekst(data.mis[id], 120);
+      if (reden) mis[id] = { naam, n: (was[id]?.n ?? 0) + 1, reden };
+    }
+    await zetMeta(env, 'snelstand', { op: isoZonderMillis(new Date()), mis });
+  }
+  if (data.model_klaar === true) await zetMeta(env, 'snelmodel', { starts: 0, sinds: null });
   await telDag(env, 'snel', getal(data.rijen_gelezen), getal(data.rijen_geschreven) + 1);
   return antwoord({ ok: true });
 }
@@ -2058,8 +2111,8 @@ async function experiment(env, url) {
  * De bewaker. GitHub slaat geplande runs geregeld over (in december 2026 negen van de tien), dus
  * de klok van Cloudflare start de rondes: elke tien minuten kijkt de Worker of het tijd is, en
  * zo ja start hij de workflow Scrapen via de GitHub-API. Wanneer het tijd is staat in klok.js:
- * elk uur van 06:00 tot en met 18:00, Nederlandse tijd, en om 20:00, 22:00 en 00:00. Tussen de
- * ronde van middernacht en 06:00 start er niets (de nachtpauze). Dat zijn zestien rondes per dag.
+ * elk uur, dag en nacht. Tussen de ronde van middernacht en 06:00 (de nachtpauze) zijn dat lichte
+ * rondes met alleen de snelle bronnen.
  * Draait er toch een ronde uit GitHubs eigen schema of een handmatige, dan telt die gewoon mee.
  *
  * Nodig: het secret START_TOKEN (een GitHub-sleutel die alleen in deze repo Actions mag starten)
@@ -2164,7 +2217,7 @@ async function alarmStand(env, nu) {
     db.prepare('SELECT ronde FROM scrape_log ORDER BY id DESC LIMIT 1'),
     db.prepare('SELECT ronde, duur_seconden FROM rondes ORDER BY ronde DESC LIMIT 2'),
     db.prepare("SELECT naam, laatste_poging, laatste_tijdstip FROM sites WHERE ritme = '2u'"),
-    db.prepare("SELECT sleutel, waarde FROM meta WHERE sleutel IN ('start', 'archief', 'database_bytes', 'alarm', 'taalmodel')"),
+    db.prepare("SELECT sleutel, waarde FROM meta WHERE sleutel IN ('start', 'archief', 'database_bytes', 'alarm', 'taalmodel', 'eigenstand', 'snelstand', 'snelmodel')"),
     tellingOpdracht(db),
   ]);
   const m = {};
@@ -2186,6 +2239,10 @@ async function alarmStand(env, nu) {
     startIngesteld: Boolean(env.START_TOKEN && env.START_REPO),
     archief: m.archief ?? null,
     taalmodel: m.taalmodel ?? null,
+    eigen: m.eigenstand ?? null,
+    // Staat hij uit (JL_SNEL), dan is stilte geen storing
+    snel: m.eigenstand?.snel_uit ? null : m.snelstand ?? null,
+    snelmodel: m.eigenstand?.snel_uit ? null : m.snelmodel ?? null,
     databaseProcent: Number.isFinite(bytes) && bytes > 0 ? (bytes / D1_GRATIS_MAX_BYTES) * 100 : null,
     bewaarDagen: bewaarDagen(env),
     // Gelezen en geschreven rijen: vandaag (UTC) en de laatste hele dag, tegen de gratis grens
@@ -2316,6 +2373,7 @@ function alarmSamenvatting(alarm) {
  *   ?ronde=...               alle plekken van die ronde, met artikel, bron en oordeel
  *   ?eigen=1&van=...&tot=... de eigen artikelen die in dat tijdvak voor het eerst gezien zijn
  *   ?netbinnen=1&van=...&tot=... wat uitgevers in dat tijdvak als nieuw toonden (Net binnen)
+ *   ?mislukt=1&van=...&tot=... de metingen in dat tijdvak die niets opleverden, met de melding
  * Metingen gaan per ronde, zodat een antwoord klein blijft.
  */
 async function archiefstof(env, url) {
@@ -2377,9 +2435,21 @@ async function archiefstof(env, url) {
     return antwoord({ van, tot, rijen: rijen.results });
   }
 
+  if (url.searchParams.get('mislukt')) {
+    if (!tijdvak) return fout(400, 'van en tot ontbreken of hebben niet de vorm 2026-12-09T14:17:00Z.');
+    const rijen = await db.prepare(
+      `SELECT l.ronde, l.site_id, s.regio, s.naam AS bron, s.soort, l.foutmelding, l.duur_seconden
+       FROM scrape_log l LEFT JOIN sites s ON s.site_id = l.site_id
+       WHERE l.ronde >= ?1 AND l.ronde < ?2 AND l.succes = 0
+       ORDER BY l.ronde, l.site_id
+       LIMIT 10000`,
+    ).bind(van, tot).all();
+    return antwoord({ van, tot, rijen: rijen.results });
+  }
+
   if (tijdvak) {
     // Van tijdstip naar het volgende tijdstip springen in de index, in plaats van alle plekken
-    // van de dag te lezen om er een stuk of zestien rondes uit te halen
+    // van de dag te lezen om er een stuk of vierentwintig rondes uit te halen
     const rondes = await db.prepare(
       `WITH RECURSIVE stap(tijdstip) AS (
          SELECT MIN(ronde) FROM scrape_log WHERE ronde >= ?1 AND ronde < ?2
@@ -2512,7 +2582,7 @@ async function berekenPatronen(env, regio) {
   // regio zonder bronnen. De artikelen worden pas opgezocht als de plekken per verhaal zijn
   // opgeteld, dus één keer per verhaal en niet één keer per plek.
   // De uren zijn een schatting. Een snelle bron ('2u') werd tot eind december 2026 om de twee uur
-  // gemeten en sindsdien overdag elk uur; daarom tellen daar de blokken van twee uur waarin het
+  // gemeten en sindsdien elk uur; daarom tellen daar de blokken van twee uur waarin het
   // verhaal in de lijst stond, niet de metingen.
   const [verhalen, rubrieken, bronnen] = await db.batch([
     db.prepare(
