@@ -579,6 +579,9 @@ def run():
             'bronnen_overgeslagen': len(overgeslagen),
             'artikelen': sum(r['aantal'] for r in gelukt),
             'duur_seconden': round(totaal_duur, 1),
+            # Voor het alarm (alarm.js): of deze ronde onze eigen artikelen las, en of snel.py uit staat
+            'eigen': met_missen,
+            'snel_uit': os.environ.get('JL_SNEL', '').strip() == 'uit',
         })
     except opslag.OpslagFout as e:
         opslagfouten.append(str(e))
