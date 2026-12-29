@@ -427,7 +427,13 @@ Je krijgt een melding als:
 - er op één dag 80 procent of meer is gebruikt van wat Cloudflare gratis laat lezen (5 miljoen
   rijen per dag) of schrijven (100.000 per dag). Boven de grens is de site de rest van de dag
   leeg en mislukt elke ronde, tot 01:00;
-- het taalmodel al een halve dag niet antwoordt.
+- het taalmodel al een halve dag niet antwoordt;
+- een eigen site van een omroep drie rondes achter elkaar niets oplevert, of een etmaal niets nieuws
+  (Den Haag FM: twee etmalen);
+- het snelle vinkje "Hebben we" overdag een uur stilstaat, of bij een omroep anderhalf uur
+  achter elkaar mislukt;
+- het taalmodel tussen twee rondes drie keer of vaker startte en in twee uur nooit zijn werk
+  afmaakte.
 
 Een probleem dat blijft wordt herhaald: stilstand elke zes uur, de rest één of twee keer per dag.
 Op het statusscherm van de site staat onder *Rondes* wat er open staat en wanneer het gemeld is.

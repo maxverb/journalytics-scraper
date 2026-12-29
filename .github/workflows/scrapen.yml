@@ -120,6 +120,8 @@ jobs:
           JL_INTRO: ${{ vars.JL_INTRO }}
           # Regio's waar het taalmodel meekijkt, of 'uit' (taalmodel.py). Leeg: overal.
           JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
+          # Staat de snelle vergelijking uit, dan meldt het alarm niet dat hij stilstaat (snel.yml)
+          JL_SNEL: ${{ vars.JL_SNEL }}
           # Het archief: elke afgeronde dag als CSV naar de branch archief-data. Zonder instelling
           # is dat deze repo, met de toegang die GitHub de run zelf meegeeft. Met de variabele
           # JL_ARCHIEF_REPO (bijvoorbeeld maxverb/journalytics-scraper-oud) en het geheim

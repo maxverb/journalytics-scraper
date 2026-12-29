@@ -20,7 +20,8 @@ De database kost dit bijna niets. Wat er voor het vergelijken nodig is (duizende
 een ronde toch al; die bewaart het ingepakt in één rij (`bewaar`), en hier wordt alleen die rij gelezen.
 
 Mislukt er iets, dan is de run niet rood: GitHub zou anders elke vijf minuten mailen, en de volgende run
-of ronde haalt het in. Het logboek is openbaar: alleen aantallen, nooit koppen.
+of ronde haalt het in. Blijft het misgaan, dan meldt het alarm het (worker/src/alarm.js): elke run zegt
+aan het eind welke regio's niet lukten. Het logboek is openbaar: alleen aantallen, nooit koppen.
 """
 import base64
 import gzip
@@ -33,6 +34,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 import eigen
+import klok
 import koppelen
 import licht
 import opslag
@@ -46,6 +48,7 @@ _ARTIKEL = ('id', 'site_id', 'titel', 'url', 'sectie', 'publicatie_tijd', 'eerst
 # Vlak na een ronde rekent die nog aan de lijsten. Wat in die minuten gevonden is wordt daarna nog een
 # keer doorgegeven, anders lijkt het ouder dan de ronde en valt het weg.
 NARONDE = timedelta(minutes=5)
+STOF_OUD = timedelta(hours=4)       # ouder dan dit terwijl er rondes horen te lopen: er gaat iets mis
 BEWAAR_UREN = 6         # zo lang blijft een vinkje van hier staan als er geen nieuwe ronde komt
 
 # Het taalmodel tussendoor
@@ -184,11 +187,23 @@ def _met_intro(site, artikelen):
     return [gelezen.get(a['url'], a) for a in artikelen]
 
 
-def _regio(regio, sites, nu):
+def _waarom_mis(sites, op, nu):
+    """Loopt de vergelijking wel, maar kan hij niets vinden? Geeft de reden, voor het alarm, of None."""
+    leeg = [s['naam'] for s in sites if s['site_id'] not in eigen.feed_adres]
+    if leeg:
+        return f"de feed van {' en '.join(leeg)} is leeg of onbereikbaar"
+    # Elke ronde bewaart nieuwe gegevens. Voor tien uur kunnen die nog van middernacht zijn.
+    if nu - op > STOF_OUD and nu.astimezone(klok.NEDERLAND).hour >= 10:
+        return 'de laatste rondes bewaarden geen gegevens om mee te vergelijken'
+    return None
+
+
+def _regio(regio, sites, nu, mis):
     """Eén regio. Geeft (nieuwe artikelen, vinkjes erbij, vragen voor het taalmodel), of None als er nog
-    niets bewaard is."""
+    niets bewaard is. Zet in `mis` waarom deze regio niet meedoet, als dat zo is."""
     bewaard = opslag.haal_snel(regio)
     if not bewaard.get('stof'):
+        mis[regio] = 'er zijn nog geen gegevens om mee te vergelijken'
         return None
     stof, op = pak_uit(bewaard['stof']), koppelen._tijd(bewaard['op'])
     bekend = {e['url']: e['titel'] for e in stof[0]['eigen']}
@@ -197,6 +212,8 @@ def _regio(regio, sites, nu):
     gedaan = stand.get('gedaan') or {} if zelfde_ronde else {}
 
     gevonden = {s['site_id']: nieuw(_lees_site(s), bekend) for s in sites}
+    if reden := _waarom_mis(sites, op, nu):
+        mis[regio] = reden
     vers = {s['site_id']: nieuw(gevonden[s['site_id']], gedaan) for s in sites}
     aantal = sum(len(v) for v in vers.values())
     opnieuw = bool(gedaan) and koppelen._tijd(stand['op']) < op + NARONDE <= nu
@@ -239,12 +256,13 @@ def run():
         return 0
     nu = datetime.now(timezone.utc)
     per_regio = {r: [s for s in eigen.EIGEN_SITES if s['regio'] == r] for r in REGIOS}
-    totaal, vinkjes, fouten, vragen = 0, 0, 0, []
+    totaal, vinkjes, fouten, vragen, mis = 0, 0, 0, [], {}
     with ThreadPoolExecutor(max_workers=6) as draden:
-        werk = {r: draden.submit(_regio, r, sites, nu) for r, sites in per_regio.items() if sites}
+        werk = {r: draden.submit(_regio, r, sites, nu, mis) for r, sites in per_regio.items() if sites}
     for regio, w in werk.items():
         if w.exception():
             fouten += 1
+            mis[regio] = f'de vergelijking geeft een fout ({type(w.exception()).__name__})'
             print(f'::warning::{regio}: snelle vergelijking mislukt ({type(w.exception()).__name__}).')
         elif w.result() and w.result()[0]:
             aantal, erbij, wacht = w.result()
@@ -257,8 +275,10 @@ def run():
                 _uitvoer('model', 'ja')
         except opslag.OpslagFout as e:
             print(f'::warning::De vragen voor het taalmodel zijn niet bewaard ({type(e).__name__}).')
-    if totaal:
-        opslag.snel_klaar()
+    # Altijd, ook zonder nieuws: blijft dit bericht uit, dan meldt het alarm dat snel.py stilstaat
+    opslag.snel_klaar(mis=mis)
+    for regio, reden in mis.items():
+        print(f'{regio}: {reden}')
     print(f'Samen {totaal} nieuwe eigen artikelen en {vinkjes} vinkjes; {fouten} regio\'s mislukt. '
           f'Database: {opslag.gelezen} rijen gelezen, {opslag.geschreven} geschreven.')
     return 0
@@ -335,7 +355,7 @@ def model():
             print(f'::warning::Een vraag aan het taalmodel mislukte ({type(e).__name__}).')
     if fouten:
         opslag.neem_snelwerk(None)          # de volgende ronde legt ze alsnog voor
-    opslag.snel_klaar()
+    opslag.snel_klaar(model_klaar=fouten < taalmodel.FOUTEN_MAX)
     print(f'{gevraagd} verhalen voorgelegd, {vinkjes} keer "Hebben we" erbij. '
           f'Database: {opslag.gelezen} rijen gelezen, {opslag.geschreven} geschreven.')
     return 0

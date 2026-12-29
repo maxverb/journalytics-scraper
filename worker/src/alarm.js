@@ -30,11 +30,24 @@ const DATABASE_GRENS_PROCENT = 80;
 const RIJEN_GRENS_PROCENT = 80;
 // Een storing van het taalmodel lost zich vaak vanzelf op; de site werkt dan door op de regels
 const TAALMODEL_STIL_UREN = 12;
+// Onze eigen artikelen. Zoveel rondes achter elkaar niets te lezen op een eigen site is een storing.
+const EIGEN_MIS_RONDES = 3;
+// Zo lang niets nieuws van een eigen site, terwijl er wel gelezen wordt. Gemeten in het archief van 9
+// tot en met 27 december 2026: het langste gat was 18 uur (Zeeland, kerstavond), bij Den Haag FM 22.
+const EIGEN_NIEUW_UREN = 24;
+const EIGEN_NIEUW_UITZONDERING = { denhaagfm_nl: 48 };
+// De snelle vergelijking loopt elke vijf minuten: een uur niets, of een regio 18 keer mis (anderhalf uur)
+const SNEL_STIL_MINUTEN = 60;
+const SNEL_MIS_KEREN = 18;
+// Het taalmodel tussendoor: zo vaak gestart zonder dat het zijn werk afmaakte, over minstens zoveel uur
+const SNELMODEL_STARTS = 3;
+const SNELMODEL_UREN = 2;
 
 // Hoe vaak een probleem dat blijft opnieuw wordt gemeld, in uren
 const HERHAAL_UREN = {
   stil: 6, start: 6, bronnen: 12, uitgever: 12, groot: 24, archief: 24, duur: 24, database: 24,
   gelezen: 12, geschreven: 12, taalmodel: 72,
+  eigen: 24, eigennieuw: 24, snel: 12, snelregio: 24, snelmodel: 24,
 };
 // Zo lang onthoudt het alarm dat een opgelost probleem al gemeld was. Komt het binnen die tijd
 // terug, dan komt er niet meteen weer een mail.
@@ -91,6 +104,11 @@ const opsomming = (namen, max = 5) => {
  *   rijen           { gelezen: { vandaag, vorige, grens }, geschreven: { ... } }: de telling van
  *                   vandaag en van de laatste hele dag (dagen in UTC), of null
  *   taalmodel       { mis_sinds, fout } van de stap met het taalmodel, of null
+ *   eigen           { ronde, sites: { site_id: { naam, mis, nieuw } } }: per eigen site hoeveel rondes
+ *                   er achter elkaar niets te lezen was en wanneer er iets nieuws bij kwam, of null
+ *   snel            { op, mis: { regio: { naam, n, reden } } } van de snelle vergelijking, of null als
+ *                   die nog nooit liep of uit staat (JL_SNEL)
+ *   snelmodel       { starts, sinds }: starts van het taalmodel tussendoor sinds het laatst lukte, of null
  *   bewaarDagen     hoeveel dagen de database bewaart
  */
 export function problemen(stand, nu) {
@@ -246,6 +264,74 @@ export function problemen(stand, nu) {
       sleutel: 'taalmodel',
       kop: `Het taalmodel antwoordt niet sinds ${tijdTekst(Date.parse(model.mis_sinds), nu)}`,
       tekst: `"Hebben we" gaat zolang op de vergelijking op woorden. Kijk op GitHub onder Actions, Taalmodel (melding: ${plat(model.fout, 40)}).`,
+    });
+  }
+
+  // 11. Onze eigen artikelen komen niet binnen: dan klopt "Hebben we" niet meer. Komen er helemaal geen
+  //     rondes, dan staat dat hierboven al.
+  const eigen = vers(stand.eigen?.ronde) ? stand.eigen : null;
+  const sites = Object.entries(eigen?.sites ?? {});
+  const leeg = sites.filter(([, s]) => s.mis >= EIGEN_MIS_RONDES);
+  const gevolg = 'Nieuwe verhalen krijgen zolang geen "Hebben we". In het logboek van de run Scrapen staat wat er misging.';
+  if (leeg.length > 3) {
+    lijst.push({          // dan ligt het aan ons en niet aan één site: één melding
+      sleutel: 'eigen',
+      kop: `Onze artikelen van ${leeg.length} sites komen niet binnen`,
+      tekst: `Al minstens ${EIGEN_MIS_RONDES} rondes achter elkaar was er niets te lezen op ${opsomming(leeg.map(([, s]) => s.naam), 15)}. ${gevolg}`,
+    });
+  }
+  for (const [siteId, s] of sites) {
+    const naam = plat(s.naam, 60);
+    const grens = EIGEN_NIEUW_UITZONDERING[siteId] ?? EIGEN_NIEUW_UREN;
+    if (s.mis >= EIGEN_MIS_RONDES) {
+      if (leeg.length <= 3) {
+        lijst.push({
+          sleutel: `eigen:${siteId}`,
+          kop: `Onze artikelen van ${naam} komen niet binnen`,
+          tekst: `Al ${s.mis} rondes achter elkaar was er op ${naam} niets te lezen. Mogelijk is de site of de feed veranderd. ${gevolg}`,
+        });
+      }
+    } else if (Date.parse(eigen.ronde) - Date.parse(s.nieuw) >= grens * UUR) {
+      lijst.push({
+        sleutel: `eigennieuw:${siteId}`,
+        kop: `Al meer dan ${grens} uur geen nieuw artikel van ${naam}`,
+        tekst: `De site wordt wel gelezen, maar het laatste nieuwe artikel kwam ${tijdTekst(Date.parse(s.nieuw), nu)} binnen. Staat er op ${naam} zelf wel iets nieuws, dan leest de scraper een verouderde feed of pagina.`,
+      });
+    }
+  }
+
+  // 12. De snelle vergelijking (snel.py) loopt niet, of slaat een regio over. Niet als er ook geen
+  //     rondes zijn: zonder ronde heeft hij niets om mee te vergelijken.
+  if (stand.snel?.op && !inNachtpauze(nu) && !lijst.some((p) => p.sleutel === 'stil')) {
+    const { uur, minuut } = nederlandseTijd(nu);
+    // 's Nachts loopt hij niet; 's ochtends telt de stilte vanaf 06:00
+    const zesUur = uur >= PAUZE_TOT_UUR ? nu - ((uur - PAUZE_TOT_UUR) * 60 + minuut) * MINUUT : 0;
+    const laatst = Date.parse(stand.snel.op);
+    if (nu - Math.max(laatst, zesUur) >= SNEL_STIL_MINUTEN * MINUUT) {
+      lijst.push({
+        sleutel: 'snel',
+        kop: `Het snelle vinkje "Hebben we" staat stil sinds ${tijdTekst(laatst, nu)}`,
+        tekst: 'Het hoort elke vijf minuten te lopen. Vinkjes komen er nu pas bij een ronde bij. Kijk op GitHub onder Actions, Snel hebben we.',
+      });
+    } else {
+      const mis = Object.values(stand.snel.mis ?? {}).filter((r) => r.n >= SNEL_MIS_KEREN);
+      if (mis.length) {
+        lijst.push({
+          sleutel: 'snelregio',
+          kop: `Het snelle vinkje "Hebben we" werkt niet bij ${opsomming(mis.map((r) => r.naam), 3)}`,
+          tekst: `${mis.map((r) => `${plat(r.naam, 60)}: ${plat(r.reden, 120)}`).join('. ')}. Dat is al minstens anderhalf uur zo. Vinkjes komen er daar pas bij een ronde bij.`,
+        });
+      }
+    }
+  }
+
+  // 13. Het taalmodel tussendoor start wel, maar maakt zijn werk niet af
+  const tussendoor = stand.snelmodel ?? null;
+  if (tussendoor?.starts >= SNELMODEL_STARTS && nu - Date.parse(tussendoor.sinds) >= SNELMODEL_UREN * UUR) {
+    lijst.push({
+      sleutel: 'snelmodel',
+      kop: `Het taalmodel tussen twee rondes mislukt sinds ${tijdTekst(Date.parse(tussendoor.sinds), nu)}`,
+      tekst: `Het is ${tussendoor.starts} keer gestart en maakte zijn werk geen enkele keer af. Verhalen die op een nieuw artikel van ons lijken krijgen hun vinkje pas na een ronde. Kijk op GitHub onder Actions, Snel hebben we, bij de stap model.`,
     });
   }
 
