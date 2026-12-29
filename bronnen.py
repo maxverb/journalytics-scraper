@@ -301,8 +301,9 @@ OCHTEND_UUR = 8
 OCHTEND_WACHT = 1.5
 # Het Leidsch Dagblad zet in een verse browser vaak eerst een wachtpagina voor (in de eerste dag
 # 8 van de 12 rondes). Daarom gaat het niet elke ronde mee maar hooguit om de vijfenhalf uur, ongeveer
-# vier keer per dag. Bij een wachtpagina stopt de scraper na zes seconden en komt er in die ronde geen
-# tweede poging (sinds 26 december 2026); bij een andere fout mag het altijd herkansen. De
+# vier keer per dag. Bij een wachtpagina stopt de scraper na zes seconden en volgt aan het eind van de
+# ronde één tweede poging, zoals tot 26 december 2026: van 22 tot en met 24 december kwam de lijst
+# vier van de vijf keer pas bij die poging. Van 26 tot en met 29 december was hij uitgezet. De
 # andere kranten van Mediahuis hebben dezelfde voorpagina en krijgen dezelfde regel: zie
 # MIN_WACHT_BRON en ALTIJD_HERKANSEN onderaan, die uit het concern van de bron volgen.
 MEDIAHUIS_WACHT = 5.5
@@ -1611,8 +1612,8 @@ BRONNEN = _bouw()
 # De regio's met een bord: die waar bronnen voor zijn, in de volgorde van regios.json
 REGIOS = tuple(dict.fromkeys(b['regio'] for b in BRONNEN))
 
-# De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans, behalve
-# als er een wachtpagina voor stond (bij_wachtpagina in main.py)
+# De voorpagina's van Mediahuis: hooguit om de vijfenhalf uur, en altijd een tweede kans, ook
+# na een wachtpagina (_tweede_poging in main.py)
 MIN_WACHT_BRON = {b['site_id']: MEDIAHUIS_WACHT for b in BRONNEN if b['concern'] == 'mediahuis'}
 ALTIJD_HERKANSEN = set(MIN_WACHT_BRON)
 MIN_WACHT_BRON.update({site_id: DAGELIJKS_WACHT for site_id in DAGELIJKS})

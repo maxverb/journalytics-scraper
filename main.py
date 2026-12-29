@@ -467,9 +467,11 @@ class _Ophalen:
     def _tweede_poging(self, r):
         bron = r['bron']
         binnen_de_tijd = time.monotonic() - self.start <= (self.doel + 10 if self.doel else MAX_SECONDEN)
-        # Bij een wachtpagina niet: de site wil ons nu niet binnenlaten, dus een volgende ronde pas weer
-        if not r['definitief'] and not bij_wachtpagina(r['fout']) and (
-                binnen_de_tijd or bron['ritme'] == '2u' or bron['site_id'] in ALTIJD_HERKANSEN):
+        # Bij een wachtpagina alleen de kranten van Mediahuis, net als tot 26 december 2026: één gewone
+        # tweede aanvraag aan het eind van de ronde. Andere sites pas weer in een volgende ronde.
+        altijd = bron['site_id'] in ALTIJD_HERKANSEN
+        if not r['definitief'] and (altijd or not bij_wachtpagina(r['fout'])) and (
+                binnen_de_tijd or bron['ritme'] == '2u' or altijd):
             with tegelijk.blok():
                 print(f"\n↻ {bron['naam']} (tweede poging)")
                 vergeet_toestemming(bron['scrape_url'])

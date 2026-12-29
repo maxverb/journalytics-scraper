@@ -126,10 +126,11 @@ geduld...", "Just a moment..."), dan heeft die site zijn lijst wel, maar kreeg d
 te zien. Dat is een mislukte poging en geen "geen lijst": de melding begint dan met `NietBinnen`
 en niet met `Niets gevonden`, zodat de site het blok laat staan met de laatst bekende lijst en
 niet meldt dat de krant zelf geen lijst toont. De scraper omzeilt zo'n pagina niet. Hij geeft hem
-zes seconden om vanzelf door te gaan (`JL_WACHTPAGINA_MS`) en stopt dan, zonder tweede poging in
-dezelfde ronde; een volgende ronde probeert het opnieuw. Tot 26 december 2026 kostte dat bij
-Mediahuis twee keer 38 seconden per krant. De tweede poging leverde op 23 en 24 december nog twee
-keer een lijst op (Leidsch Dagblad), op 25 december geen enkele keer. De herkenning zit in `browser.py`
+zes seconden om vanzelf door te gaan (`JL_WACHTPAGINA_MS`) en stopt dan; een volgende
+ronde probeert het opnieuw. Alleen de kranten van Mediahuis krijgen aan het eind van dezelfde ronde
+nog één gewone tweede aanvraag. Van 22 tot en met 24 december 2026 kwam het Leidsch Dagblad vier van
+de vijf keer pas daarbij door, op 25 december geen enkele keer. Van 26 tot en met 29 december was die
+tweede aanvraag uitgezet om tijd te sparen. De herkenning zit in `browser.py`
 (`is_wachtpagina`), voor de kranten van Mediahuis ook in `sites/mediahuis.py`.
 
 **Cache.** Antwoorden van de Worker blijven in de Cloudflare-cache staan. Zodra een scrape-ronde
