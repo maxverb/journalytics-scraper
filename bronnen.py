@@ -36,13 +36,11 @@ Niet opgenomen, met reden:
               Lekstroom hebben er wel een maar vragen een eigen scraper; die volgen later.
   Gelderland  Barneveldse Krant (geen artikelen met een nummer op de voorpagina), Hoog en Laag
               (de site weigert met een controlepagina), Regiobode, Zevenaar Post, Westervoort
-              Post en Hét Gemeentenieuws (geen lijst). RN7, RTV Connect en A1 Mediagroep
-              hebben een lijst maar vragen een eigen scraper. De andere lokale omroepen zijn
-              niet nagekeken.
+              Post en Hét Gemeentenieuws (geen lijst).
   112Press    zo'n dertig sites (112Drenthe, 112Amersfoort en andere). De lijst telt over weken: op
               26 december 2026 stond bij twee ervan een verhaal van 29 november bovenaan.
   Haarlem Updates  de balk "populair" toont willekeurige verhalen van de laatste zeven dagen
-  XYTO        van de ruim negentig plaatselijke dagbladen staan alleen de grote steden in dit bestand
+  XYTO        van de ruim negentig plaatselijke dagbladen staan alleen de grotere plaatsen in dit bestand
 """
 from datetime import datetime, timezone
 
@@ -286,6 +284,8 @@ TRAAG = {
     # Lokale omroepen met drie tot vijf verhalen, waarvan er op 25 december 2026 een of meer al
     # een week of langer in de lijst stonden
     'omroepzvl_nl', 'rtvslingeland_nl', 'rtvstichtsevecht_nl', '1zuid_nl', 'vrmg_nl',
+    # Drie verhalen, geteld over zeven dagen (29 december 2026)
+    'a1mediagroep_nl',
     # Drie of vier verhalen, waarvan er op 26 december 2026 een of meer al bijna een week in de lijst stonden
     'regio8_nl', 'omroeppenm_nl', 'omroephorstaandemaas_nl', 'streek44_nl',
 }
@@ -791,11 +791,19 @@ def _nieuwsnl(plaats, naam, regio, *gebied):
 
 
 def _xyto(site_id, naam, regio, *gebied):
-    """Een plaatselijk dagblad van XYTO. Van de ruim negentig sites staan hier alleen die van grote
-    steden: bij de kleine plaatsen bestaat de lijst bijna helemaal uit gedeelde stukken. Die worden
+    """Een plaatselijk dagblad van XYTO. Van de ruim negentig sites staan hier alleen die van grotere
+    plaatsen: bij de kleine plaatsen bestaat de lijst bijna helemaal uit gedeelde stukken. Die worden
     overgeslagen (platforms.XYTO_GEDEELD)."""
     return _los(site_id, naam, regio, 'online', f"https://www.{site_id.replace('_nl', '.nl')}/",
                 platforms.xyto_dagblad, 'online', *gebied, concern='xyto', sectie=platforms.eerste_padstuk)
+
+
+def _112nederland(site_id, naam, regio, url, *gebied):
+    """Een provinciale 112-site met dezelfde opbouw als NoorderNieuws: de lijst staat alleen op
+    artikelpagina's. `gebied` is een paar grote gemeenten en niet de hele provincie, anders kwam zo'n
+    site op het bord boven de krant van de grootste stad te staan."""
+    return _los(site_id, naam, regio, 'online', url, platforms.noorder_nieuws, 'online', *gebied,
+                concern='112nederland', via_artikel=platforms.nederland_112_artikelen)
 
 
 def _streekomroep(site_id, naam, regio, *gebied):
@@ -935,6 +943,13 @@ def _lokaal_rijnmond():
         _lokaal24('maassluis24_nl', 'Maassluis24', 'maassluis24.nl', 'maassluis'),
         # Gevonden op 26 december 2026
         _xyto('rotterdammerdagblad_nl', 'Rotterdammer Dagblad', 'rijnmond', 'rotterdam'),
+        # Gevonden op 29 december 2026
+        # Niet te verwarren met Weekblad De Brug van weekblad-debrug.nl in Sint-Michielsgestel (Brabant)
+        _pubble('weekbladdebrug_nl', 'Weekblad De Brug', 'rijnmond', 'https://www.weekbladdebrug.nl/',
+                'hendrik-ido-ambacht', 'zwijndrecht'),
+        # 112-nieuws, met een lijst van de laatste zeven dagen. Het artikelnummer staat in het zoekdeel.
+        _los('flashphoto_nl', 'Flashphoto', 'rijnmond', 'online', 'https://www.flashphoto.nl/',
+             platforms.flashphoto, 'online', 'schiedam', 'vlaardingen', 'maassluis', zoekdeel='id'),
     ]
 
 
@@ -981,6 +996,8 @@ def _lokaal_utrecht():
         # Gevonden op 26 december 2026
         _xyto('dagbladutrecht_nl', 'Dagblad Utrecht', 'utrecht', 'utrecht'),
         _xyto('amersfoortsdagblad_nl', 'Amersfoorts Dagblad', 'utrecht', 'amersfoort'),
+        # Gevonden op 29 december 2026
+        _112nederland('112utrecht_nl', '112Utrecht', 'utrecht', 'https://112utrecht.nl/', 'utrecht', 'amersfoort'),
     ]
 
 
@@ -1060,6 +1077,12 @@ def _lokaal_gelderland():
                 'https://www.nieuwsbladschaapskooi.nl/', 'epe', 'heerde', uitgever='brugmedia', via_artikel=True),
         _xyto('arnhemmerdagblad_nl', 'Arnhemmer Dagblad', 'gelderland', 'arnhem'),
         _xyto('nijmeegsedagblad_nl', 'Nijmeegse Dagblad', 'gelderland', 'nijmegen'),
+        # Gevonden op 29 december 2026
+        _112nederland('gelrenieuws_nl', 'GelreNieuws', 'gelderland', 'https://www.gelrenieuws.nl/',
+                      'arnhem', 'nijmegen', 'ede', 'apeldoorn'),
+        _los('a1mediagroep_nl', 'A1 Mediagroep', 'gelderland', 'lokaal', 'https://www.a1mediagroep.nl/',
+             platforms.a1_mediagroep, 'omroep', 'barneveld', 'nijkerk',
+             met_browser=True, wacht_op=platforms.A1_ITEM),
     ]
 
 
@@ -1090,6 +1113,10 @@ def _lokaal_flevoland():
              platforms.lelystad_112, 'online', 'lelystad'),
         # Gevonden op 26 december 2026
         _xyto('almeredagblad_nl', 'Almere Dagblad', 'flevoland', 'almere'),
+        # Gevonden op 29 december 2026
+        # Dezelfde opbouw als 1Zuid. De lijst staat op de nieuwspagina.
+        _los('1almere_nl', '1Almere', 'flevoland', 'lokaal', 'https://1almere.nl/nieuws',
+             platforms.prepr_blok, 'omroep', 'almere'),
     ]
 
 
@@ -1133,6 +1160,8 @@ def _lokaal_oost():
         _los('lokaaltwente_nl', 'Lokaal Twente', 'oost', 'online', 'https://www.lokaaltwente.nl/',
              platforms.glimlach_twente, 'online', 'dinkelland', 'oldenzaal', 'losser', uitgever='lokaaltwente'),
         _xyto('enschedesdagblad_nl', 'Enschedes Dagblad', 'oost', 'enschede'),
+        # Gevonden op 29 december 2026
+        _112nederland('112_ov_nl', '112 Overijssel', 'oost', 'https://112-ov.nl/', 'zwolle', 'deventer', 'enschede'),
     ]
 
 
@@ -1239,7 +1268,7 @@ def _lokaal_brabant():
              platforms.tilburgers, 'online', 'tilburg'),
         # Gevonden op 26 december 2026
         # Weekbladen van Em. de Jong Media, de uitgever van Goirles Belang en Groeiend Best.
-        # Geen lijst: Oosterhout en Dongen. Gilze & Rijen en De Hilverbode toonden maar een verhaal.
+        # Geen lijst: Oosterhout. Gilze & Rijen toonde maar een verhaal.
         _pubble('stadsnieuws_nl', 'Stadsnieuws Tilburg', 'brabant',
                 'https://www.stadsnieuws.nl/', 'tilburg', concern='emdejong', via_artikel=True),
         _pubble('weekbladwaalwijk_nl', 'Weekblad Waalwijk', 'brabant',
@@ -1277,6 +1306,16 @@ def _lokaal_brabant():
         _xyto('dagbladeindhoven_nl', 'Dagblad Eindhoven', 'brabant', 'eindhoven'),
         _xyto('tilburgsdagblad_nl', 'Tilburgs Dagblad', 'brabant', 'tilburg'),
         _xyto('bredasdagblad_nl', 'Bredas Dagblad', 'brabant', 'breda'),
+        # Gevonden op 29 december 2026
+        _pubble('weekblad_debrug_nl', 'Weekblad De Brug', 'brabant', 'https://www.weekblad-debrug.nl/',
+                'sint-michielsgestel'),
+        _112nederland('112brabant_nl', '112Brabant', 'brabant', 'https://112brabant.nl/',
+                      'eindhoven', 'tilburg', 'breda', 'den-bosch'),
+        # Twee weekbladen van Em. de Jong met een korte lijst: twee of drie verhalen
+        _pubble('hilverbode_nl', 'De Hilverbode', 'brabant', 'https://www.hilverbode.nl/', 'hilvarenbeek',
+                concern='emdejong', via_artikel=True),
+        _pubble('weekbladdongen_nl', 'Weekblad Dongen', 'brabant', 'https://www.weekbladdongen.nl/', 'dongen',
+                concern='emdejong', via_artikel=True),
     ]
 
 
@@ -1305,7 +1344,7 @@ def _lokaal_fryslan():
              'online', 'smallingerland', 'noardeast-fryslan', 'tytsjerksteradiel', 'opsterland',
              'achtkarspelen', 'dantumadiel', id_patroon=r'/nieuws/(\d+)/'),
         # Gevonden op 26 december 2026
-        # RondOm Vandaag: een site met een voorpagina per streek. Sneek toont maar een verhaal.
+        # RondOm Vandaag: een site met een voorpagina per streek. Sneek kwam er op 29 december bij.
         _pubble('rondomvandaag_drachten', 'RondOm Vandaag Drachten', 'fryslan',
                 'https://www.rondomvandaag.nl/drachten', 'smallingerland', uitgever='rondomvandaag'),
         _pubble('rondomvandaag_heerenveen', 'RondOm Vandaag Heerenveen', 'fryslan',
@@ -1315,6 +1354,10 @@ def _lokaal_fryslan():
         _pubble('rondomvandaag_stellingwerven', 'RondOm Vandaag Stellingwerven', 'fryslan',
                 'https://www.rondomvandaag.nl/stellingwerven', 'weststellingwerf', uitgever='rondomvandaag'),
         _xyto('leeuwarderdagblad_nl', 'Leeuwarder Dagblad', 'fryslan', 'leeuwarden'),
+        # Gevonden op 29 december 2026
+        # De lijst van Sneek is kort: een of twee verhalen
+        _pubble('rondomvandaag_sneek', 'RondOm Vandaag Sneek', 'fryslan',
+                'https://www.rondomvandaag.nl/sneek', 'sudwest-fryslan', uitgever='rondomvandaag'),
     ]
 
 
@@ -1477,6 +1520,9 @@ def _bouw():
                  platforms.drents_nieuws, 'online', *DRENTHE, concern='drentsnieuws'),
             _los('assenstad_nl', 'Assen Stad', 'drenthe', 'online', 'https://assenstad.nl/',
                  platforms.drents_nieuws, 'online', 'assen', concern='drentsnieuws'),
+            # Gevonden op 29 december 2026
+            _xyto('assensdagblad_nl', 'Assens Dagblad', 'drenthe', 'assen'),
+            _xyto('emmensdagblad_nl', 'Emmens Dagblad', 'drenthe', 'emmen'),
         ],
         'l1': [
             # hier staat de lijst wel op de voorpagina
@@ -1590,7 +1636,7 @@ CONCERN_NAMEN = {
     'huisaanhuis_veluwe': 'Huis aan Huis Veluwe',
     'zva': 'Zeeuwsch Vlaams Advertentieblad', 'drentsnieuws': 'Drents Nieuws',
     'emdejong': 'Em. de Jong Media', 'dasmedia': 'DAS Mediacentrum', 'xyto': 'Dagbladen van XYTO',
-    'rondomvandaag': 'RondOm Vandaag',
+    'rondomvandaag': 'RondOm Vandaag', '112nederland': '112-sites per provincie',
 }
 
 

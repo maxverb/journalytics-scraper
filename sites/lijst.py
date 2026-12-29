@@ -11,7 +11,7 @@ Wat een vind-functie teruggeeft:
   [(href, kop), ...]
 """
 import re
-from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
 import licht
 from browser import haal_pagina_op, is_wachtpagina
@@ -32,14 +32,23 @@ class NietBinnen(Exception):
     het opnieuw."""
 
 
-def net_adres(pagina_url, href):
+def net_adres(pagina_url, href, zoekdeel=None):
     """Maakt van een (relatief) adres een heel adres zonder zoekdeel, met spaties en
-    leestekens gecodeerd. '/Rotterdam & Regio/brand' wordt '/Rotterdam%20%26%20Regio/brand'."""
+    leestekens gecodeerd. '/Rotterdam & Regio/brand' wordt '/Rotterdam%20%26%20Regio/brand'.
+    `zoekdeel` is het ene stukje van het zoekdeel dat blijft staan, voor een site die het
+    artikelnummer daar heeft: met 'id' wordt '/article.php?id=12&slug=brand' '/article.php?id=12'.
+    Ontbreekt het, dan is het geen artikel en komt er None terug."""
     delen = urlsplit(urljoin(pagina_url, href.strip()))
     if delen.scheme not in ('http', 'https'):
         return None
     pad = quote(unquote(delen.path), safe='/~')
-    return urlunsplit((delen.scheme, delen.netloc, pad, '', ''))
+    zoek = ''
+    if zoekdeel:
+        waarde = parse_qs(delen.query).get(zoekdeel)
+        if not waarde:
+            return None
+        zoek = urlencode({zoekdeel: waarde[0]})
+    return urlunsplit((delen.scheme, delen.netloc, pad, zoek, ''))
 
 
 def _kop(tekst):
@@ -55,7 +64,8 @@ def _koppen_op(soup):
 
 
 def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, sectie=None,
-                 met_browser=False, wacht_op=None, via_artikel=None, te_oud=None, na_lezen=None):
+                 met_browser=False, wacht_op=None, via_artikel=None, te_oud=None, na_lezen=None,
+                 zoekdeel=None):
     """Geeft een scrape()-functie terug.
 
     vind         functie(soup) die het blok leest, zie boven
@@ -76,6 +86,8 @@ def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, se
                  te staan en is de opmaak waarschijnlijk veranderd
     na_lezen     functie(soup, adres) die de opgehaalde startpagina krijgt als de lijst gelukt is;
                  een eigen site geeft zo zijn voorpagina door voor "wat wij missen"
+    zoekdeel     naam van het stukje achter het vraagteken waar het artikelnummer in staat, voor een
+                 site waar elk artikel hetzelfde pad heeft (Flashphoto); dat nummer is dan de sleutel
     """
     uitgever = uitgever or site_id
     id_re = re.compile(id_patroon) if id_patroon else None
@@ -83,13 +95,16 @@ def maak_scraper(site_id, naam, url, vind, *, uitgever=None, id_patroon=None, se
     def artikelen_uit(gevonden, pagina_url):
         uit, gezien = [], set()
         for href, kop in gevonden:
-            adres = net_adres(pagina_url, href or '')
+            adres = net_adres(pagina_url, href or '', zoekdeel)
             titel = _kop(kop)
             if not adres or not titel:
                 continue
             pad = urlsplit(adres).path
             m = id_re.search(pad) if id_re else None
-            sleutel = m.group(1) if m else unquote(pad.rstrip('/').rsplit('/', 1)[-1])
+            if zoekdeel:
+                sleutel = parse_qs(urlsplit(adres).query)[zoekdeel][0]
+            else:
+                sleutel = m.group(1) if m else unquote(pad.rstrip('/').rsplit('/', 1)[-1])
             if not sleutel or sleutel in gezien:
                 continue
             gezien.add(sleutel)
