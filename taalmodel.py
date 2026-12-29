@@ -606,6 +606,7 @@ def rond_af():
     """Stap 3: de oordelen samenvoegen met die van koppelen.py en de lijsten op de site bijwerken."""
     import snel         # hier, want snel.py gebruikt dit bestand
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
+    uitgever_van = {p['site_id']: b['concern'] for b in BRONNEN for p in plekken(b)}
     regels_verslag, beoordeeld, sinds = [], 0, datetime.now(timezone.utc) - timedelta(hours=2)
     stoffen = _stoffen()
     for regio, groepen in stoffen.items():
@@ -620,7 +621,8 @@ def rond_af():
             anders += gewijzigd(neven, uitkomsten[-1])
         if anders:
             opslag.stuur_koppelingen(regio, anders)
-            uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik, gewichten_uit=concurrent)
+            uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik, gewichten_uit=concurrent,
+                                       uitgever_van=uitgever_van)
             opslag.stuur_kansen(regio, uit['kansen'], uit['onderwerpen'], uit['alle'])
         snel.bewaar(regio, [(a, e) for a, e, _ in groepen], uitkomsten)
         voor, na = (Counter(k['oordeel'] for k in lijst) for lijst in (regels, uitkomst))

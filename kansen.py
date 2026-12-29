@@ -13,7 +13,9 @@ Twee stappen:
 
        wortel(bereik van de bron)  x  1 / wortel(plek)
 
-   en dat opgeteld over alle lijsten en alle verhalen van het onderwerp. Daarna:
+   en dat opgeteld over alle lijsten en alle verhalen van het onderwerp. De pagina's van één
+   uitgever tellen daarbij samen als één titel (zie tel_op): een verhaal van het AD op negen
+   gemeentepagina's is één keer nieuws dat breed gelezen wordt, geen negen keer nieuws. Daarna:
 
        x tijdfactor   volle punten tot 36 uur na de eerste keer gezien, daarna 0,8, na 48 uur
                       0,6 en na 60 uur 0,4
@@ -30,8 +32,8 @@ Twee stappen:
      alleen Den Haag en Rotterdam ooit bovenaan komen. De wortel houdt kleine gemeenten in beeld.
    - 1 / wortel(plek): bovenaan wordt meer gelezen, maar echte cijfers zijn er niet. Dit is een
      milde daling: nummer 1 telt dubbel zo zwaar als nummer 4.
-   - Optellen over lijsten: een verhaal dat in drie gemeenten in de lijst staat leeft breed in
-     de regio, voor een regionale omroep het sterkste signaal.
+   - Optellen over lijsten: een verhaal dat in drie gemeenten in de lijst staat leeft breder in
+     de regio. Het sterkste signaal is een tweede uitgever: die koos er zelf voor.
    - Licht en series: in de week van 14 tot en met 21 december 2026 gingen 39 van de 160 zwaarste
      onderwerpen over winkels, horeca, wonen en uitgaan, en stond één serie in 136 lijsten. Ze
      verdwijnen niet, maar drukken het nieuws niet meer van de lijst.
@@ -180,6 +182,28 @@ def lijstpunten(bereik, plek):
     return math.sqrt(max(0.0, bereik)) / math.sqrt(max(1, plek))
 
 
+def tel_op(lijsten):
+    """De punten van een onderwerp, uit (uitgever, punten) per lijst.
+
+    De pagina's van één uitgever tellen samen als één titel met het bereik van die pagina's bij
+    elkaar: wortel(som van de kwadraten). Negen gelijke lijsten van het AD zijn zo drie keer één
+    lijst waard, geen negen keer. Verschillende uitgevers tellen gewoon bij elkaar op."""
+    per_uitgever = {}
+    for uitgever, punten in lijsten:
+        per_uitgever[uitgever] = per_uitgever.get(uitgever, 0.0) + punten ** 2
+    return sum(math.sqrt(p) for p in per_uitgever.values())
+
+
+def _per_uitgever_eerst(lijsten):
+    """De zwaarste lijst van elke uitgever eerst, daarna de rest. Zo blijft een tweede uitgever in
+    beeld, ook als de site maar een paar lijsten toont."""
+    eerst, rest, gehad = [], [], set()
+    for l in sorted(lijsten, key=lambda l: -l['punten']):
+        (rest if l['uitgever'] in gehad else eerst).append(l)
+        gehad.add(l['uitgever'])
+    return eerst + rest
+
+
 def _tijd(tekst):
     try:
         return datetime.strptime(tekst, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
@@ -243,18 +267,21 @@ def bundel(artikelen, gewichten_uit=None):
     return list(groepen.values())
 
 
-def bereken(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
+def bereken(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL, uitgever_van=None):
     """Maakt van de grondstof van de Worker (/ingest/kansstof) de kansenlijst van één regio.
 
     stof    {'bronnen': [...], 'rijen': [...]}
     bereik  per site_id het geschatte bereik (bronnen.py)
+    uitgever_van  per site_id het concern (bronnen.py); een bron die er niet in staat
+            telt als zijn eigen uitgever
     Geeft (lijst van kansen, aantal onderwerpen in de lijsten) terug.
     """
-    uit = bereken_alles(stof, bereik, nu=nu, gewichten_uit=gewichten_uit, aantal=aantal)
+    uit = bereken_alles(stof, bereik, nu=nu, gewichten_uit=gewichten_uit, aantal=aantal,
+                         uitgever_van=uitgever_van)
     return uit['kansen'], uit['onderwerpen']
 
 
-def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
+def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL, uitgever_van=None):
     """Als bereken, met daarnaast álle onderwerpen die nu in de lijsten staan.
 
     Geeft een dict terug:
@@ -265,7 +292,10 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
                    'twijfel' of 'gemist' en `eigen` is ons eigen verhaal als wij het (misschien)
                    hebben. De punten zijn hier zonder tijdfactor en zonder korting bij twijfel:
                    het gaat om wat de regio nu leest, niet om of er nog iets mee te doen valt.
+
+    In beide staat `titels` voor het aantal lijsten en `uitgevers` voor het aantal uitgevers.
     """
+    uitgever_van = uitgever_van or {}
     nu = nu or datetime.now(timezone.utc)
 
     # Welke bronnen tellen mee: niet de sites die nu geen lijst tonen, en geen verouderde lijsten
@@ -292,6 +322,7 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
         })
         a['lijsten'].append({
             'site_id': r['site_id'], 'naam': bronnen[r['site_id']].get('naam') or r['site_id'],
+            'uitgever': uitgever_van.get(r['site_id'], r['site_id']),
             'plek': int(r.get('positie') or 99),
             'punten': lijstpunten(bereik.get(r['site_id'], 1.0), int(r.get('positie') or 99)),
         })
@@ -327,20 +358,23 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
         twijfel = max((a for a in leden if a['oordeel'] == 'twijfel' and a['eigen_url']),
                       key=lambda a: a['score'], default=None)
         kop = leden[0]
-        lijsten = sorted((l for a in leden for l in a['lijsten']), key=lambda l: -l['punten'])
+        lijsten = _per_uitgever_eerst(l for a in leden for l in a['lijsten'])
         sinds = min((a['eerste_gezien'] for a in leden if a['eerste_gezien']), default=None)
         vast = {
             'titel': kop['titel'], 'url': kop['url'], 'premium': kop['premium'],
             'bron': max(kop['lijsten'], key=lambda l: l['punten'])['naam'],
             'sinds': sinds,
             'titels': len({l['site_id'] for l in lijsten}),
+            'uitgevers': len({l['uitgever'] for l in lijsten}),
             'ids': [a['id'] for a in leden][:20],
         }
         eigen_van = gehad if hebben_wij else twijfel
         licht = is_licht(leden)
         landelijk = all(is_landelijk(a) for a in leden)
         alle.append({
-            'punten': round(sum(a['ruw'] for a in leden), 1),
+            # Een serie is in elke gemeente een ander verhaal: dan telt alleen de zwaarste lijst
+            'punten': round(max(l['punten'] for l in lijsten) if serie
+                            else tel_op((l['uitgever'], l['punten']) for l in lijsten), 1),
             **vast,
             'oordeel': 'gehad' if hebben_wij else ('twijfel' if twijfel else 'gemist'),
             'eigen': ({'titel': eigen_van['eigen_titel'], 'url': eigen_van['eigen_url']}
@@ -349,7 +383,10 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
             'lijsten': [{'site_id': l['site_id'], 'naam': l['naam'], 'plek': l['plek']} for l in lijsten[:8]],
             'ook': [{'titel': a['titel'], 'url': a['url'],
                      'bron': max(a['lijsten'], key=lambda l: l['punten'])['naam']} for a in leden[1:4]],
-            # Voor experiment.py; de Worker bewaart deze drie niet bij de onderwerpen
+            # Voor experiment.py; de Worker bewaart deze vier niet bij de onderwerpen. `som` is de
+            # kale optelsum over alle lijsten: het verloop vergelijkt een verhaal met zichzelf, en
+            # met een andere telling zou elke lopende lijn een knik krijgen.
+            'som': round(sum(a['ruw'] for a in leden), 1),
             'licht': licht,
             'landelijk': landelijk,
             'levend': any(l['site_id'] in levend for l in lijsten),
@@ -360,7 +397,8 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL):
         # bij een lokale titel, dan speelt het hier
         if landelijk:
             continue
-        punten = sum(a['punten'] for a in leden) * (TWIJFEL_FACTOR if twijfel else 1.0)
+        punten = (tel_op((l['uitgever'], l['punten'] * a['factor']) for a in leden for l in a['lijsten'])
+                  * (TWIJFEL_FACTOR if twijfel else 1.0))
         if serie:
             punten = (max(l['punten'] * a['factor'] for a in leden for l in a['lijsten'])
                       * (TWIJFEL_FACTOR if twijfel else 1.0))

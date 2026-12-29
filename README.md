@@ -170,9 +170,16 @@ hooguit 400; een regio met zestig bronnen heeft er rond de tweehonderd.
   weinig gebundeld dan twee verschillende op één hoop.
 - *Punten.* Per lijst waarin een verhaal nu staat: wortel van het geschatte bereik van de bron,
   gedeeld door de wortel van de plek. Dat opgeteld over alle lijsten en alle verhalen van het
-  onderwerp. Tot 36 uur na de eerste keer gezien tellen de punten vol, daarna 0,8, na 48 uur
+  onderwerp, waarbij de lijsten van één uitgever samen tellen als één titel (zie *Uitgevers*). Tot 36 uur na de eerste keer gezien tellen de punten vol, daarna 0,8, na 48 uur
   0,6 en na 60 uur 0,4. Bij twijfel of wij het hebben tellen ze half; hebben wij het zeker, dan
   valt het onderwerp van de lijst.
+- *Uitgevers.* Eén verhaal van het AD staat vaak op veel gemeentepagina's. Dat is één keer nieuws
+  dat breed gelezen wordt, geen negen keer nieuws. Lijsten van hetzelfde concern (`concern` in
+  `bronnen.py`; alles van DPG is er één) tellen daarom als één titel met het bereik van die lijsten
+  bij elkaar: negen gelijke lijsten zijn drie keer één lijst waard. Brengt een andere uitgever het
+  onderwerp ook, dan tellen die punten er vol bij. Bij elk onderwerp staat `uitgevers` (het aantal
+  uitgevers) naast `titels` (het aantal lijsten). Het verloop bij Experimenteel gebruikt de kale
+  optelsum, zodat lopende lijnen geen knik krijgen.
 
 - *Landelijk nieuws.* Een onderwerp dat elke titel in een landelijke rubriek heeft staan
   (binnenland, politiek, show) is geen kans. Sport en voetbal blijven wel staan, want daar zit ook
@@ -185,7 +192,8 @@ hooguit 400; een regio met zestig bronnen heeft er rond de tweehonderd.
 - *Series.* Maakt een uitgever hetzelfde verhaal voor drie of meer gemeenten apart ("Stroomnet in
   Epe is rond etenstijd 62 procent drukker"), dan is dat samen één onderwerp met de punten van de
   zwaarste lijst, niet van alle lijsten bij elkaar. "Hebben we" geldt pas als dat bij minstens de
-  helft van de koppen zo is. In Nu en op het bord blijft een serie wel op volle breedte staan.
+  helft van de koppen zo is. In Nu en op de tv ("wat de regio nu leest") telt een serie sinds
+  29 december 2026 op dezelfde manier.
 
 De redenen achter die keuzes staan bovenaan `kansen.py`. Het bereik per bron is een schatting
 (`INWONERS` en `GEWICHT` in `bronnen.py`); wie betere cijfers heeft, past ze daar aan.
