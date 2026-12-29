@@ -156,7 +156,7 @@ CREATE TABLE IF NOT EXISTS eigen_tekst (
   sleutel        TEXT PRIMARY KEY,         -- dezelfde als in eigen_artikelen
   intro          TEXT NOT NULL DEFAULT '',
   trefwoorden    TEXT NOT NULL DEFAULT '', -- gescheiden door ' | '
-  pagina_gelezen INTEGER NOT NULL DEFAULT 0, -- 1: de artikelpagina is gelezen, niet nog eens proberen
+  pagina_gelezen INTEGER NOT NULL DEFAULT 0, -- de versie van de lezer (PAGINA_LEZER) die de artikelpagina las; 0: nog niet gelezen
   bijgewerkt     TEXT NOT NULL
 ) WITHOUT ROWID;
 

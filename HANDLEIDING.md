@@ -360,7 +360,7 @@ Een omroep aansluiten gaat zo:
    geen bron. "Wat wij missen" werkt dan gewoon, er is alleen geen blok van de eigen site. Met
    `"paginas": ["https://..."]` geef je pagina's op die naast de feed altijd gelezen worden. Met `"pauze": 7` wacht de scraper
    zeven seconden tussen twee artikelpagina's van die site (NH Nieuws en AT5), en leest hij er per ronde
-   hooguit vier.
+   hooguit acht.
 2. **De bronnen** in `bronnen.py`, in `_bouw` onder de regio:
    - gemeentepagina's van een dagblad van DPG Media: een lijst met `(slug, naam)` en één regel met
      `_dpg`. De titels staan in `DPG_TITELS`. Bestaat een gemeentenaam twee keer in het land

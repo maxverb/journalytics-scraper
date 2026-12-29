@@ -361,11 +361,15 @@ Waar ze vandaan komen, in deze volgorde:
 2. **De artikelpagina zelf**, voor artikelen waar de feed niets over zegt of als de omroep geen
    feed heeft: de beschrijving die elke nieuwssite voor zoekmachines en sociale media in de pagina
    zet. De Worker zegt welke artikelen nog geen intro hebben; de scraper leest er per site hooguit
-   twaalf per ronde, alleen bij de eigen sites, en elk artikel maar één keer. Weigert de site twee
-   aanvragen achter elkaar, dan stopt het voor die ronde.
+   twaalf per ronde (acht als de site om een pauze vraagt), alleen bij de eigen sites, en elk artikel maar één keer. Weigert de site twee
+   aanvragen achter elkaar, dan stopt het voor die ronde. Staat er geen beschrijving in de pagina, of
+   alleen de kop nog een keer (altijd bij AT5), dan zijn de eerste twee alinea's de intro. Ook artikelen
+   van de afgelopen vijf dagen die al uit de feed zijn komen zo nog aan de beurt.
 
 Dat is voor elk platform hetzelfde, dus een omroep die erbij komt heeft hier niets voor nodig. De
 proefronde laat per omroep zien wat er gevonden wordt.
+
+Komt een intro pas binnen nadat het taalmodel het artikel al bekeek, dan mag het model nog eens kijken.
 
 De Worker bewaart de intro (hooguit 320 tekens) en de trefwoorden in de tabel `eigen_tekst` en
 schrijft alleen wat nieuw of anders is. Het statusscherm toont per omroep hoeveel eigen artikelen

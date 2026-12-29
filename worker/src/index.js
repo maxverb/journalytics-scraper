@@ -1331,6 +1331,11 @@ const INTRO_MAX = 320;                 // tekens van de intro die bewaard worden
 // Iets minder dan een dag: elk artikel dat er nog staat wordt dan één keer per dag bijgewerkt.
 const EIGEN_VERS_UREN = 20;
 const ZONDER_INTRO_MAX = 30;           // hooguit zoveel adressen terug om de intro van op te halen
+const ZONDER_INTRO_DAGEN = 5;          // zo oud mag een artikel zijn dat niet meer in de feed staat
+// Met welke versie van de lezer (eigen.py) een artikelpagina gelezen is. Leest die voortaan meer, hoog
+// dit dan op: pagina's waar niets op te vinden was worden dan nog één keer gelezen. Versie 2
+// (29 december 2026) kent ook het begin van de tekst zelf: AT5 heeft geen beschrijving in de pagina.
+const PAGINA_LEZER = 2;
 
 /** Alle artikelen die de scraper op een eigen site zag staan (niet alleen de meest gelezen).
  *
@@ -1406,7 +1411,7 @@ async function ontvangEigen(env, data) {
   if (teksten.length > 0) {
     // Alleen schrijven wat nieuw of anders is: de feed stuurt elke ronde dezelfde vijftig
     // artikelen, en elke geschreven rij telt mee voor de daggrens van de database. Een lege
-    // waarde overschrijft nooit iets wat er al staat. ?3 is 1 als de scraper de artikelpagina
+    // waarde overschrijft nooit iets wat er al staat. ?3 is PAGINA_LEZER als de scraper de artikelpagina
     // gelezen heeft: dat onthouden we, ook als er niets bruikbaars op stond.
     opdrachten.push(env.DB.prepare(
       `INSERT INTO eigen_tekst (sleutel, intro, trefwoorden, pagina_gelezen, bijgewerkt)
@@ -1422,20 +1427,23 @@ async function ontvangEigen(env, data) {
        WHERE (excluded.intro != '' AND excluded.intro != eigen_tekst.intro)
           OR (excluded.trefwoorden != '' AND excluded.trefwoorden != eigen_tekst.trefwoorden)
           OR excluded.pagina_gelezen > eigen_tekst.pagina_gelezen`,
-    ).bind(JSON.stringify(teksten), ronde, alleenTekst ? 1 : 0));
+    ).bind(JSON.stringify(teksten), ronde, alleenTekst ? PAGINA_LEZER : 0));
   }
   if (opdrachten.length > 0) await env.DB.batch(opdrachten);
   if (alleenTekst) return antwoord({ ok: true, site_id: siteId, opgeslagen: teksten.length, zonder_intro: [] });
 
-  // Welke artikelen van deze ronde hebben nog geen intro, en is hun pagina ook nog niet gelezen?
-  // De nieuwste eerst: die staan nu in de lijsten van de concurrenten.
+  // Welke artikelen hebben nog geen intro, en is hun pagina ook nog niet gelezen? Die van deze ronde,
+  // en wat pas uit de feed verdween: dat vergelijken we nog dagen. De nieuwste eerst: die staan nu in
+  // de lijsten van de concurrenten. snel.py (met `nummers`) kijkt alleen naar wat hij zelf stuurde.
   const zonder = await env.DB.prepare(
     `SELECT e.url, e.titel, substr(e.sleutel, ?3) AS publisher_id
      FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
-     WHERE e.site_id = ?1 AND e.sleutel IN (SELECT value FROM json_each(?2))
-       AND (t.sleutel IS NULL OR (t.intro = '' AND t.pagina_gelezen = 0))
+     WHERE e.site_id = ?1 AND (e.sleutel IN (SELECT value FROM json_each(?2))
+         OR e.id IN (SELECT id FROM eigen_artikelen WHERE regio = ?4 AND laatste_gezien >= ?5))
+       AND (t.sleutel IS NULL OR (t.intro = '' AND t.pagina_gelezen < ${PAGINA_LEZER}))
      ORDER BY COALESCE(e.publicatie_tijd, e.eerste_gezien) DESC LIMIT ${ZONDER_INTRO_MAX}`,
-  ).bind(siteId, JSON.stringify(rijen.map((r) => r.sleutel)), siteId.length + 2).all();
+  ).bind(siteId, JSON.stringify(rijen.map((r) => r.sleutel)), siteId.length + 2, regio,
+    data.nummers === true ? '9999' : dagenGeleden(ZONDER_INTRO_DAGEN)).all();
   // snel.py wil weten welk nummer onze nieuwe artikelen kregen
   const nummers = data.nummers !== true ? undefined : (await env.DB.prepare(
     'SELECT id, url FROM eigen_artikelen WHERE sleutel IN (SELECT value FROM json_each(?1))',
@@ -1463,9 +1471,11 @@ async function koppelstof(env, url) {
        LIMIT 3000`;
   const [concurrent, eigen, neven] = await db.batch([
     db.prepare(verhalen(`s.soort NOT IN ${GEEN_CONCURRENT}`)).bind(regio, urenGeleden(KOPPEL_UREN)),
-    // De intro en de trefwoorden gaan mee: de koppelaar gebruikt ze als extra bewijs
+    // De intro en de trefwoorden gaan mee: de koppelaar gebruikt ze als extra bewijs. `intro_op` is er
+    // alleen als de intro van de artikelpagina komt: het taalmodel zag het artikel dan soms eerst zonder
     db.prepare(
-      `SELECT e.id, e.site_id, e.titel, e.url, e.sectie, e.publicatie_tijd, e.eerste_gezien, t.intro, t.trefwoorden
+      `SELECT e.id, e.site_id, e.titel, e.url, e.sectie, e.publicatie_tijd, e.eerste_gezien, t.intro, t.trefwoorden,
+              CASE WHEN t.intro != '' AND t.pagina_gelezen = ${PAGINA_LEZER} THEN t.bijgewerkt END AS intro_op
        FROM eigen_artikelen e LEFT JOIN eigen_tekst t ON t.sleutel = e.sleutel
        WHERE e.regio = ?1 AND e.laatste_gezien >= ?2
        ORDER BY e.laatste_gezien DESC LIMIT 6000`,
