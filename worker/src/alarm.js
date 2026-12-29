@@ -13,11 +13,11 @@ import { inNachtpauze, nederlandseTijd, PAUZE_TOT_UUR } from './klok.js';
 const MINUUT = 60000;
 const UUR = 3600000;
 
-// Overdag hoort er elk uur een ronde te zijn en 's avonds om de twee uur. De bewaker haalt een
+// Buiten de nachtpauze hoort er elk uur een ronde te zijn. De bewaker haalt een
 // gemiste ronde zelf in, uiterlijk als de vorige 130 minuten geleden is; pas als ook dat niets
 // oplevert is het een storing.
 export const STIL_MINUTEN = 165;
-// De eerste ronde van de dag start om 06:00. Tot dan telt de stilte van de nacht niet mee.
+// De eerste gewone ronde van de dag start om 06:00. Tot dan telt de stilte van de nacht niet mee.
 const OCHTEND_SPELING_MINUTEN = 70;
 // Een ronde zegt alleen iets over nu als hij kort geleden liep
 const VERS_UREN = 6;
@@ -120,14 +120,13 @@ export function problemen(stand, nu) {
       lijst.push({
         sleutel: 'stil',
         kop: laatste ? `Geen ronde sinds ${tijdTekst(laatste, nu)}` : 'Er is nog geen ronde binnengekomen',
-        tekst: `Overdag hoort er elk uur een ronde te zijn, 's avonds om de twee uur, en een gemiste ronde haalt de bewaker zelf in. Dat is nu niet gelukt.${oorzaak}`,
+        tekst: `Er hoort elk uur een ronde te zijn, en een gemiste ronde haalt de bewaker zelf in. Dat is nu niet gelukt.${oorzaak}`,
       });
     }
   }
 
   // 2. GitHub weigert het starten. Eén keer kan toeval zijn; een geweigerde sleutel niet.
-  //    Niet in de nachtpauze: dan probeert de bewaker niets, dus wat er over het starten staat
-  //    is van gisteravond. Is de sleutel intussen hersteld, dan blijkt dat pas om 06:00.
+  //    Niet in de nachtpauze: een gemiste lichte ronde is het wakker maken niet waard.
   if (!inNachtpauze(nu) && stand.startIngesteld && start && start.gelukt === false
       && ((start.reeks ?? 0) >= 2 || /\b40[134]\b/.test(String(start.fout ?? '')))) {
     const gelukt = start.laatst_gelukt ? Date.parse(start.laatst_gelukt) : null;

@@ -16,21 +16,21 @@ Alles draait op gratis diensten. **Aanzetten: zie [HANDLEIDING.md](HANDLEIDING.m
 
 | Onderdeel | Waar | Wat het doet |
 |---|---|---|
-| Scraper | GitHub Actions, zestien rondes per dag | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
+| Scraper | GitHub Actions, elk uur een ronde | Haalt de pagina's op (zonder browser waar dat kan) en leest de lijsten |
 | Worker | Cloudflare | Ontvangt de lijsten, levert ze aan de site, cachet de antwoorden |
 | Database | Cloudflare D1 | Bewaart 30 dagen, wordt elke nacht opgeschoond |
 | Site | Vercel, journalytics.nl | Staat in de repo `journalytics-frontend`; leest uit de Worker na inloggen |
 
-**Ritme: drie niveaus.** De scraper draait elk uur van 06:00 tot en met 18:00 en
-daarna om 20:00, 22:00 en 00:00, Nederlandse tijd: zestien rondes per dag. Tussen de ronde van middernacht en 06:00 is het
-nachtpauze. Elke ronde neemt de snelle bronnen en vult de rest van zijn tijd met de andere, te
+**Ritme: drie niveaus.** De scraper draait elk uur, dag en nacht. Tussen de ronde van
+middernacht en 06:00, Nederlandse tijd, is het nachtpauze: een ronde haalt dan alleen de snelle
+bronnen op en slaat onze eigen artikelen, het koppelen, de kansen en het taalmodel over. Elke andere ronde neemt de snelle bronnen en vult de rest van zijn tijd met de andere, te
 beginnen bij wat het langst wacht:
 
 | Niveau | Bronnen | Hoe vaak |
 |---|---|---|
-| `2u` snel | 44: de veertien eigen sites, 29 dagbladpagina's waarvan de lijst het vaakst verandert (onder andere Rotterdam, Den Haag, Utrecht, Nijmegen, Zwolle, Enschede, Eindhoven, Tilburg, Breda, Haarlem en Amsterdam van Het Parool; zie `SNEL`) en de WOS | elke ronde |
-| `8u` midden | 192: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
-| `24u` langzaam | 391: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `2u` snel | 81: de veertien eigen sites, 29 dagbladpagina's waarvan de lijst het vaakst verandert (onder andere Rotterdam, Den Haag, Utrecht, Nijmegen, Zwolle, Enschede, Eindhoven, Tilburg, Breda, Haarlem en Amsterdam van Het Parool; zie `SNEL`) en de WOS, en van West en Rijnmond ook de 37 bronnen die elders op midden zouden staan (`VAAKST`) | elke ronde |
+| `8u` midden | 157: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
+| `24u` langzaam | 446: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
@@ -45,13 +45,12 @@ Het middelste niveau gaat hooguit om de vier uur mee (`MIN_WACHT`), ook als er t
 één uitzondering: om 08:00 gaat het altijd mee, zodat de lijsten vers zijn voor de
 ochtendvergadering (`OCHTEND_UUR`). Dat is om 6, 8, 12, 16, 20 en 0 uur. Voor de kranten van
 Mediahuis blijft het hooguit eens per vijfenhalf uur. Een extra ronde op een oneven uur bestaat dus
-vooral uit de snelle bronnen: op 25 december 2026 kostte zo'n ronde ongeveer 1.100 geschreven rijen
-en 71.000 gelezen rijen. De vuistregel is: vier of meer nieuwe verhalen per dag is
+vooral uit de snelle bronnen: op 28 december 2026, met 44 snelle bronnen, kostte zo'n ronde 650 tot
+1.200 geschreven rijen en ongeveer 96.000 gelezen rijen, bijna allemaal voor het koppelen. De vuistregel is: vier of meer nieuwe verhalen per dag is
 snel, anderhalf tot vier is midden, minder is langzaam. Zes pagina's (Alphen, Westland, Veenendaal,
 Woerden, Almelo en Deventer) en WOS gingen naar snel, AD Leiden naar midden, tien online titels
 (`WISSELEND`) van langzaam naar midden, drie lokale omroepen naar langzaam, en Den Haag Centraal
-gaat één keer per dag mee (`DAGELIJKS`). In de tabel hierboven staan de aantallen van vóór die
-wijziging.
+gaat één keer per dag mee (`DAGELIJKS`).
 
 Welke AD-pagina's snel of traag zijn volgt uit het archief. Op 10 en 11 december 2026 kregen
 Delft en Gouda ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam;
@@ -67,7 +66,8 @@ via de GitHub-API. Wanneer het tijd is staat in `worker/src/klok.js`: op de uren
 later in dat uur als de ronde gemist is, en altijd buiten de nachtpauze als de vorige ronde 130
 minuten of langer geleden is. Daarvoor is het secret `START_TOKEN` nodig; zie `HANDLEIDING.md`. Het schema in
 `scrapen.yml` blijft als reserve staan; een run daaruit slaat over zolang de laatste ronde minder
-dan 135 minuten geleden is (`JL_RESERVE_MINUTEN`) en in de nachtpauze (`klok.py`).
+dan 135 minuten geleden is (`JL_RESERVE_MINUTEN`) en in de nachtpauze (`klok.py`). 's Nachts wordt een gemiste ronde niet later ingehaald dan in de eerste veertig
+minuten van hetzelfde uur.
 
 **Uitzetten per uitgever.** Elke bron heeft een `concern` (DPG Media, Mediahuis, de keten van een
 weekblad, of de bron zelf). De variabele `JL_UIT` van de repo zet alle bronnen van een concern in
@@ -479,8 +479,8 @@ controlegetal. Dat programma start vóór de sleutels van de Worker in beeld kom
 Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het opnieuw. Duurt dat een
 halve dag, dan komt er een melding van het alarm.
 
-Het model volgt alleen op de rondes van de even uren (`_overslaan` in `taalmodel.py`), niet op de extra
-rondes overdag. Elke keer kost ongeveer 130.000 gelezen rijen; bij zestien rondes per dag zou het totaal
+Het model volgt alleen op de rondes van de even uren (`_overslaan` in `taalmodel.py`), niet op de andere
+rondes. Elke keer kost ongeveer 130.000 gelezen rijen; na elke ronde zou het totaal
 te dicht bij de vijf miljoen komen. Op de oneven uren gelden de regels en wat het model al beoordeelde.
 
 `JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
