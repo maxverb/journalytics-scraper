@@ -576,3 +576,35 @@ def xyto_dagblad(soup):
         if _tekst(a) and '/' in pad and pad.split('/')[0] not in XYTO_GEDEELD:
             uit.append(('/' + pad, _tekst(a)))
     return uit
+
+
+# ── Losse sites, gevonden in de zoekronde van 29 december 2026 ──
+
+def nederland_112_artikelen(soup, hoogstens=3):
+    """De eerste artikelen op de voorpagina van GelreNieuws, 112Brabant, 112Utrecht en 112 Overijssel.
+    Het adres begint met jaar en maand, soms met de dag en 'video' erbij: /2026/12/29/video/kop-van-het-artikel/"""
+    adressen = [a['href'] for a in
+                soup.find_all('a', href=re.compile(r'/20\d\d/\d\d/(?:\d\d/)?(?:video/)?[^/?#]*-[^/?#]*/?$'))]
+    return list(dict.fromkeys(adressen))[:hoogstens]
+
+
+def flashphoto(soup):
+    """Flashphoto: "Meest gelezen in de laatste 7 dagen". Het blok "Lokaal nieuws" ernaast heeft dezelfde
+    opmaak, dus het kopje telt. Voor de kop staat het nummer."""
+    for blok in soup.select('div.fp-side-widget'):
+        if _tekst(blok.select_one('.fp-side-widget-header')).lower().startswith('meest gelezen'):
+            return [(a['href'], re.sub(r'^\d+\.\s*', '', _tekst(a.select_one('.fp-more-city-news-title'))))
+                    for a in blok.select('a.fp-more-city-news-item[href]')]
+    return None
+
+
+A1_ITEM = '[data-widget-type="most_read"] a.nn2-widget-list-item[href]'
+
+
+def a1_mediagroep(soup):
+    """A1 Mediagroep (Barneveld, Nijkerk): "Meest gelezen" in de zijbalk, met drie verhalen van de
+    laatste zeven dagen. De site zet het blok er pas met JavaScript neer."""
+    for blok in soup.select('div.sidebar-content-block'):
+        if _kopje(blok, ['h3']) is not None:
+            return [(a['href'], _tekst(a.strong)) for a in blok.select('a.nn2-widget-list-item[href]')]
+    return None

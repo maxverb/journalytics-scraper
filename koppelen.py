@@ -482,7 +482,7 @@ def _adreswoorden(url):
     stukken = [s for s in pad.split('/') if s]
     if not stukken:
         return ''
-    laatste = _ADRES_ID.sub('', stukken[-1])
+    laatste = _ADRES_ID.sub('', re.sub(r'\.html?$', '', stukken[-1]))
     return laatste.replace('-', ' ') if '-' in laatste else ''
 
 
