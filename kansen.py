@@ -383,7 +383,8 @@ def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL, uitg
             'lijsten': [{'site_id': l['site_id'], 'naam': l['naam'], 'plek': l['plek']} for l in lijsten[:8]],
             'ook': [{'titel': a['titel'], 'url': a['url'],
                      'bron': max(a['lijsten'], key=lambda l: l['punten'])['naam']} for a in leden[1:4]],
-            # Voor experiment.py; de Worker bewaart deze vier niet bij de onderwerpen. `som` is de
+            # Voor experiment.py; bij de onderwerpen bewaart de Worker alleen `licht` en `landelijk`,
+            # voor "Sinds je vorige dienst" op de site. `som` is de
             # kale optelsum over alle lijsten: het verloop vergelijkt een verhaal met zichzelf, en
             # met een andere telling zou elke lopende lijn een knik krijgen.
             'som': round(sum(a['ruw'] for a in leden), 1),

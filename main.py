@@ -242,6 +242,11 @@ def _kansen():
     """Rekent per regio de kansenlijst uit (kansen.py) en stuurt hem naar de Worker."""
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
     uitgever_van = {p['site_id']: b['concern'] for b in BRONNEN for p in plekken(b)}
+    bronnen_van = {}
+    for b in BRONNEN:
+        for p in plekken(b):
+            bronnen_van.setdefault(p['regio'], {})[p['site_id']] = {
+                'bereik': p['bereik'], 'uitgever': b['concern']}
     onderwerpen_van = {}
     for regio in REGIOS:
         try:
@@ -249,7 +254,7 @@ def _kansen():
                                        gewichten_uit=_recent.get(regio), uitgever_van=uitgever_van)
             lijst, onderwerpen = uit['kansen'], uit['onderwerpen']
             bij_collega = _collega(regio, uit)
-            opslag.stuur_kansen(regio, lijst, onderwerpen, uit['alle'])
+            opslag.stuur_kansen(regio, lijst, onderwerpen, uit['alle'], bronnen_van.get(regio))
             onderwerpen_van[regio] = uit['alle']
             # Alleen aantallen: het logboek van een ronde is in een openbare repo voor iedereen te
             # lezen, en welk verhaal een redactie mist hoort daar niet in.
