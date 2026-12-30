@@ -166,20 +166,23 @@ def main():
                     u = {'naam': naam, 'stand': 'FOUT', 'fout': f'{type(e).__name__} {str(e)[:100]}'}
                 with slot:
                     alles.append(u)
+                    toon(u)
                     json.dump(alles, open('verken.json', 'w'), ensure_ascii=False, indent=1)
                 time.sleep(1)
     with ThreadPoolExecutor(5) as p:
         list(p.map(werk, groepen.values()))
-    for d in (NETWERK if deel == 0 else []):
+    for d in []:
         r, _ = start(d)
         if r is not None:
             s = BeautifulSoup(r.content, 'html.parser')
             print('NETWERK', d, sorted({urlsplit(a['href']).netloc for a in s.find_all('a', href=True) if a['href'].startswith('http')})[:60])
     json.dump(alles, open('verken.json', 'w'), ensure_ascii=False, indent=1)
-    for u in sorted(alles, key=lambda u: (u.get('stand', ''), u['naam'])):
-        print(f"{u.get('stand')}|{u['naam']}|{u.get('url', '')}|{u.get('code', '')}|{u.get('titel', '')}|feed={u.get('feed')}|art={u.get('artikelen', '')}|{u.get('hoe', '')}|{u.get('kop', '')}|{u.get('blok', '')}|{u.get('koppen', '')}{u.get('fout', '')}")
-        for k, a in u.get('items', []):
-            print(f'      - {k} | {a}')
+
+
+def toon(u):
+    r = [f"{u.get('stand')}|{u['naam']}|{u.get('url', '')}|{u.get('code', '')}|{u.get('titel', '')}|feed={u.get('feed')}|art={u.get('artikelen', '')}|{u.get('hoe', '')}|{u.get('kop', '')}|{u.get('blok', '')}|{u.get('koppen', '')}{u.get('fout', '')}"]
+    r += [f'      - {k} | {a}' for k, a in u.get('items', [])]
+    print('\n'.join(r), flush=True)
 
 
 main()

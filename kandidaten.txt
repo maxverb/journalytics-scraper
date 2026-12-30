@@ -1,186 +1,24 @@
 De Nieuwkoper|denieuwkoper.nl
-Alphens Nieuwsblad|alphensnieuwsblad.nl
-RTV Hollandsmidden|rtvhollandsmidden.nl hollandsmidden.nl
-0172 Sport|0172sport.nl
-112 Alphen|112alphenaandenrijn.nl 112alphen.nl
-Alphen.cc|alphen.cc
-De Leidenaar|deleidenaar.nl
-Leids Nieuws|leidsnieuws.nl leidennieuws.nl
 Unity NU / Centraal+|unity.nu centraalplus.nl
-Studio Kaag en Braassem|studiokaagenbraassem.nl studiokenb.nl
-Voorschotense Krant|voorschotensekrant.nl
-Wassenaarders|wassenaarders.nl
-Groot Voorschoten|grootvoorschoten.nl
-Westland Report|westlandreport.nl
-Hagazine|hagazine.nl
-Leidschendam-Voorburg TV|leidschendam-voorburg.tv
 Den Haag.nu|denhaag.nu
-De Rijswijksche Courant|rijswijkschecourant.nl derijswijkschecourant.nl
-Groot Rijswijk|grootrijswijk.nl
-Groot Westland|grootwestland.nl
-Haagsallerlei|haagsallerlei.nl
-De Haagse Tijden|dehaagsetijden.nl haagsetijden.nl
-Het Hele Westland|hethelewestland.nl
-Poeldijk Nieuws|poeldijknieuws.nl
 Infothuis Den Haag|infothuis.tv
-Rijswijk.TV|rijswijk.tv
-Pijnacker Nootdorp TV|pijnackernootdorp.tv
-Natuurlijk Pijnacker-Nootdorp|natuurlijkpijnackernootdorp.nl
-De Delftsche Courant|dedelftschecourant.nl delftschecourant.nl
-Delftse Post|delftsepost.nl
-Delta (TU Delft)|delta.tudelft.nl
-De Schakel Midden-Delfland|schakelmiddendelfland.nl deschakelmiddendelfland.nl schakelmaassluis.nl
 Hart van Lansingerland|hartvanlansingerland.nl
-112 Lansingerland|112lansingerland.nu
-RTV Lansingerland|rtvlansingerland.nl
-De Teyding|deteyding.nl
-BlikOp Noordwijkerhout|blikopnoordwijkerhout.nl
-Noordwijkerhout Weekblad|noordwijkerhoutsweekblad.nl noordwijkerhoutweekblad.nl
-Alles over Katwijk|allesoverkatwijk.nl
-Kattuk.nl|kattuk.nl
 Bollenstreek.nl|bollenstreek.nl
-Hillegom Online|hillegomonline.nl
-112 Noordwijk|112noordwijk.nl
-De Katwijksche Post|katwijkschepost.nl dekatwijksepost.nl katwijksepost.nl
-De Rijnsburger|derijnsburger.nl
-Gouwe IJssel Nieuws|gouweijsselnieuws.nl
-Gouwe Koerier|gouwekoerier.nl
-RTV Bodegraven|rtvbodegraven.nl
 Rebo Nieuws|rebonieuws.nl
-Gouda FM|goudafm.nl
-Hart van Zuidplas|hartvanzuidplas.nl
-Hart van Waddinxveen|hartvanwaddinxveen.nl
-Ons Waddinxveen|onswaddinxveen.nl
-InWaddinxveen|inwaddinxveen.nl
-Je Bent Nieuwerkerker|jebentnieuwerkerker.nl
-RTW FM|rtwfm.nl
 Hart van Holland (krant)|hartvanhollandkrant.nl weekbladhartvanholland.nl hartvanhollandonline.nl
-112 Gouda|112gouda.nl
-Zuidplas Nieuws|zuidplasnieuws.nl zuidplas.nu
-De Gouda|degouda.nl
-Omroep Zuidplas|omroepzuidplas.nl
-Drechtsteden Vandaag|drechtstedenvandaag.nl
-ZHZ Actueel|zhzactueel.nl
-Drechtsteden Nieuws|drechtstedennieuws.nl
 Hallo Dordrecht|hallodordrecht.nl
-078.nu|078.nu 078vandaag.nl
-Puur Papendrecht|puurpapendrecht.nl
-De Kombinatie|dekombinatie.nl dekombinatie-online.nl
-Exxact Barendrecht|exxactbarendrecht.nl exxact.nl
-ATOS RTV|atosrtv.nl
-Merwe Radio|merweradio.nl
-Dordt Centraal|dordtcentraal.nl
 Klokradio|klokradio.nl
-Rond de Linge|ronddelinge.nl
-Ik hou van Gorinchem|ikhouvangorinchem.nl
-Gorinchem nieuws|gorinchemnieuws.nl gorcumnieuws.nl
-Merwestreek|merwestreek.nl
-RegioVoorneaanZee|regiovoorneaanzee.nl
-Voorne-Putten Nieuws|voorneputtennieuws.nl voorne-puttennieuws.nl vpnieuws.nl
-Smart RTV|smartrtv.nl
 Hellevoetsluis in Beeld|hellevoetsluisinbeeld.nl
-Fijn Je Te Zien|fijnjetezien.nl
-Nieuws Voorne|nieuwsvoorne.nl
-De Botlek|debotlek.nl
-Voorne-Putten Actueel|voorneputtenactueel.nl
-Spijkenisse Nieuws|spijkenissenieuws.nl nissewaardnieuws.nl
-GO Nieuws|gonieuws.nl go-nieuws.nl
-iGO|igo.nl igoeree.nl
 Flakkee Nieuws|flakkeenieuws.nl
-RTV Slogo|rtvslogo.nl
-Stadsweb|stadsweb.nl
-Hoeksche Waard Onderweg|hoekschewaardonderweg.nl
-Strijen Info|strijen.info
-'s-Gravendeel Nieuws|sgravendeelnieuws.nl s-gravendeelnieuws.nl
-Hoeksche Waard Nieuws|hoekschewaardnieuws.nl
-De Ster Online|desteronline.nl
 Capelle Nieuws|capellenieuws.nl
-Capels Dagblad|capelsdagblad.nl capelledagblad.nl
-Krimpens Dagblad|krimpensdagblad.nl
-Dordts Dagblad|dordtsdagblad.nl dordrechtsdagblad.nl
-Zwijndrechts Dagblad|zwijndrechtsdagblad.nl
-Hoekschewaards Dagblad|hoekschewaardsdagblad.nl
-Nissewaards Dagblad|nissewaardsdagblad.nl spijkenissersdagblad.nl
-Schiedams Dagblad|schiedamsdagblad.nl
 Vlaardings Dagblad|vlaardingsdagblad.nl
-Leids Dagblad|leidsedagblad.nl leidsdagblad.nl leidendagblad.nl
-Delfts Dagblad|delftsdagblad.nl
-Alphens Dagblad|alphensdagblad.nl
-Westlands Dagblad|westlandsdagblad.nl
-Lansingerlands Dagblad|lansingerlandsdagblad.nl
-Katwijks Dagblad|katwijksdagblad.nl
-Waddinxveens Dagblad|waddinxveensdagblad.nl
 Gorinchems Dagblad|gorinchemsdagblad.nl
-Dordrecht24|dordrecht24.nl
-Rotterdam24|rotterdam24.nl
-Capelle24|capelle24.nl
-Westland24|westland24.nl
-Rijswijk24|rijswijk24.nl
-Spijkenisse24|spijkenisse24.nl
-Delft24|delft24.nl
 RTV Albrandswaard|rtvalbrandswaard.nl
-RTV Vlaardingen|omroepvlaardingen.nl
-Groot Vlaardingen|grootvlaardingen.nl
-De Vlaardinger|devlaardinger.nl
-De Schiedammer Online|deschiedammeronline.nl schiedammeronline.nl
-Het Nieuwe Stadsblad|hetnieuwestadsblad.nl nieuwestadsblad.nl
-Maassluise Courant|maassluisecourant.nl
-Schiedams Nieuws|schiedamsnieuws.nl
 Ontdek Schiedam|ontdekschiedam.nu ontdekschiedam.nl
-112 Schiedam|112schiedam.nl
-112 Maassluis|112maassluis.nl
-112 Rotterdam|112rotterdam.nl
-112 Rijnmond|112rijnmond.nl 112-rijnmond.nl
-112 Waterweg|112waterweg.nl
-112 Zuid-Holland|112zuidholland.nl 112-zuidholland.nl
-112 Haaglanden|112haaglanden.nl 112denhaag.nl
 112 Hollands Midden|112hollandsmidden.nl
-112 Ridderkerk|112ridderkerk.nl
-Rijnmond Veilig|rijnmondveilig.nl
-Nesselande Nieuws|nesselandenieuws.nl nesselande.info
-Vers Beton|versbeton.nl
-010 Magazine|010magazine.nl
-Laaglandse Courant|laaglandsecourant.nl
-IJsselmonde Nieuws|ijsselmondenieuws.nl
 Nieuws Top 010|nieuwstop010.nl top010.nl
-Gers! Magazine|gersmagazine.com gersmagazine.nl
-De Oud-Rotterdammer|deoudrotterdammer.nl
-Erasmus Magazine|erasmusmagazine.nl
-Profielen (HR)|profielen.hr.nl
-Rozenburg Actueel|rozenburgactueel.nl
-In Hoek van Holland|inhoekvanholland.nl hoekvanhollandnieuws.nl
-Media TV|mediatv.nl
 Blik op Nieuws Zuid-Holland|blikopnieuws.nl
-WijZuidHolland|wijzuidholland.nl
-Regio Online|regioonline.nl regio-online.nl
-Nieuws op Beeld|nieuwsopbeeld.nl
-Midland FM|midlandfm.nl
-Mare|mareonline.nl
-Bezuidenhout|bezuidenhout.nl
-Scheveningen Nieuws|scheveningennieuws.nl scheveningen.nu
 Loosduinse Krant|loosduinsekrant.nl loosduinen.nu
-Leidschenveen-Ypenburg|leidschenveen-ypenburg.nl
-Weekblad Waddinxveen|weekbladvoorwaddinxveen.nl
-De Wassenaarse Krant|dewassenaarsekrant.nl
-Kontakt Klaroen|hetkontakt.nl/klaroen
-Indebuurt Westland|indebuurt.nl/westland
-Indebuurt Hoeksche Waard|indebuurt.nl/hoekschewaard
-Indebuurt Alphen|indebuurt.nl/alphenaandenrijn
-Indebuurt Spijkenisse|indebuurt.nl/spijkenisse
-Kontakt Molenlanden|hetkontakt.nl/molenlanden
-Kontakt Gorinchem|hetkontakt.nl/gorinchem
-Kontakt Hoeksche Waard|hetkontakt.nl/hoekschewaard
-Kontakt Schoonhoven|hetkontakt.nl/schoonhoven
-Rodi Leiden|rodi.nl/leiden
-Rodi Delft|rodi.nl/delft
-Rodi Bollenstreek|rodi.nl/bollenstreek
-Rodi Zoetermeer|rodi.nl/zoetermeer
-Rodi Rotterdam|rodi.nl/rotterdam
-Rodi Leidschendam|rodi.nl/leidschendam-voorburg
-Rodi Pijnacker|rodi.nl/pijnacker-nootdorp
-Rodi Leidschenveen-Ypenburg|rodi.nl/leidschenveen-ypenburg
-Rodi Nissewaard|rodi.nl/nissewaard
-LINQ Media Nissewaard|linqmedia.nl/nissewaard linqmedia.nl
 Nieuws.nl Zoetermeer|zoetermeer.nieuws.nl
 Nieuws.nl Gouda|gouda.nieuws.nl
 Nieuws.nl Leiden|leiden.nieuws.nl
@@ -197,3 +35,36 @@ Nieuws.nl Waddinxveen|waddinxveen.nieuws.nl
 Nieuws.nl Den Haag|denhaag.nieuws.nl
 Nieuws.nl Delft|delft.nieuws.nl
 Nieuws.nl Westland|westland.nieuws.nl
+Hart van Holland|hartvanholland.nl
+Hart van Nieuwerkerk|hartvannieuwerkerk.nl
+Hart van Bodegraven|hartvanbodegraven.nl
+Hart van Gouda|hartvangouda.nl
+Hart van Alphen|hartvanalphen.nl
+Hart van Krimpen|hartvankrimpen.nl
+Groot Leiden|grootleiden.nl
+Groot Katwijk|grootkatwijk.nl
+Groot Wassenaar|grootwassenaar.nl
+Groot Rotterdam|grootrotterdam.nl
+Groot Hoeksche Waard|groothoekschewaard.nl
+Groot Capelle|grootcapelle.nl
+112 Dordrecht|112dordrecht.nl
+112 Vlaardingen|112vlaardingen.nl
+112 Barendrecht|112barendrecht.nl
+112 Capelle|112capelle.nl 112capelleaandenijssel.nl
+112 Spijkenisse|112spijkenisse.nl
+112 Den Haag|112denhaag.nl
+112 Leiden|112leiden.nl
+112 Delft|112delft.nl
+112 Zoetermeer|112zoetermeer.nl
+112 Westland|112westland.nl
+112 Zwijndrecht|112zwijndrecht.nl
+112 Hoeksche Waard|112hoekschewaard.nl
+112 Gorinchem|112gorinchem.nl
+De Hoeksche Waard (krant)|dehoekschewaard.nl
+Krimpen Nieuws|krimpennieuws.nl krimpen.nieuws.nl
+Alphen Nieuws|alphennieuws.nl
+Delft Nieuws|delftnieuws.nl
+Sliedrechts Dagblad|sliedrechtsdagblad.nl
+Leiderdorps Nieuws|leiderdorpnieuws.nl
+De Bollenstreker|debollenstreker.nl
+Bollenstreek Nieuws|bollenstreeknieuws.nl
