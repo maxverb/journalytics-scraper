@@ -608,3 +608,13 @@ def a1_mediagroep(soup):
         if _kopje(blok, ['h3']) is not None:
             return [(a['href'], _tekst(a.strong)) for a in blok.select('a.nn2-widget-list-item[href]')]
     return None
+
+
+# ── Losse sites, gevonden in de zoekronde van 30 december 2026 ──
+
+def regio_voorne_aan_zee(soup):
+    """RegioVoorneaanZee: "Meest gelezen" in de zijbalk van de voorpagina."""
+    lijst = soup.select_one('ol.rk-sidebar-popular')
+    if lijst is None:
+        return None
+    return [(a['href'], _tekst(a)) for a in lijst.select('a[href]')]

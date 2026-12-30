@@ -37,7 +37,12 @@ Niet opgenomen, met reden:
   Gelderland  Barneveldse Krant (geen artikelen met een nummer op de voorpagina), Hoog en Laag
               (de site weigert met een controlepagina), Regiobode, Zevenaar Post, Westervoort
               Post en Hét Gemeentenieuws (geen lijst).
-  112Press    zo'n dertig sites (112Drenthe, 112Amersfoort en andere). De lijst telt over weken: op
+  Zuid-Holland  bij de derde ronde op 30 december 2026 (ruim 230 adressen). Geen lijst: onder andere
+              Voorschotense Krant, Wassenaarders, Westland Report, Rebo Nieuws, Gouwe IJssel Nieuws,
+              Studio Kaag en Braassem, RTV Hollands Midden, De Teyding, Drechtsteden Vandaag, ZHZ
+              Actueel, DordtCentraal, De Ster en Vers Beton. Wel een blok maar leeg: Groot
+              Voorschoten, De Leidenaar en Noordwijkerhouts Weekblad.
+  112Press    zo'n dertig sites (112Rotterdam, 112Schiedam, 112Ridderkerk, 112Drenthe en andere). De lijst telt over weken: op
               26 december 2026 stond bij twee ervan een verhaal van 29 november bovenaan.
   Haarlem Updates  de balk "populair" toont willekeurige verhalen van de laatste zeven dagen
   XYTO        van de ruim negentig plaatselijke dagbladen staan alleen de grotere plaatsen in dit bestand
@@ -872,6 +877,12 @@ def _lokaal_west():
              'zuidplas', 'krimpenerwaard'),
         # Gevonden op 26 december 2026
         _xyto('haagsdagblad_nl', 'Haags Dagblad', 'west', 'den-haag'),
+        # Gevonden op 30 december 2026. In deze gemeenten was er nog geen eigen plaatselijke titel
+        _pubble('allesoverkatwijk_nl', 'Alles over Katwijk', 'west', 'https://www.allesoverkatwijk.nl/', 'katwijk'),
+        _pubble('hartvanzuidplas_nl', 'Hart van Zuidplas', 'west', 'https://www.hartvanzuidplas.nl/',
+                'zuidplas', concern='hartvan'),
+        _pubble('hartvanwaddinxveen_nl', 'Hart van Waddinxveen', 'west', 'https://www.hartvanwaddinxveen.nl/',
+                'waddinxveen', concern='hartvan'),
     ]
 
 
@@ -951,6 +962,9 @@ def _lokaal_rijnmond():
         # 112-nieuws, met een lijst van de laatste zeven dagen. Het artikelnummer staat in het zoekdeel.
         _los('flashphoto_nl', 'Flashphoto', 'rijnmond', 'online', 'https://www.flashphoto.nl/',
              platforms.flashphoto, 'online', 'schiedam', 'vlaardingen', 'maassluis', zoekdeel='id'),
+        # Gevonden op 30 december 2026. De lijst telt over ongeveer twee weken
+        _los('regiovoorneaanzee_nl', 'RegioVoorneaanZee', 'rijnmond', 'online', 'https://www.regiovoorneaanzee.nl/',
+             platforms.regio_voorne_aan_zee, 'online', 'voorne-aan-zee'),
     ]
 
 
@@ -1638,6 +1652,7 @@ CONCERN_NAMEN = {
     'zva': 'Zeeuwsch Vlaams Advertentieblad', 'drentsnieuws': 'Drents Nieuws',
     'emdejong': 'Em. de Jong Media', 'dasmedia': 'DAS Mediacentrum', 'xyto': 'Dagbladen van XYTO',
     'rondomvandaag': 'RondOm Vandaag', '112nederland': '112-sites per provincie',
+    'hartvan': 'Hart van Zuidplas en Waddinxveen',
 }
 
 
