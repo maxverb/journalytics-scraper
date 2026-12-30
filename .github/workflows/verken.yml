@@ -1,0 +1,27 @@
+name: Verkenning
+# ALLEEN PROEF, niet samenvoegen. Kijkt eenmalig welke lokale sites een leeslijst tonen.
+on:
+  push:
+    branches: [claude/proef-zuid-holland]
+permissions:
+  contents: read
+jobs:
+  verken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -q -r requirements.txt
+      - run: python -m playwright install --with-deps --only-shell chromium
+      - run: python verken.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: verkenning
+          path: verken.json
+          retention-days: 5
