@@ -221,6 +221,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `netbinnen.py`: leest het blok "Net binnen" van de gemeentepagina's van de dagbladen.
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`.
+- `onderwerp.py`: geeft elk verhaal een onderwerp om op te filteren, met hetzelfde taalmodel.
 - `snel.py`: zet tussen twee rondes door "Hebben we" bij verhalen, een paar minuten na publicatie.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
@@ -501,6 +502,25 @@ te dicht bij de vijf miljoen komen. Op de oneven uren gelden de regels en wat he
 `JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
 eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
 oordeel van het model een vaste gelijkenis (0,9 of 0,4).
+
+### Onderwerpen om op te filteren
+
+Elk verhaal in de lijsten krijgt één keer een onderwerp: 112, politiek, verkeer, sport, wonen, zorg of
+natuur (`onderwerp.py`, tabel `onderwerplabels`). Het gebeurt in dezelfde workflow als hierboven, op
+dezelfde machines, na de verhalen voor "wat wij missen". Het model kiest uit tien onderwerpen of "geen";
+een label komt er alleen als het minstens 95 procent zeker is, of als vaste woorden in de kop of de rubriek
+hetzelfde zeggen. Anders blijft het leeg. Landelijk nieuws in een regionale lijst krijgt geen label.
+
+Gemeten op 300 koppen van 20 tot en met 28 december 2026, met de goede antwoorden (van Claude, niet van een
+redacteur) vastgelegd voordat de regels en het model ze zagen. Series met steeds dezelfde kop deden niet mee.
+
+| | goed / gegeven |
+|---|---|
+| de zeven onderwerpen op de site | 118 / 123 |
+| economie, uit en onderwijs (niet op de site) | 80 / 94 |
+
+Van de verhalen met 112 als onderwerp vond het filter er 46 van de 52, van die met politiek 20 van de 37. Een filter
+is dus niet volledig. Een kop kost ruim drie seconden; er komen er ongeveer 700 tot 1.200 per dag bij.
 
 ### Hebben we binnen een paar minuten
 

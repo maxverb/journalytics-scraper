@@ -154,6 +154,19 @@ def haal_modelwerk(deel):
     return _post(f'/ingest/taalmodel/werk?deel={deel}', None, methode='GET')['werk']
 
 
+def haal_onderwerpstof():
+    """De nieuwste verhalen die nog geen onderwerp kregen (onderwerp.py)."""
+    if not ACTIEF:
+        return []
+    return _post('/ingest/onderwerpstof', None, methode='GET')['verhalen']
+
+
+def stuur_onderwerplabels(labels):
+    if not ACTIEF:
+        return {'opgeslagen': len(labels), 'droogloop': True}
+    return _post('/ingest/onderwerplabels', {'labels': labels})
+
+
 def haal_voorbeelden():
     """Paren die een redacteur beoordeelde, en de uitkomst van de vorige meting (taalmodel.py, `leer`)."""
     if not ACTIEF:
