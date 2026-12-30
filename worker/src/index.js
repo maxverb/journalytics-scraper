@@ -1107,6 +1107,7 @@ async function gebruikscijfers(env) {
  * wel in `posities` staat. Er gaat dus niets verloren: elke meting is terug te lezen, ook dat er
  * gekeken is en er niets veranderd was. Lees daarom nooit alleen `posities`:
  *   METINGEN    alle plekken van de bronnen die aan `waar` voldoen, van beide soorten
+ *   METINGEN_KORT, VERHALEN_IN  goedkoper, voor wie niet elke meting nodig heeft
  *   STAAT_ONDER onder welk tijdstip de plekken van een meting in `posities` staan
  *
  * Na ANKER_UREN wordt een lijst toch weer helemaal geschreven. Het opschonen bewaart `posities`
@@ -1125,6 +1126,43 @@ const METINGEN = (waar) => `(
   FROM sites s CROSS JOIN gelijk g ON g.site_id = s.site_id
   CROSS JOIN posities p ON p.site_id = g.site_id AND p.tijdstip = g.van
   WHERE ${waar('g')})`;
+
+/**
+ * Hetzelfde, maar zonder de metingen waar niets nieuws in staat: van een reeks gelijke lijsten achter
+ * elkaar alleen de eerste en de laatste in het venster. Genoeg voor wie wil weten wat er stond, op welke
+ * hoogste plek, en wanneer voor het eerst en het laatst. Niet voor wie metingen telt. Een bron die elk uur
+ * gemeten wordt heeft vooral gelijke lijsten, en METINGEN leest die allemaal opnieuw.
+ *   waar   voorwaarden op de bron (s.)
+ *   vanaf  het begin van het venster, bijvoorbeeld '>= ?2'
+ */
+const METINGEN_KORT = (waar, vanaf) => `(
+  SELECT s.site_id, s.naam, s.soort, s.ritme, s.laatste_tijdstip, p.tijdstip, p.positie, p.artikel_id
+  FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
+  WHERE ${waar} AND p.tijdstip ${vanaf}
+  UNION ALL
+  SELECT s.site_id, s.naam, s.soort, s.ritme, s.laatste_tijdstip, g.tijdstip, p.positie, p.artikel_id
+  FROM sites s CROSS JOIN gelijk g ON g.site_id = s.site_id
+  CROSS JOIN posities p ON p.site_id = g.site_id AND p.tijdstip = g.van
+  WHERE ${waar} AND g.tijdstip ${vanaf} AND (
+    (SELECT n.van FROM gelijk n WHERE n.site_id = g.site_id AND n.tijdstip > g.tijdstip
+     ORDER BY n.tijdstip LIMIT 1) IS NOT g.van
+    OR (SELECT v.van FROM gelijk v WHERE v.site_id = g.site_id AND v.tijdstip < g.tijdstip AND v.tijdstip ${vanaf}
+        ORDER BY v.tijdstip DESC LIMIT 1) IS NOT g.van))`;
+
+/**
+ * Alleen welke verhalen er in het venster in een lijst stonden (artikel_id, soms dubbel). Een lijst uit
+ * `gelijk` verwijst naar een meting die zelf in het venster ligt, behalve hooguit bij de eerste: dus is
+ * die ene genoeg.
+ */
+const VERHALEN_IN = (waar, vanaf) => `
+  SELECT p.artikel_id
+  FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
+  WHERE ${waar} AND p.tijdstip ${vanaf}
+  UNION ALL
+  SELECT p.artikel_id
+  FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id AND p.tijdstip = (
+    SELECT g.van FROM gelijk g WHERE g.site_id = s.site_id AND g.tijdstip ${vanaf} ORDER BY g.tijdstip LIMIT 1)
+  WHERE ${waar}`;
 
 const STAAT_ONDER = (siteId, tijdstip) =>
   `COALESCE((SELECT g.van FROM gelijk g WHERE g.site_id = ${siteId} AND g.tijdstip = ${tijdstip}), ${tijdstip})`;
@@ -1508,7 +1546,7 @@ async function koppelstof(env, url) {
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        LEFT JOIN modeloordelen m ON m.artikel_id = a.id AND m.regio = ?1
        WHERE a.id IN (
-         SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND ${welke} AND ${t}.tijdstip >= ?2`)} m)
+         ${VERHALEN_IN(`s.regio = ?1 AND ${welke}`, '>= ?2')})
        LIMIT 3000`;
   const [concurrent, eigen, neven] = await db.batch([
     db.prepare(verhalen(`s.soort NOT IN ${GEEN_CONCURRENT}`)).bind(regio, urenGeleden(KOPPEL_UREN)),
@@ -2203,7 +2241,7 @@ async function collegastof(env) {
   const [lijst, stand] = await Promise.all([
     env.DB.prepare(
       `SELECT a.id, a.titel, a.url, s.regio, s.naam AS bron, MIN(m.positie) AS plek, a.eerste_gezien AS sinds
-       FROM ${METINGEN((t) => `s.soort = 'eigen' AND ${t}.tijdstip >= ?1`)} m
+       FROM ${METINGEN_KORT("s.soort = 'eigen'", '>= ?1')} m
        JOIN artikelen a ON a.id = m.artikel_id JOIN sites s ON s.site_id = m.site_id
        WHERE a.eerste_gezien >= ?1
        GROUP BY a.id ORDER BY a.eerste_gezien DESC LIMIT ${COLLEGA_MAX}`,
@@ -3030,7 +3068,7 @@ async function missen(env, url) {
          SELECT p.artikel_id, COUNT(DISTINCT p.site_id) AS bronnen, MIN(p.positie) AS beste,
                 MAX(p.tijdstip) AS laatste, GROUP_CONCAT(DISTINCT p.naam) AS namen,
                 MAX(CASE WHEN p.tijdstip = p.laatste_tijdstip THEN 1 ELSE 0 END) AS nu
-         FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} p
+         FROM ${METINGEN_KORT(`s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT}`, '>= ?2')} p
          GROUP BY p.artikel_id)
        SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien,
               r.bronnen, r.beste, r.laatste, r.namen, r.nu, l.onderwerp,
@@ -3062,13 +3100,13 @@ async function missen(env, url) {
        JOIN artikelen a ON a.id = k.artikel_id
        LEFT JOIN eigen_tekst t ON k.oordeel = 'twijfel' AND t.sleutel = e.sleutel
        WHERE k.regio = ?1 AND k.oordeel != 'gemist' AND k.artikel_id IN (
-         SELECT m.artikel_id FROM ${METINGEN((t) => `s.regio = ?1 AND s.site_id IN (SELECT value FROM json_each(?3)) AND ${t}.tijdstip >= ?2`)} m)`,
+         ${VERHALEN_IN('s.regio = ?1 AND s.site_id IN (SELECT value FROM json_each(?3))', '>= ?2')})`,
     ).bind(regio, vanaf, nevensites(regio)),
     // Wat er de afgelopen twee dagen in onze eigen lijst stond: zo ziet de site welke van onze verhalen
     // alleen bij een ander gelezen worden
     db.prepare(
       `SELECT a.url, MIN(m.positie) AS beste, MAX(m.tijdstip) AS laatste
-       FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort = 'eigen' AND ${t}.tijdstip >= ?2`)} m
+       FROM ${METINGEN_KORT("s.regio = ?1 AND s.soort = 'eigen'", '>= ?2')} m
        JOIN artikelen a ON a.id = m.artikel_id
        GROUP BY m.artikel_id`,
     ).bind(regio, urenGeleden(ONZE_LIJST_UREN)),
@@ -3417,7 +3455,7 @@ async function sinds(env, url) {
     db.prepare(
       `SELECT p.artikel_id, p.site_id, MIN(printf('%03d|%s', p.positie, p.tijdstip)) AS beste,
               MIN(CASE WHEN p.tijdstip = p.laatste_tijdstip THEN p.positie END) AS nu
-       FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip > ?2`)} p
+       FROM ${METINGEN_KORT(`s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT}`, '> ?2')} p
        GROUP BY p.artikel_id, p.site_id`,
     ).bind(regio, grens),
     // De lijst zoals hij toen was: de laatste meting van elke bron tot dat moment, hooguit 30 uur oud
