@@ -222,6 +222,7 @@ bij "wat wij missen" is daarom per artikel én per regio (tabel `oordelen`).
 - `koppelen.py`: zoekt bij elk verhaal van een concurrent het best passende eigen artikel.
 - `taalmodel.py`: laat na een ronde een taalmodel meekijken met `koppelen.py`.
 - `onderwerp.py`: geeft elk verhaal een onderwerp om op te filteren, met hetzelfde taalmodel.
+- `universeel.py`: kiest uit de meest-gelezen-lijsten van alle omroepen de verhalen die elke regio zelf kan maken, met hetzelfde taalmodel.
 - `snel.py`: zet tussen twee rondes door "Hebben we" bij verhalen, een paar minuten na publicatie.
 - `dagarchief.py`: schrijft elke afgeronde dag als CSV naar de archief-repo.
 - `kansen.py`: bundelt hetzelfde nieuws bij verschillende titels en rekent de kansenlijst uit, en de lijst van alle onderwerpen (elk verhaal één keer) voor het Nu-scherm en het bord per verhaal.
@@ -251,7 +252,7 @@ inloggen tien minuten geblokkeerd.
 | `/api/missen?regio=west` | Verhalen van concurrenten uit de afgelopen 24 uur met het best passende eigen artikel en het oordeel, en in `onze_lijst` wat er de afgelopen 48 uur in de eigen meest-gelezen-lijst stond |
 | `/api/kansen?regio=west` | De kansenlijst: hooguit 30 onderwerpen die zwaar in de lijsten staan en die wij niet of misschien hebben |
 | `/api/onderwerpen?regio=west` | Elk onderwerp dat nu in de lijsten staat, één keer, ook wat wij al hebben; op volgorde van hoe breed het gelezen wordt |
-| `/api/experiment?regio=west` | Voor het onderdeel Experimenteel: per onderwerp het verloop over hooguit vier dagen en of het een blijver is, en wat er in minstens twee andere regio's speelt. Zegt niets over wat een omroep zelf heeft |
+| `/api/experiment?regio=west` | Voor het onderdeel Experimenteel: per onderwerp het verloop over hooguit vier dagen en of het een blijver is, en wat er in minstens twee andere regio's speelt. `collega`: goed gelezen verhalen van andere omroepen die elke regio kan maken. Alleen `hier` (ons artikel erover) zegt iets over wat een omroep zelf heeft; met het wachtwoord van een andere omroep is dat leeg |
 | `/api/gebruikscijfers` | Wat er gebruikt wordt: per omroep en voor alles samen, over 7 en 30 dagen, per telling het aantal apparaten en hoe vaak |
 | `/api/patronen?regio=west` | Patronen over de bewaartermijn. Wordt uitgerekend als iemand het scherm opent en de vorige uitkomst ouder is dan 26 uur; tot 23 december 2026 gebeurde dat elke nacht voor elke regio |
 | `/api/status` | Laatste rondes, bronnen met een fout, grootte van de database, hoeveel rijen er per dag gelezen en geschreven zijn (`rijen`), wat het alarm open heeft staan, wie de rondes start en wanneer de volgende hoort te komen, welke bronnen uit staan, en hoeveel apparaten de site gebruikten (vandaag, 7 dagen, 30 dagen) |
@@ -570,6 +571,31 @@ die mag. Mislukt deze stap, dan gaat de ronde gewoon door.
 
 De redenen achter de grenzen staan bovenaan het bestand. Ze zijn gekozen door de lijsten van 14 tot en met 25 december
 2026 na te spelen en de uitkomst door te lezen; er is niet geteld hoe vaak het goed gaat.
+
+## Experimenteel: goed gelezen bij collega-omroepen
+
+`universeel.py` draait mee in de workflow van het taalmodel. De stap `plan` haalt de verhalen op die het
+afgelopen etmaal voor het eerst in de lijst van een eigen site stonden. De eerste machine stelt daarna per
+verhaal twee vragen: kan elke regio dit zelf maken, en blijft het overeind zonder die ene gebeurtenis of plek?
+Alleen twee keer ja, de eerste met meer dan 90 procent zekerheid, komt op de site. Bij die verhalen kiest
+het model uit hooguit zestien artikelen van andere omroepen (van de laatste week) welke hetzelfde verhaal
+zijn, en controleert het elke keuze nog eens apart. Zo staan twee omroepen bij elkaar, en staat er "Hebben we".
+
+De stand is één rij, `collega` in de tabel `meta`. Alleen de eerste machine schrijft hem. Een dag nadat een
+verhaal voor het eerst in een lijst kwam valt het eruit. Gaat er iets mis, dan gaat de rest van het werk door.
+
+Gemeten op 769 verhalen van 8 tot en met 28 december 2026, met de oordelen (van Claude, niet van een
+redacteur) vooraf vastgelegd. De grens is op de eerste 434 gekozen.
+
+| | gekozen | universeel | twijfel | lokaal | universele gemist |
+|---|---|---|---|---|---|
+| eerste 434 | 30 | 12 | 11 | 7 | 0 van 12 |
+| de rest | 32 | 21 | 8 | 3 | 6 van 27 |
+
+Hetzelfde verhaal herkennen is gemeten op de 32 gekozen verhalen van "de rest", met 462 kandidaten. Van de 40
+paren die het model gaf waren er 25 goed, 13 op het randje en 2 fout. Het vond 25 van de 43 paren die er waren:
+"Hebben we" ontbreekt dus vaker dan dat het er ten onrechte staat. Het was kerst, en veel paren gingen over
+supermarkten; op gewone dagen kan het anders uitvallen.
 
 ## Gelezen en geschreven rijen: de krapste grens
 

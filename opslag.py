@@ -167,6 +167,19 @@ def stuur_onderwerplabels(labels):
     return _post('/ingest/onderwerplabels', {'labels': labels})
 
 
+def haal_collega():
+    """De eigen lijsten van alle omroepen van het afgelopen etmaal, en wat er al van bekend is (universeel.py)."""
+    if not ACTIEF:
+        return {'lijst': [], 'verhalen': []}
+    return _post('/ingest/collega', None, methode='GET')
+
+
+def stuur_collega(verhalen):
+    if not ACTIEF:
+        return {'opgeslagen': len(verhalen), 'droogloop': True}
+    return _post('/ingest/collega', {'verhalen': verhalen})
+
+
 def haal_voorbeelden():
     """Paren die een redacteur beoordeelde, en de uitkomst van de vorige meting (taalmodel.py, `leer`)."""
     if not ACTIEF:

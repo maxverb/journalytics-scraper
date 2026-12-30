@@ -83,6 +83,8 @@ const D1_GRATIS_MAX_BYTES = 500 * 1024 * 1024;
 const SESSIE_DAGEN = 30;
 const MAX_INLOGPOGINGEN = 10;          // per adres per tien minuten
 const PATRONEN_HOUDBAAR_UUR = 26;
+const COLLEGA_UREN = 24;               // zo lang blijft een goed gelezen verhaal van een collega-omroep staan
+const COLLEGA_MAX = 400;               // zoveel van die verhalen bewaart de Worker hooguit
 const MISSEN_UREN = 24;                // hoe ver "wat wij missen" terugkijkt
 const ONZE_LIJST_UREN = 48;            // hoe ver terug de site ziet wat er in onze eigen lijst stond
 const KOPPEL_UREN = 48;                // welke verhalen van concurrenten de koppelaar bekijkt
@@ -209,6 +211,12 @@ const binnen = {
         return await onderwerpstof(env);
       }
 
+      if (pad === '/ingest/collega' && request.method === 'GET') {
+        const geweigerd = await controleerScraper(request, env);
+        if (geweigerd) return geweigerd;
+        return await collegastof(env);
+      }
+
       if (pad === '/ingest/snel' && request.method === 'GET') {
         const geweigerd = await controleerScraper(request, env);
         if (geweigerd) return geweigerd;
@@ -324,6 +332,9 @@ const binnen = {
         inhoud = JSON.stringify({
           ...data, onderwerpen: (data.onderwerpen || []).map((o) => ({ ...o, oordeel: null, eigen: null, collega: [] })),
         });
+      } else if (pad === '/api/experiment' && gelezen.ok && !magMissers(wie, gevraagd)) {
+        const data = await gelezen.json();
+        inhoud = JSON.stringify({ ...data, collega: (data.collega || []).map((v) => ({ ...v, hier: null })) });
       } else if (pad === '/api/twijfel' && gelezen.ok) {
         // Alleen de omroepen waar deze inlog over gaat, en zonder wat al beoordeeld is
         const data = await gelezen.json();
@@ -395,6 +406,7 @@ const SCHRIJFPADEN = {
   '/ingest/archief': (env, ctx, data) => meldArchief(env, data),
   '/ingest/kansen': (env, ctx, data) => ontvangKansen(env, data),
   '/ingest/experiment': (env, ctx, data) => ontvangExperiment(env, data),
+  '/ingest/collega': (env, ctx, data) => ontvangCollega(env, data),
   '/ingest/uit': (env, ctx, data) => ontvangUit(env, ctx, data),
   '/ingest/alarm': (env, ctx, data) => ontvangAlarm(env, ctx, data),
   '/ingest/taalmodel': (env, ctx, data) => ontvangModeloordelen(env, data),
@@ -2154,8 +2166,9 @@ async function onderwerpen(env, url) {
 /**
  * Voor het onderdeel Experimenteel op de site: het verloop van elk onderwerp, de blijvers en wat er
  * bij de buren speelt. Het rekenwerk zit in experiment.py van de scraper, die per ronde de vorige
- * stand ophaalt en de nieuwe terugstuurt. Eén rij per regio (`experiment_<regio>`). Er staat niets in
- * over wat een omroep zelf heeft, dus elke inlog mag het van elke regio lezen.
+ * stand ophaalt en de nieuwe terugstuurt. Eén rij per regio (`experiment_<regio>`). Daarin staat niets
+ * over wat een omroep zelf heeft, dus elke inlog mag het van elke regio lezen. Bij `collega` staat dat wel
+ * (`hier`); de buitenkant laat het weg voor een inlog van een andere omroep.
  */
 const EXPERIMENT_MAX = 1900000;          // bytes; een rij van D1 mag hooguit 2 MB zijn
 
@@ -2174,8 +2187,90 @@ async function ontvangExperiment(env, data) {
 async function experiment(env, url) {
   const regio = url.searchParams.get('regio') || '';
   if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
-  const bewaard = await leesMeta(env, `experiment_${regio}`);
-  return json({ regio, berekend: null, rondes: [], verhalen: [], buren: [], ...(bewaard ?? {}) }, 200, CACHE_KOPPEN);
+  const [bewaard, stand] = await Promise.all([leesMeta(env, `experiment_${regio}`), leesMeta(env, 'collega')]);
+  return json({
+    regio, berekend: null, rondes: [], verhalen: [], buren: [], ...(bewaard ?? {}),
+    collega: collegaVoor(regio, stand?.verhalen ?? [], urenGeleden(COLLEGA_UREN)),
+  }, 200, CACHE_KOPPEN);
+}
+
+/* Goed gelezen bij collega-omroepen (universeel.py). Eén rij in `meta` voor alle regio's samen: elk
+ * verhaal dat het afgelopen etmaal voor het eerst in de lijst van een eigen site kwam, of het taalmodel
+ * vindt dat elke regio het kan maken (`u`), en welke artikelen van andere omroepen hetzelfde verhaal zijn. */
+
+async function collegastof(env) {
+  const vanaf = urenGeleden(COLLEGA_UREN);
+  const [lijst, stand] = await Promise.all([
+    env.DB.prepare(
+      `SELECT a.id, a.titel, a.url, s.regio, s.naam AS bron, MIN(m.positie) AS plek, a.eerste_gezien AS sinds
+       FROM ${METINGEN((t) => `s.soort = 'eigen' AND ${t}.tijdstip >= ?1`)} m
+       JOIN artikelen a ON a.id = m.artikel_id JOIN sites s ON s.site_id = m.site_id
+       WHERE a.eerste_gezien >= ?1
+       GROUP BY a.id ORDER BY a.eerste_gezien DESC LIMIT ${COLLEGA_MAX}`,
+    ).bind(vanaf).all(),
+    leesMeta(env, 'collega'),
+  ]);
+  return antwoord({ lijst: lijst.results, verhalen: stand?.verhalen ?? [] });
+}
+
+/** Bewaart de stand. Alles wordt nagelopen: de koppen en adressen komen van buiten. */
+async function ontvangCollega(env, data) {
+  if (!Array.isArray(data.verhalen)) return fout(400, 'verhalen ontbreekt.');
+  const heel = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+  const artikel = (a) => {
+    const uit = { id: heel(a?.id), regio: tekst(a?.regio, 20), titel: tekst(a?.titel, 300), url: tekst(a?.url, 1000) };
+    return uit.id && REGIOS.has(uit.regio) && uit.titel && /^https?:\/\//.test(uit.url || '') ? uit : null;
+  };
+  const verhalen = [];
+  for (const v of data.verhalen.slice(0, COLLEGA_MAX)) {
+    const basis = artikel(v);
+    if (!basis || !heel(v.plek) || Number.isNaN(Date.parse(v.sinds))) continue;
+    verhalen.push({
+      ...basis, bron: tekst(v.bron, 80), plek: v.plek, sinds: isoZonderMillis(new Date(v.sinds)),
+      u: typeof v.u === 'boolean' ? v.u : null,
+      zelfde: (Array.isArray(v.zelfde) ? v.zelfde : []).slice(0, 60).map(artikel).filter(Boolean),
+      gezien: (Array.isArray(v.gezien) ? v.gezien : []).map(heel).filter(Boolean).slice(-400),
+    });
+  }
+  await zetMeta(env, 'collega', { berekend: isoZonderMillis(new Date()), verhalen });
+  return antwoord({ ok: true, opgeslagen: verhalen.length });
+}
+
+/** De verhalen die `regio` zelf kan maken, met hetzelfde onderwerp bij elkaar. `ook`: waar het nog meer
+ * goed gelezen werd. `hier`: ons eigen artikel erover, als dat er is. */
+function collegaVoor(regio, verhalen, vanaf) {
+  const kaal = (url) => url.replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const over = verhalen.filter((v) => v.sinds >= vanaf);
+  // Twee verhalen horen bij elkaar als het model het ene bij het andere vond, of als het dezelfde kop is
+  // (twee sites van één omroep).
+  const baas = over.map((_, i) => i);
+  const vind = (i) => { while (baas[i] !== i) i = baas[i]; return i; };
+  const opUrl = new Map(over.map((v, i) => [kaal(v.url), i]));
+  const opKop = new Map();
+  over.forEach((v, i) => {
+    const kop = v.titel.toLowerCase();
+    if (opKop.has(kop)) baas[vind(i)] = vind(opKop.get(kop)); else opKop.set(kop, i);
+    if (v.u !== true) return;
+    for (const z of v.zelfde) {
+      const j = opUrl.get(kaal(z.url));
+      if (j !== undefined) baas[vind(j)] = vind(i);
+    }
+  });
+  const groepen = new Map();
+  over.forEach((v, i) => { const b = vind(i); groepen.set(b, [...(groepen.get(b) ?? []), v]); });
+  const kort = ({ regio: r, bron, titel, url, plek, sinds }) => ({ regio: r, bron, titel, url, plek, sinds });
+  const uit = [];
+  for (const groep of groepen.values()) {
+    const anderen = groep.filter((v) => v.regio !== regio).sort((a, b) => a.plek - b.plek || (a.sinds < b.sinds ? 1 : -1));
+    const eerste = anderen.find((v) => v.u === true);
+    if (!eerste) continue;
+    const bronnen = new Set([eerste.bron]);
+    const ook = anderen.filter((v) => !bronnen.has(v.bron) && bronnen.add(v.bron));
+    const hier = groep.find((v) => v.regio === regio)
+      ?? groep.filter((v) => v.u === true).flatMap((v) => v.zelfde).find((z) => z.regio === regio);
+    uit.push({ ...kort(eerste), ook: ook.map(kort), hier: hier ? { titel: hier.titel, url: hier.url } : null });
+  }
+  return uit.sort((a, b) => b.ook.length - a.ook.length || a.plek - b.plek || (a.sinds < b.sinds ? 1 : -1));
 }
 
 /* ───────────────────────── rondes starten ───────────────────────── */
