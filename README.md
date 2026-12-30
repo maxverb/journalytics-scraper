@@ -374,8 +374,8 @@ Waar ze vandaan komen, in deze volgorde:
    feed heeft: de beschrijving die elke nieuwssite voor zoekmachines en sociale media in de pagina
    zet. De Worker zegt welke artikelen nog geen intro hebben; de scraper leest er per site hooguit
    twaalf per ronde (acht als de site om een pauze vraagt), alleen bij de eigen sites, en elk artikel maar één keer. Weigert de site twee
-   aanvragen achter elkaar, dan stopt het voor die ronde. Staat er geen beschrijving in de pagina, of
-   alleen de kop nog een keer (altijd bij AT5), dan zijn de eerste twee alinea's de intro. Ook artikelen
+   aanvragen achter elkaar, dan stopt het voor die ronde. Bij NH en AT5 zijn
+   de eerste twee alinea's de intro: de beschrijving is daar soms alleen de kop, of een aantekening. Ook artikelen
    van de afgelopen vijf dagen die al uit de feed zijn komen zo nog aan de beurt.
 
 Dat is voor elk platform hetzelfde, dus een omroep die erbij komt heeft hier niets voor nodig. De
@@ -450,6 +450,8 @@ Zegt het model ja terwijl de woorden zelf niet op hetzelfde verhaal wijzen, dan 
 Kennen we het begin van ons artikel niet, of noemt de concurrent een gemeente die wij niet noemen, dan
 wordt het "twijfel" (`Koppelaar.mager`). In een steekproef van 110 labels van 26 december 2026 ging het
 zo van 102 goed en 5 fout naar 99 goed en 2 fout op 103 labels; de rest was onduidelijk.
+Ook "mogelijk" wordt het als de twee in verschillende gemeenten spelen. Noemt de kop van de concurrent er
+geen, dan telt de gemeente waar de bron over gaat (IJmuidens Dagblad, Rodi Dijk en Waard).
 
 Gemeten op 413 koppen van concurrenten van 25 december 2026, van twaalf omroepen (NH Nieuws ontbrak die dag).
 De goede antwoorden lagen vast voordat het model ze zag:
