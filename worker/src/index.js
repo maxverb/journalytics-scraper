@@ -32,6 +32,7 @@
  *   GET /api/sites                    alle bronnen met hun laatste resultaat
  *   GET /api/posities?site_id=...     verloop van één bron (&sinds=2026-12-01T00:00:00Z)
  *   GET /api/artikelen?id=1,2,3       artikelgegevens op id
+ *   GET /api/sinds?regio=west&sinds=...  wat er sinds dat moment in de lijsten stond, met de plek toen en nu
  *   GET /api/week?regio=west          elk verhaal dat de laatste zeven dagen in een lijst stond, om in te zoeken
  *
  * Opbouw: de buitenkant (de standaard-export) controleert wachtwoorden en wordt nooit gecachet.
@@ -87,6 +88,8 @@ const ONZE_LIJST_UREN = 48;            // hoe ver terug de site ziet wat er in o
 const KOPPEL_UREN = 48;                // welke verhalen van concurrenten de koppelaar bekijkt
 const WEEK_DAGEN = 7;                  // hoe ver het zoeken op de site terugkijkt
 const WEEK_VERS_UREN = 6;              // zo lang geldt de bewaarde lijst om in te zoeken
+const SINDS_MAX_UREN = 97;              // hoe ver "Sinds je vorige dienst" terug kan: vier dagen, met een uur speling voor de zomertijd
+const SINDS_MARGE_MINUTEN = 10;        // een ronde van 18:00 krijgt een tijdstip van even na 18:00 en hoort bij de stand van 18:00
 const WEEK_MAX_VERHALEN = 5000;        // de lijst staat in één rij, en die mag van D1 hooguit 2 MB zijn
 const EIGEN_DAGEN = 12;                // welke eigen artikelen daarbij meedoen
 const OORDELEN = new Set(['gehad', 'twijfel', 'gemist']);
@@ -126,12 +129,13 @@ const LEESPADEN = {
   '/api/gepubliceerd': ['regio'],
   '/api/artikelen': ['id'],
   '/api/week': ['regio'],
+  '/api/sinds': ['regio', 'sinds'],
 };
 
 // Wat een omroep mist: met het wachtwoord van een omroep alleen voor de eigen regio (magMissers)
-const ALLEEN_EIGEN = new Set(['/api/missen', '/api/kansen']);
+const ALLEEN_EIGEN = new Set(['/api/missen', '/api/kansen', '/api/sinds']);
 // Hier gaan de antwoorden van de redactie overheen (metRedactie)
-const MET_OORDEEL = new Set(['/api/missen', '/api/kansen', '/api/onderwerpen']);
+const MET_OORDEEL = new Set(['/api/missen', '/api/kansen', '/api/onderwerpen', '/api/sinds']);
 
 /* ───────────────────────── de gecachete binnenkant ───────────────────────── */
 
@@ -324,7 +328,9 @@ const binnen = {
           recentBeoordeeld(env, gevraagd), leesMeta(env, `snel_${gevraagd}`),
         ]);
         if (rijen.length > 0 || snel?.gehad?.length > 0) {
-          inhoud = JSON.stringify(metRedactie(pad, metSnel(pad, await gelezen.json(), snel?.gehad ?? []), rijen));
+          // /api/sinds heeft dezelfde vorm als /api/missen: `verhalen` met een oordeel en ons artikel
+          const vorm = pad === '/api/sinds' ? '/api/missen' : pad;
+          inhoud = JSON.stringify(metRedactie(vorm, metSnel(vorm, await gelezen.json(), snel?.gehad ?? []), rijen));
         }
       }
       // Naar buiten toe nooit deelbaar cachen: het antwoord hoort bij een ingelogde bezoeker.
@@ -438,6 +444,7 @@ async function leesAntwoord(env, url) {
       case '/api/gepubliceerd': return await gepubliceerd(env, url);
       case '/api/artikelen': return await artikelen(env, url);
       case '/api/week': return await week(env, url);
+      case '/api/sinds': return await sinds(env, url);
       default: return leesFout(404, 'Dit pad bestaat niet.');
     }
   } catch (e) {
@@ -2072,8 +2079,15 @@ async function ontvangKansen(env, data) {
   let alle = null;
   if (Array.isArray(data.onderwerpen)) {
     alle = data.onderwerpen.slice(0, ONDERWERPEN_MAX)
-      .map((k) => schoon(k, ['gehad', 'twijfel', 'gemist'])).filter(Boolean);
-    await zetMeta(env, `onderwerpen_${regio}`, { berekend, onderwerpen: alle });
+      .map((k) => {
+        const o = schoon(k, ['gehad', 'twijfel', 'gemist']);
+        return o && { ...o, licht: Boolean(k.licht), landelijk: Boolean(k.landelijk) };
+      }).filter(Boolean);
+    // Per bron het bereik en de uitgever, om verhalen te wegen die al uit de lijsten zijn (/api/sinds)
+    const bronnen = Object.fromEntries(Object.entries(data.bronnen && typeof data.bronnen === 'object' ? data.bronnen : {})
+      .slice(0, 300).filter(([id]) => /^[a-z0-9_]{1,80}$/.test(id))
+      .map(([id, b]) => [id, { bereik: getal(b?.bereik, 1e8), uitgever: tekst(b?.uitgever, 80) || id }]));
+    await zetMeta(env, `onderwerpen_${regio}`, { berekend, onderwerpen: alle, bronnen });
   }
   return antwoord({ ok: true, bewaard: lijst.length, onderwerpen: alle ? alle.length : null });
 }
@@ -3240,4 +3254,79 @@ async function week(env, url) {
   };
   await zetMeta(env, sleutel, uitkomst);
   return json(uitkomst, 200, CACHE_KOPPEN);
+}
+
+/**
+ * Sinds je vorige dienst: elk verhaal dat na `sinds` bij een concurrent in de lijst stond, ook als het
+ * er alweer uit is. Per lijst: de hoogste plek sinds toen en wanneer dat was, de plek bij de laatste
+ * meting (`nu`) en de plek op het gekozen moment (`toen`). Wat daarvan op het scherm komt kiest de site.
+ * `sinds` is een heel uur, zodat iedereen die hetzelfde moment kiest hetzelfde antwoord uit de cache krijgt.
+ */
+async function sinds(env, url) {
+  const regio = url.searchParams.get('regio') || '';
+  if (!REGIOS.has(regio)) return leesFout(400, `regio moet ${REGIO_NAMEN} zijn.`);
+  const moment = url.searchParams.get('sinds') || '';
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(moment) || Number.isNaN(Date.parse(moment))) {
+    return leesFout(400, 'sinds moet een heel uur zijn, in de vorm 2026-12-01T17:00:00Z.');
+  }
+  if (moment < urenGeleden(SINDS_MAX_UREN)) return leesFout(400, 'sinds mag hooguit vier dagen terug zijn.');
+  const grens = isoZonderMillis(new Date(Date.parse(moment) + SINDS_MARGE_MINUTEN * 60000));
+  const db = env.DB;
+  const [plekken, toen, gekoppeld] = await db.batch([
+    // De hoogste plek met het eerste moment erachter: '003|2026-12-28T10:00:55Z'
+    db.prepare(
+      `SELECT p.artikel_id, p.site_id, MIN(printf('%03d|%s', p.positie, p.tijdstip)) AS beste,
+              MIN(CASE WHEN p.tijdstip = p.laatste_tijdstip THEN p.positie END) AS nu
+       FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip > ?2`)} p
+       GROUP BY p.artikel_id, p.site_id`,
+    ).bind(regio, grens),
+    // De lijst zoals hij toen was: de laatste meting van elke bron tot dat moment, hooguit 30 uur oud
+    db.prepare(
+      `WITH stand AS MATERIALIZED (
+         SELECT s.site_id, MAX(
+           COALESCE((SELECT MAX(p2.tijdstip) FROM posities p2
+                     WHERE p2.site_id = s.site_id AND p2.tijdstip <= ?2 AND p2.tijdstip >= ?3), ''),
+           COALESCE((SELECT MAX(g2.tijdstip) FROM gelijk g2
+                     WHERE g2.site_id = s.site_id AND g2.tijdstip <= ?2 AND g2.tijdstip >= ?3), '')) AS tijdstip
+         FROM sites s WHERE s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT})
+       SELECT v.site_id, p.positie, p.artikel_id
+       FROM stand v
+       CROSS JOIN posities p ON p.site_id = v.site_id
+         AND p.tijdstip = ${STAAT_ONDER('v.site_id', 'v.tijdstip')}`,
+    ).bind(regio, grens, eerder(grens, 30)),
+    db.prepare('SELECT waarde FROM meta WHERE sleutel = ?1').bind(`gekoppeld_${regio}`),
+  ]);
+  const plekToen = new Map(toen.results.map((r) => [`${r.site_id}|${r.artikel_id}`, r.positie]));
+  const lijsten = new Map();
+  for (const r of plekken.results) {
+    if (!lijsten.has(r.artikel_id)) lijsten.set(r.artikel_id, []);
+    lijsten.get(r.artikel_id).push({
+      site_id: r.site_id, beste: Number(r.beste.slice(0, 3)), beste_op: r.beste.slice(4),
+      nu: r.nu ?? null, toen: plekToen.get(`${r.site_id}|${r.artikel_id}`) ?? null,
+    });
+  }
+  // Pas daarna de verhalen erbij, op hun nummer: zo wordt het venster maar één keer gelezen
+  const verhalen = await db.prepare(
+    `SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien, k.oordeel,
+            e.id AS eigen_id, e.titel AS eigen_titel, e.url AS eigen_url, e.site_id AS eigen_site,
+            COALESCE(e.publicatie_tijd, e.eerste_gezien) AS eigen_tijd
+     FROM json_each(?2) j CROSS JOIN artikelen a ON a.id = j.value
+     LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
+     LEFT JOIN eigen_artikelen e ON e.id = k.eigen_id`,
+  ).bind(regio, JSON.stringify([...lijsten.keys()])).all();
+  let gekoppeldOp = null;
+  try { gekoppeldOp = JSON.parse(gekoppeld.results[0]?.waarde ?? 'null'); } catch { /* blijft leeg */ }
+  return json({
+    regio,
+    sinds: moment,
+    grens,
+    gekoppeld_op: gekoppeldOp,
+    verhalen: verhalen.results.map((v) => ({
+      id: v.id, titel: v.titel, url: v.url, premium: v.premium === 1, sectie: v.sectie, uitgever: v.uitgever,
+      eerste_gezien: v.eerste_gezien, oordeel: v.oordeel ?? null,
+      eigen: v.eigen_url
+        ? { id: v.eigen_id, titel: v.eigen_titel, url: v.eigen_url, site_id: v.eigen_site, tijd: v.eigen_tijd } : null,
+      lijsten: lijsten.get(v.id) ?? [],
+    })),
+  }, 200, CACHE_KOPPEN);
 }

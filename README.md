@@ -261,11 +261,12 @@ inloggen tien minuten geblokkeerd.
 | `/api/verloop?id=123` | Het verloop van één verhaal: per lijst elke meting met de plek, tot en met de meting waarin het eruit was |
 | `/api/gepubliceerd?regio=west` | Net binnen: wat de dagbladen in de regio de afgelopen twee dagen als nieuw toonden, en of het daarna in een lijst kwam |
 | `/api/week?regio=west` | Elk verhaal dat de laatste zeven dagen in een lijst van de regio stond, met de lijsten en de hoogste plek. De site zoekt er zelf in (het zoekwoord gaat niet naar de Worker). Wordt hooguit eens per zes uur uitgerekend |
+| `/api/sinds?regio=west&sinds=2026-12-27T17:00:00Z` | Elk verhaal dat sinds dat moment (een heel uur, hooguit vier dagen terug) bij een concurrent in de lijst stond, ook als het er alweer uit is, met per lijst de hoogste plek, de plek nu en de plek toen, en of wij het hebben. Voor "Sinds je vorige dienst" in de popup Nu |
 
 **Wie ziet wat.** Er zijn drie soorten inlog: de beheerder (`JOURNALYTICS_BEHEER`), het gedeelde
 wachtwoord (`JOURNALYTICS_WACHTWOORD`) en een wachtwoord per omroep. De eerste twee zien alles. Met
-het wachtwoord van een omroep zijn de lijsten van alle regio's te lezen, maar `/api/missen` en
-`/api/kansen` geven voor een andere regio 403, en bij `/api/onderwerpen` ontbreekt daar of die
+het wachtwoord van een omroep zijn de lijsten van alle regio's te lezen, maar `/api/missen`,
+`/api/kansen` en `/api/sinds` geven voor een andere regio 403, en bij `/api/onderwerpen` ontbreekt daar of die
 omroep het verhaal heeft. `/api/wie` zegt welke inlog het is. Via `/api/beheer` maakt de beheerder
 wachtwoorden, trekt ze in en zet het gedeelde uit. In de database staat van elk wachtwoord alleen
 een gezouten afdruk, in de tabel `meta` onder `toegang`. Zie *Wie mag wat* in `worker/src/index.js`.
@@ -595,6 +596,7 @@ plekken) op 23 december 2026:
 | grondstof voor de kansenlijst, per regio | 700 tot 1.300 | 0 |
 | de kansenlijst en alle onderwerpen van één regio opslaan | 0 | 2 |
 | alle onderwerpen van één regio (`/api/onderwerpen`) | 1 | 0 |
+| sinds een gekozen moment (`/api/sinds`), uit de cache tot de volgende ronde | geschat 2.000 (een dienst) tot 10.000 (vier dagen) | 0 |
 | een melding van wat er gebruikt is (`/api/gebruik` met tellingen) | 0 | 1 |
 | wat er gebruikt wordt (`/api/gebruikscijfers`) | 1 per apparaat per dag per omroep, over 30 dagen | 0 |
 | het bord van één regio (`/api/nu`) | 1.100 tot 2.100 (was 134.000) | 0 |

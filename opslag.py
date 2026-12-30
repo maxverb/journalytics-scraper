@@ -263,14 +263,17 @@ def haal_kansstof(regio):
     return _post(f'/ingest/kansstof?regio={regio}', None, methode='GET')
 
 
-def stuur_kansen(regio, kansen, verhalen, onderwerpen=None):
+def stuur_kansen(regio, kansen, verhalen, onderwerpen=None, bronnen=None):
     """De kansenlijst van een regio, en (als ze zijn uitgerekend) alle onderwerpen die nu in de
-    lijsten staan. `verhalen` is het aantal onderwerpen, `onderwerpen` de lijst zelf."""
+    lijsten staan. `verhalen` is het aantal onderwerpen, `onderwerpen` de lijst zelf. `bronnen`
+    is per bron van de regio het geschatte bereik en de uitgever: daarmee weegt de site bij "Sinds
+    je vorige dienst" ook wat al uit de lijsten verdween."""
     if not ACTIEF:
         return {'droogloop': True}
     pakket = {'regio': regio, 'kansen': kansen, 'verhalen': verhalen}
     if onderwerpen is not None:
         pakket['onderwerpen'] = onderwerpen
+        pakket['bronnen'] = bronnen or {}
     return _post('/ingest/kansen', pakket)
 
 
