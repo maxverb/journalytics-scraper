@@ -57,6 +57,10 @@ from browser import BrowserSessie, haal_pagina_op, is_wachtpagina, laatste_pagin
 from sites.lijst import GeenLijst
 
 MAX_SECONDEN = int(os.environ.get('JL_MAX_SECONDEN', '600'))
+# Zoveel bronnen van dezelfde uitgever achter elkaar mislukt: dan hapert de uitgever zelf en laat deze
+# ronde de rest met rust. Op 30 december 2026 stuurde DPG twee uur lang elke pagina naar het
+# toestemmingsscherm. Dat kostte 21 seconden per bron, en GitHub brak twee rondes na een kwartier af.
+HAPERT_NA = 6
 DOEL_SECONDEN = int(os.environ.get('JL_DOEL_SECONDEN', '400'))
 RESERVE_MINUTEN = int(os.environ.get('JL_RESERVE_MINUTEN', '135'))
 OPSLAAN_TEGELIJK = 2         # zoveel lijsten gaan er tegelijk naar de Worker
@@ -399,6 +403,7 @@ class _Ophalen:
         self.aan_de_beurt = aan_de_beurt
         self.resultaten, self.overgeslagen, self.kon_wachten = [], [], 0
         self.eigen_aantallen = {}
+        self._mis_op_rij = {}       # uitgever → hoeveel bronnen er nu achter elkaar mislukten
         self._volgorde = {b['site_id']: i for i, b in enumerate(te_doen)}
         self._aantal = max(1, min(tegelijk.AANTAL, len({tegelijk.baan(b) for b in te_doen})))
         regios = list(dict.fromkeys(s['regio'] for s in eigen.EIGEN_SITES)) if met_eigen else []
@@ -426,9 +431,14 @@ class _Ophalen:
         with BrowserSessie(lui=True):
             try:
                 while (bron := self._verdeler.volgende(nummer)) is not None:
+                    if self._hapert(bron):
+                        with _telslot:
+                            self.overgeslagen.append(bron['naam'])
+                        continue
                     if self._te_laat(bron):
                         continue
                     r = self._eerste_poging(bron)
+                    self._onthoud(r)
                     if r['fout']:
                         mislukt.append(r)
                 # Tweede kans voor bronnen die mislukten, zolang er tijd over is
@@ -440,6 +450,20 @@ class _Ophalen:
                 with tegelijk.blok():
                     print(f'\n→ Eigen artikelen voor "wat wij missen", {regio}')
                     self.eigen_aantallen.update(_eigen_artikelen(self.ronde, regio))
+
+    # Eén draad heeft een uitgever de hele ronde (tegelijk.py), dus hier is geen slot nodig
+    def _hapert(self, bron):
+        return self._mis_op_rij.get(bron['concern'], 0) >= HAPERT_NA
+
+    def _onthoud(self, r):
+        """Telt mislukte bronnen achter elkaar. "Geen lijst op de pagina" is geen storing, en
+        de wachtpagina van Mediahuis heeft een eigen regel."""
+        concern = r['bron']['concern']
+        mis = bool(r['fout']) and not r['definitief'] and not bij_wachtpagina(r['fout'])
+        self._mis_op_rij[concern] = self._mis_op_rij.get(concern, 0) + 1 if mis else 0
+        if mis and self._mis_op_rij[concern] == HAPERT_NA:
+            print(f'\n⚠ {concern_naam(concern)} hapert: {HAPERT_NA} bronnen achter elkaar mislukt, '
+                  'de rest wacht op de volgende ronde')
 
     def _te_laat(self, bron):
         """Na het doel gaan alleen de snelle bronnen nog mee. De rest wacht op de volgende ronde en
@@ -471,7 +495,12 @@ class _Ophalen:
 
     def _tweede_poging(self, r):
         bron = r['bron']
-        binnen_de_tijd = time.monotonic() - self.start <= (self.doel + 10 if self.doel else MAX_SECONDEN)
+        verstreken = time.monotonic() - self.start
+        # Voorbij de harde grens krijgt niets een tweede kans: anders breekt GitHub de ronde af
+        if verstreken > MAX_SECONDEN or self._hapert(bron):
+            self._opslaan.zet_klaar(bron, [], r['fout'], r['duur'])
+            return
+        binnen_de_tijd = verstreken <= (self.doel + 10 if self.doel else MAX_SECONDEN)
         # Bij een wachtpagina alleen de kranten van Mediahuis, net als tot 26 december 2026: één gewone
         # tweede aanvraag aan het eind van de ronde. Andere sites pas weer in een volgende ronde.
         altijd = bron['site_id'] in ALTIJD_HERKANSEN
