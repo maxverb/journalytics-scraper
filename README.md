@@ -606,6 +606,11 @@ zomer 02:00). Gelezen telt elke rij die een opdracht langsloopt, ook als hij nie
 komt. Geschreven telt elke INSERT, UPDATE en DELETE, met een extra rij per index. Bron:
 developers.cloudflare.com/d1/platform/pricing, nagelezen op 23 december 2026.
 
+**29 december 2026.** Met een ronde per uur waren er om 22:10 al 4.116.214 rijen gelezen, 82 procent.
+De rondes lazen die dag samen 2,5 miljoen, het taalmodel ongeveer 1,3 miljoen. Een bron die elk uur gemeten
+wordt heeft vooral ongewijzigde lijsten, en het koppelen las die allemaal opnieuw. Sinds 30 december leest
+het zo'n lijst één keer (`VERHALEN_IN` en `METINGEN_KORT` in `worker/src/index.js`), met dezelfde uitkomst.
+
 **Wat er op 23 december 2026 gebeurde.** Om 18:00 waren de 5 miljoen gelezen rijen op. Twee
 opdrachten lazen bijna alles:
 
