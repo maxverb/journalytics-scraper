@@ -10,7 +10,8 @@ De workflow draait na elke ronde, zodat een ronde er niet langer door duurt, in 
            verdeelt de verhalen over machines en bewaart die lijsten in de Worker. Alleen deze stap en
            `klaar` lezen de koppen uit de database: per keer kost dat tienduizenden gelezen rijen;
   vraag    legt op elke machine zijn eigen lijst voor (`beoordeel`) en bewaart de oordelen;
-           Daarna geeft elke machine verhalen een onderwerp (onderwerp.py);
+           Daarna kiest de eerste machine goed gelezen verhalen van collega-omroepen (universeel.py)
+           en geeft elke machine verhalen een onderwerp (onderwerp.py);
   klaar    voegt de oordelen samen met die van koppelen.py (`voeg_samen`) en werkt de site bij.
 Komt er later een nieuw eigen artikel bij dat op een verhaal lijkt, dan kijkt het model nog eens,
 alleen naar dat nieuwe artikel. Een verhaal dat "gehad" is wordt niet opnieuw bekeken. Landelijk
@@ -40,6 +41,7 @@ import klok
 import koppelen
 import onderwerp
 import opslag
+import universeel
 from bronnen import BRONNEN, REGIOS, plekken
 
 _INSTELLING = (os.environ.get('JL_TAALMODEL') or '').strip().lower()
@@ -554,21 +556,30 @@ def plan():
         for naam, waarde in (('delen', '[]'), ('leren', 'nee'), ('overslaan', 'ja')):
             _uitvoer(naam, waarde)
         return 0
-    werk = _werk(_stoffen())
+    stoffen = _stoffen()
+    werk = _werk(stoffen)
     aantal = len(werk)
     try:
         koppen = onderwerp.werk()
     except opslag.OpslagFout as e:      # de labels mogen "wat wij missen" nooit ophouden
         print(f'::warning::Geen verhalen om een onderwerp te geven ({type(e).__name__}).')
         koppen = []
-    delen = max(min(DELEN_MAX, math.ceil(aantal / PER_DEEL)), onderwerp.machines(len(koppen)))
+    try:
+        collega = universeel.werk(stoffen)
+    except Exception as e:              # een proef op de site: die mag de rest ook niet ophouden
+        print(f'::warning::Geen verhalen van collega-omroepen ({type(e).__name__}).')
+        collega = None
+    delen = max(min(DELEN_MAX, math.ceil(aantal / PER_DEEL)), onderwerp.machines(len(koppen)), 1 if collega else 0)
     for deel in range(delen):
         opslag.stuur_modelwerk(deel, [
             {'regio': regio, 'verhaal': {k: a.get(k) for k in VERHAAL_VELDEN},
              'kandidaten': [{k: e.get(k) for k in ('id', 'titel', 'intro')} for e in kandidaten]}
             for regio, a, kandidaten in werk[deel::delen][:PER_DEEL_MAX]] + [
-            {'onderwerp': a} for a in koppen[deel::delen][:onderwerp.PER_MACHINE]], tel=deel == delen - 1)
-    _verslag([f'{aantal} verhalen voor het taalmodel, en {len(koppen)} zonder onderwerp, over {delen} machines ({opslag.gelezen} databaserijen gelezen).'])
+            {'onderwerp': a} for a in koppen[deel::delen][:onderwerp.PER_MACHINE]] + (
+            [{'collega': collega}] if collega and deel == 0 else []), tel=deel == delen - 1)
+    _verslag([f'{aantal} verhalen voor het taalmodel, {len(koppen)} zonder onderwerp en '
+              f"{len(collega['vragen']) if collega else 0} van collega-omroepen, over {delen} machines "
+              f'({opslag.gelezen} databaserijen gelezen).'])
     _uitvoer('delen', json.dumps(list(range(delen))))
     paren, leren = _haal_lessen()
     _uitvoer('leren', 'ja' if _moet_leren(paren, leren, datetime.now(timezone.utc)) else 'nee')
@@ -579,7 +590,7 @@ def vraag(deel, delen):
     """Stap 2, op elke machine: de verhalen van dit deel voorleggen en de oordelen bewaren."""
     tot = time.monotonic() + SECONDEN_MAX
     alles = opslag.haal_modelwerk(deel)
-    werk = [(w['regio'], w['verhaal'], w['kandidaten']) for w in alles if 'onderwerp' not in w]
+    werk = [(w['regio'], w['verhaal'], w['kandidaten']) for w in alles if 'verhaal' in w]
     klaar, gelukt, fouten, code = {}, 0, 0, None
     voorbeelden = voorbeelden_nu()
 
@@ -605,6 +616,13 @@ def vraag(deel, delen):
     bewaar(1)
     regels = [f'Deel {deel + 1} van {delen}: {gelukt} van {len(werk)} verhalen beoordeeld.']
     koppen = [w['onderwerp'] for w in alles if 'onderwerp' in w]
+    for w in alles:
+        # Een onleesbaar antwoord zegt niets over het volgende verhaal; is het model weg, dan heeft dit geen zin
+        if 'collega' in w and (fouten < FOUTEN_MAX or code == 'onleesbaar'):
+            try:
+                regels.append(universeel.beoordeel(w['collega'], tot + onderwerp.SECONDEN_ERBIJ, time.monotonic))
+            except Exception as e:
+                print(f'::warning::Het kiezen bij collega-omroepen stopte eerder ({type(e).__name__}).')
     if koppen and fouten < FOUTEN_MAX:
         regels.append(_geef_onderwerpen(koppen, tot + onderwerp.SECONDEN_ERBIJ))
     if code:
