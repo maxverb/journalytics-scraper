@@ -1,5 +1,5 @@
 """ALLEEN PROEF, niet samenvoegen. Zoekt op lokale sites naar een leeslijst en kijkt of de site nog leeft."""
-import collections, json, re, threading, time, urllib.robotparser
+import collections, json, os, re, threading, time, urllib.robotparser
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone, timedelta
@@ -153,6 +153,8 @@ def main():
         if '|' in r:
             naam, adr = r.strip().split('|')
             groepen.setdefault('.'.join(adr.split()[0].split('/')[0].split('.')[-2:]), []).append((naam, adr.split()))
+    deel, van = int(os.environ.get('DEEL', '0')), int(os.environ.get('VAN', '1'))
+    groepen = collections.OrderedDict(list(groepen.items())[deel::van])
     alles, slot = [], threading.Lock()
 
     def werk(groep):
@@ -164,10 +166,11 @@ def main():
                     u = {'naam': naam, 'stand': 'FOUT', 'fout': f'{type(e).__name__} {str(e)[:100]}'}
                 with slot:
                     alles.append(u)
+                    json.dump(alles, open('verken.json', 'w'), ensure_ascii=False, indent=1)
                 time.sleep(1)
     with ThreadPoolExecutor(5) as p:
         list(p.map(werk, groepen.values()))
-    for d in NETWERK:
+    for d in (NETWERK if deel == 0 else []):
         r, _ = start(d)
         if r is not None:
             s = BeautifulSoup(r.content, 'html.parser')
