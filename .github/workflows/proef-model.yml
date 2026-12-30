@@ -24,5 +24,5 @@ jobs:
           SLEUTEL: ${{ secrets.JL_ARCHIEF_TOKEN }}
           DOEL: ${{ vars.JL_ARCHIEF_REPO }}
         run: |
-          curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/taken.json?ref=proef-universeel"
-          python3 proef/universeel.py /tmp/taken.json ${{ matrix.deel }} 4 ronde1
+          curl -sf -H "Authorization: Bearer $SLEUTEL" -H "Accept: application/vnd.github.raw+json" -o /tmp/taken.json "https://api.github.com/repos/$DOEL/contents/zelfde.json?ref=proef-universeel"
+          python3 proef/zelfde.py /tmp/taken.json ${{ matrix.deel }}
