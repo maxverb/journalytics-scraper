@@ -579,7 +579,7 @@ afgelopen etmaal voor het eerst in de lijst van een eigen site stonden. De eerst
 verhaal twee vragen: kan elke regio dit zelf maken, en blijft het overeind zonder die ene gebeurtenis of plek?
 Alleen twee keer ja, de eerste met meer dan 90 procent zekerheid, komt op de site. Bij die verhalen kiest
 het model uit hooguit zestien artikelen van andere omroepen (van de laatste week) welke hetzelfde verhaal
-zijn. Zo staan twee omroepen bij elkaar, en staat er "Hebben we".
+zijn, en controleert het elke keuze nog eens apart. Zo staan twee omroepen bij elkaar, en staat er "Hebben we".
 
 De stand is één rij, `collega` in de tabel `meta`. Alleen de eerste machine schrijft hem. Een dag nadat een
 verhaal voor het eerst in een lijst kwam valt het eruit. Gaat er iets mis, dan gaat de rest van het werk door.
@@ -591,6 +591,11 @@ redacteur) vooraf vastgelegd. De grens is op de eerste 434 gekozen.
 |---|---|---|---|---|---|
 | eerste 434 | 30 | 12 | 11 | 7 | 0 van 12 |
 | de rest | 32 | 21 | 8 | 3 | 6 van 27 |
+
+Hetzelfde verhaal herkennen is gemeten op de 32 gekozen verhalen van "de rest", met 462 kandidaten. Van de 40
+paren die het model gaf waren er 25 goed, 13 op het randje en 2 fout. Het vond 25 van de 43 paren die er waren:
+"Hebben we" ontbreekt dus vaker dan dat het er ten onrechte staat. Het was kerst, en veel paren gingen over
+supermarkten; op gewone dagen kan het anders uitvallen.
 
 ## Gelezen en geschreven rijen: de krapste grens
 
