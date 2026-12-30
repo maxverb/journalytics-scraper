@@ -6,7 +6,7 @@ Omroep West, Rijnmond, RTV Utrecht, Omroep Gelderland, Omroep Flevoland, RTV Oos
 gemeentepagina's van het AD, De Gelderlander, de Stentor, Tubantia, de PZC, het Eindhovens Dagblad,
 het Brabants Dagblad en BN DeStem, Het Parool, indebuurt, titels van Mediahuis, lokale omroepen,
 huis-aan-huisbladen, weekkranten en alleen-online titels, plus de eigen sites als referentie.
-Samen 698 bronnen in dertien regio's (west 63, rijnmond 64, utrecht 59, gelderland 94, flevoland 15,
+Samen 702 bronnen in dertien regio's (west 66, rijnmond 65, utrecht 59, gelderland 94, flevoland 15,
 oost 48, nh 101, brabant 121, zeeland 23, fryslan 29, noord 19, drenthe 19, l1 43). Omrop Fryslân heeft zelf
 geen meest-gelezen-lijst: zijn artikelen doen alleen mee in "wat wij missen".
 
@@ -30,7 +30,7 @@ beginnen bij wat het langst wacht:
 |---|---|---|
 | `2u` snel | 81: de veertien eigen sites, 29 dagbladpagina's waarvan de lijst het vaakst verandert (onder andere Rotterdam, Den Haag, Utrecht, Nijmegen, Zwolle, Enschede, Eindhoven, Tilburg, Breda, Haarlem en Amsterdam van Het Parool; zie `SNEL`) en de WOS, en van West en Rijnmond ook de 37 bronnen die elders op midden zouden staan (`VAAKST`) | elke ronde |
 | `8u` midden | 158: de meeste andere gemeentepagina's van de dagbladen van DPG, lokale omroepen, vijf kranten van Mediahuis (Noordhollands Dagblad, Leidsch Dagblad, Dagblad van het Noorden, De Limburger, Leeuwarder Courant) en tien titels met een lijst die steeds anders is (`WISSELEND`) | om de ronde, vijf keer per dag; bij krappe tijd minstens drie keer |
-| `24u` langzaam | 459: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
+| `24u` langzaam | 463: huis-aan-huisbladen, weekkranten, de meeste alleen-online titels, indebuurt, Sikkom en 137 gemeentepagina's waarvan de lijst zelden verandert, heel kort is of meestal ontbreekt (`TRAAG`) | ongeveer twee keer per dag |
 
 De niveaus zijn een ondergrens. Na de snelle bronnen komt de rij van alle andere bronnen, op
 volgorde van wachttijd in verhouding tot hun niveau: een AD-pagina die 6 uur wacht (driekwart van
