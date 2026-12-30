@@ -93,6 +93,8 @@ const SINDS_MARGE_MINUTEN = 10;        // een ronde van 18:00 krijgt een tijdsti
 const WEEK_MAX_VERHALEN = 5000;        // de lijst staat in één rij, en die mag van D1 hooguit 2 MB zijn
 const EIGEN_DAGEN = 12;                // welke eigen artikelen daarbij meedoen
 const OORDELEN = new Set(['gehad', 'twijfel', 'gemist']);
+const ONDERWERPLABELS = new Set(['112', 'politiek', 'verkeer', 'sport', 'wonen', 'zorg', 'natuur']);
+const LABEL_VENSTER = 3000;            // onder zoveel van de nieuwste verhalen zoekt de Worker wat nog geen label kreeg: ongeveer drie dagen
 const ANTWOORDEN = new Set(['zelfde', 'anders', 'onbekend']);   // wat een redacteur van een paar vindt
 const REDACTIE_DAGEN = 10;             // zo lang legt de Worker die antwoorden over de lijsten heen
 const VOORBEELDEN_MAX = 400;           // zoveel beoordeelde paren krijgt taalmodel.py om van te leren
@@ -198,6 +200,13 @@ const binnen = {
         const deel = Number.parseInt(url.searchParams.get('deel'), 10);
         if (!(deel >= 0 && deel < MODEL_DELEN)) return fout(400, 'deel klopt niet.');
         return antwoord({ werk: (await leesMeta(env, `modelwerk_${deel}`)) ?? [] });
+      }
+
+      if (pad === '/ingest/onderwerpstof') {
+        if (request.method !== 'GET') return fout(405, 'Gebruik GET.');
+        const geweigerd = await controleerScraper(request, env);
+        if (geweigerd) return geweigerd;
+        return await onderwerpstof(env);
       }
 
       if (pad === '/ingest/snel' && request.method === 'GET') {
@@ -389,6 +398,7 @@ const SCHRIJFPADEN = {
   '/ingest/uit': (env, ctx, data) => ontvangUit(env, ctx, data),
   '/ingest/alarm': (env, ctx, data) => ontvangAlarm(env, ctx, data),
   '/ingest/taalmodel': (env, ctx, data) => ontvangModeloordelen(env, data),
+  '/ingest/onderwerplabels': (env, ctx, data) => ontvangOnderwerplabels(env, data),
   '/ingest/taalmodel/werk': (env, ctx, data) => bewaarModelwerk(env, data),
   '/ingest/taalmodel/klaar': (env, ctx, data) => modelKlaar(env, ctx, data),
   '/ingest/snelstof': (env, ctx, data) => bewaarSnelstof(env, data),
@@ -1600,6 +1610,37 @@ async function ontvangModeloordelen(env, data) {
   return antwoord({ ok: true, opgeslagen: rijen.length });
 }
 
+/** De nieuwste verhalen die nog geen onderwerp kregen, van alle regio's samen (onderwerp.py). Zoekt op
+    nummer: die lopen op, en zo hoeft niet de hele tabel gelezen te worden. */
+async function onderwerpstof(env) {
+  const rijen = await env.DB.prepare(
+    `SELECT a.id, a.titel, a.url, a.sectie, a.uitgever
+     FROM artikelen a LEFT JOIN onderwerplabels l ON l.artikel_id = a.id
+     WHERE a.id > (SELECT MAX(id) FROM artikelen) - ${LABEL_VENSTER} AND l.artikel_id IS NULL
+     ORDER BY a.id DESC`,
+  ).all();
+  return antwoord({ verhalen: rijen.results });
+}
+
+async function ontvangOnderwerplabels(env, data) {
+  const rijen = [];
+  for (const l of Array.isArray(data.labels) ? data.labels.slice(0, LABEL_VENSTER) : []) {
+    const id = Number(l?.artikel_id);
+    if (!Number.isInteger(id) || id < 1 || (l.onderwerp !== '' && !ONDERWERPLABELS.has(l.onderwerp))) continue;
+    rijen.push({ id, onderwerp: l.onderwerp });
+  }
+  if (rijen.length > 0) {
+    await env.DB.prepare(
+      `INSERT INTO onderwerplabels (artikel_id, onderwerp)
+       SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.onderwerp') FROM json_each(?1) AS j
+       WHERE true
+       ON CONFLICT(artikel_id) DO UPDATE SET onderwerp = excluded.onderwerp
+       WHERE onderwerplabels.onderwerp != excluded.onderwerp`,
+    ).bind(JSON.stringify(rijen)).run();
+  }
+  return antwoord({ ok: true, opgeslagen: rijen.length });
+}
+
 /* ───────────────────────── twijfelgevallen: wat de redactie ervan vindt ─────────────────────────
  *
  * Een redacteur zegt van een verhaal van een concurrent en een artikel van ons of het hetzelfde
@@ -2571,6 +2612,7 @@ async function schoonOp(env) {
     db.prepare('DELETE FROM modeloordelen WHERE artikel_id NOT IN (SELECT id FROM artikelen)'),
     // De intro's van eigen artikelen die weg zijn
     db.prepare('DELETE FROM eigen_tekst WHERE sleutel NOT IN (SELECT sleutel FROM eigen_artikelen)'),
+    db.prepare('DELETE FROM onderwerplabels WHERE artikel_id NOT IN (SELECT id FROM artikelen)'),
   ]);
   const [pos, art, log, rondes, , eigen, koppel] = verwijderen;
   // Verwijderen telt bij Cloudflare ook als schrijven
@@ -2896,12 +2938,13 @@ async function missen(env, url) {
          FROM ${METINGEN((t) => `s.regio = ?1 AND s.soort NOT IN ${GEEN_CONCURRENT} AND ${t}.tijdstip >= ?2`)} p
          GROUP BY p.artikel_id)
        SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien,
-              r.bronnen, r.beste, r.laatste, r.namen, r.nu,
+              r.bronnen, r.beste, r.laatste, r.namen, r.nu, l.onderwerp,
               k.score, k.oordeel, m.oordeel AS model_oordeel,
               e.id AS eigen_id, e.titel AS eigen_titel, e.url AS eigen_url, e.site_id AS eigen_site,
               COALESCE(e.publicatie_tijd, e.eerste_gezien) AS eigen_tijd, substr(t.intro, 1, 400) AS eigen_intro
        FROM recent r
        JOIN artikelen a ON a.id = r.artikel_id
+       LEFT JOIN onderwerplabels l ON l.artikel_id = a.id
        LEFT JOIN oordelen k ON k.artikel_id = a.id AND k.regio = ?1
        LEFT JOIN modeloordelen m ON m.artikel_id = a.id AND m.regio = ?1
          AND m.oordeel = k.oordeel AND (m.oordeel = 'gemist' OR m.eigen_id = k.eigen_id)
@@ -2951,7 +2994,7 @@ async function missen(env, url) {
     })),
     verhalen: verhalen.results.map((v) => ({
       id: v.id, titel: v.titel, url: v.url, premium: v.premium === 1, sectie: v.sectie,
-      uitgever: v.uitgever, eerste_gezien: v.eerste_gezien,
+      uitgever: v.uitgever, eerste_gezien: v.eerste_gezien, onderwerp: v.onderwerp || null,
       bronnen: v.bronnen, beste: v.beste, laatste: v.laatste, nu: v.nu === 1,
       lijsten: v.namen ? v.namen.split(',') : [],
       oordeel: v.oordeel ?? null,
@@ -2979,11 +3022,12 @@ async function nu(env, url) {
     ).bind(regio),
     db.prepare(
       `SELECT s.site_id, p.positie, a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever,
-              a.publicatie_tijd, a.eerste_gezien
+              a.publicatie_tijd, a.eerste_gezien, l.onderwerp
        FROM sites s
        CROSS JOIN posities p ON p.site_id = s.site_id
          AND p.tijdstip = ${STAAT_ONDER('s.site_id', 's.laatste_tijdstip')}
        JOIN artikelen a ON a.id = p.artikel_id
+       LEFT JOIN onderwerplabels l ON l.artikel_id = a.id
        WHERE (?1 = 'alle' OR s.regio = ?1)
        ORDER BY s.site_id, p.positie`,
     ).bind(regio),
@@ -3009,7 +3053,7 @@ async function nu(env, url) {
     perSite.get(r.site_id).push({
       positie: r.positie, id: r.id, titel: r.titel, url: r.url, premium: r.premium === 1,
       sectie: r.sectie, uitgever: r.uitgever, publicatie_tijd: r.publicatie_tijd,
-      eerste_gezien: r.eerste_gezien,
+      eerste_gezien: r.eerste_gezien, onderwerp: r.onderwerp || null,
     });
   }
   const vorigePerSite = new Map();
@@ -3242,15 +3286,16 @@ async function week(env, url) {
        FROM sites s CROSS JOIN posities p ON p.site_id = s.site_id
        WHERE s.regio = ?1 AND p.tijdstip >= ?2
        GROUP BY p.artikel_id)
-     SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien, w.beste, w.sites
+     SELECT a.id, a.titel, a.url, a.premium, a.sectie, a.uitgever, a.eerste_gezien, w.beste, w.sites, l.onderwerp
      FROM plekken w CROSS JOIN artikelen a ON a.id = w.artikel_id
+     LEFT JOIN onderwerplabels l ON l.artikel_id = a.id
      ORDER BY a.eerste_gezien DESC LIMIT ?3`,
   ).bind(regio, sinds, WEEK_MAX_VERHALEN).all();
   const uitkomst = {
     regio,
     sinds,
     berekend: isoZonderMillis(new Date()),
-    verhalen: results.map((v) => ({ ...v, premium: v.premium === 1, sites: JSON.parse(v.sites) })),
+    verhalen: results.map((v) => ({ ...v, premium: v.premium === 1, onderwerp: v.onderwerp || null, sites: JSON.parse(v.sites) })),
   };
   await zetMeta(env, sleutel, uitkomst);
   return json(uitkomst, 200, CACHE_KOPPEN);

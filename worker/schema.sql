@@ -191,6 +191,13 @@ CREATE TABLE IF NOT EXISTS modeloordelen (
 ) WITHOUT ROWID;
 
 
+-- Het onderwerp van een verhaal (onderwerp.py): '112', 'politiek', 'verkeer', 'sport', 'wonen', 'zorg' of
+-- 'natuur'. Leeg: bekeken, maar niet zeker genoeg. Het hoort bij het verhaal, niet bij een regio.
+CREATE TABLE IF NOT EXISTS onderwerplabels (
+  artikel_id INTEGER PRIMARY KEY,
+  onderwerp  TEXT NOT NULL
+) WITHOUT ROWID;
+
 -- Wat een redacteur van een paar vond (het onderdeel Twijfel en "Klopt niet" op de site). Gaat boven
 -- `oordelen` en `modeloordelen`. De koppen staan erbij en deze tabel wordt niet opgeruimd: het zijn de
 -- voorbeelden waarmee gemeten wordt of het taalmodel het goed doet.
