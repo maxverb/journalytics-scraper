@@ -94,14 +94,54 @@ export function magStarten(nu, laatsteRonde, startMislukt = false, rem = 0) {
   return minuut < 40 && sinds >= 70;
 }
 
-/** Het eerstvolgende uur waarop een ronde start, in milliseconden. Voor het statusscherm. */
-export function volgendeRonde(nu, rem = 0) {
+/** De rem zoals die morgen begint, met de telling van vandaag als gisteren. */
+export const remMorgen = ({ vandaag, grens }) => remStand({ vandaag: null, vorige: vandaag, grens });
+
+/** Het eerstvolgende uur waarop een ronde start, in milliseconden. `rem` geldt tot de nieuwe dag (UTC),
+    `morgen` daarna: na een drukke dag vallen de extra uren van de nacht ook weg. */
+export function volgendeRonde(nu, rem = 0, morgen = 0) {
   const tien = 600000;
   const nieuweDag = (Math.floor(nu / 86400000) + 1) * 86400000;      // dan begint de telling opnieuw (UTC)
   let t = Math.floor(nu / tien) * tien + tien;
   for (let i = 0; i < 300; i += 1, t += tien) {
     const { uur, minuut } = nederlandseTijd(t);
-    if (rondeUur(uur, t < nieuweDag ? rem : 0) && minuut < 10) return t;
+    if (rondeUur(uur, t < nieuweDag ? rem : morgen) && minuut < 10) return t;
   }
   return null;
+}
+
+/** Het laatste uur, minstens `terug` minuten geleden, waarop een ronde hoorde te starten; null als dat er in
+    een etmaal niet was. */
+function vorigeStart(nu, terug, rem, gisteren) {
+  const tien = 600000;
+  const dezeDag = Math.floor(nu / 86400000) * 86400000;
+  let t = Math.floor((nu - terug * 60000) / tien) * tien;
+  for (let i = 0; i < 144; i += 1, t -= tien) {
+    const { uur, minuut } = nederlandseTijd(t);
+    if (rondeUur(uur, t >= dezeDag ? rem : gisteren) && minuut < 10) return t;
+  }
+  return null;
+}
+
+const STIL_NA_MINUTEN = 135;             // twee rondes gemist, of een gat dat langer is dan om de twee uur
+const RONDE_KLAAR_NA_MINUTEN = 35;       // zo lang na het hele uur mag een ronde nog bezig zijn
+
+/**
+ * Ligt het verversen stil? Voor de melding op de site. `laatsteRonde` is de laatste ronde die af kwam.
+ *   'ruimte'   de rem slaat rondes over; `volgende` is de eerste die weer hoort te starten. Is dat moment
+ *              al geweest, dan is die ronde nu bezig.
+ *   'storing'  er hoorde een ronde te komen en die kwam niet; `volgende` is de volgende poging.
+ * Een gat van twee uur telt niet: dat is het gewone ritme van stap 1 en 2 van de rem.
+ */
+export function stilstand(nu, laatsteRonde, { rem = 0, gisteren = 0, morgen = 0 } = {}) {
+  const niets = { reden: null, volgende: null };
+  if (!laatsteRonde) return niets;
+  const volgende = volgendeRonde(nu, rem, morgen);
+  const gemist = vorigeStart(nu, RONDE_KLAAR_NA_MINUTEN, rem, gisteren);
+  if (gemist && gemist > laatsteRonde) {
+    return (nu - laatsteRonde) / 60000 >= STIL_NA_MINUTEN ? { reden: 'storing', volgende } : niets;
+  }
+  const net = vorigeStart(nu, 0, rem, gisteren);
+  const eerst = net && net > laatsteRonde ? net : volgende;
+  return eerst && (eerst - laatsteRonde) / 60000 >= STIL_NA_MINUTEN ? { reden: 'ruimte', volgende: eerst } : niets;
 }

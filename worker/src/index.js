@@ -29,6 +29,7 @@
  *   GET /api/missen?regio=west        verhalen van concurrenten met het best passende eigen artikel
  *   GET /api/patronen?regio=west      patronen over de bewaartermijn (elke nacht berekend)
  *   GET /api/status                   laatste rondes, databasegrootte, bronnen met een fout
+ *   GET /api/ritme                    of het verversen stilligt, waarom en tot wanneer
  *   GET /api/sites                    alle bronnen met hun laatste resultaat
  *   GET /api/posities?site_id=...     verloop van één bron (&sinds=2026-12-01T00:00:00Z)
  *   GET /api/artikelen?id=1,2,3       artikelgegevens op id
@@ -55,7 +56,7 @@
  */
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { inNachtpauze, magStarten, remStand, volgendeRonde } from './klok.js';
+import { inNachtpauze, magStarten, remMorgen, remStand, stilstand, volgendeRonde } from './klok.js';
 import {
   opmaak as alarmOpmaak, plat, problemen as alarmProblemen, werkBij as alarmWerkBij,
   STIL_MINUTEN as ALARM_STIL_MINUTEN,
@@ -126,6 +127,7 @@ const LEESPADEN = {
   '/api/gebruikscijfers': [],
   '/api/patronen': ['regio'],
   '/api/status': [],
+  '/api/ritme': [],
   '/api/regios': [],
   '/api/sites': [],
   '/api/posities': ['site_id', 'sinds'],
@@ -459,6 +461,7 @@ async function leesAntwoord(env, url) {
       case '/api/gebruikscijfers': return json(await gebruikscijfers(env), 200, CACHE_KOPPEN);
       case '/api/patronen': return await patronen(env, url);
       case '/api/status': return json(await status(env), 200, CACHE_KOPPEN);
+      case '/api/ritme': return json(await ritme(env), 200, { ...CACHE_KOPPEN, 'Cache-Control': 'public, max-age=300' });
       case '/api/regios': return json(await regios(env), 200, CACHE_KOPPEN);
       case '/api/sites': return json(await sites(env), 200, CACHE_KOPPEN);
       case '/api/posities': return await posities(env, url);
@@ -2903,7 +2906,8 @@ async function status(env) {
     try { m[r.sleutel] = JSON.parse(r.waarde); } catch { m[r.sleutel] = null; }
   }
   const bytes = m.database_bytes ?? null;
-  const rem = remStand(tellingSamenvatting(telling.results));
+  const rijen = tellingSamenvatting(telling.results);
+  const rem = remStand(rijen);
   return {
     laatste_ronde: rondes.results[0] ?? null,
     recente_rondes: rondes.results,
@@ -2934,7 +2938,7 @@ async function status(env) {
       ingesteld: Boolean(env.START_TOKEN && env.START_REPO),
       ...(m.start ?? {}),
       nachtpauze: inNachtpauze(Date.now()),
-      volgende: isoZonderMillis(new Date(volgendeRonde(Date.now(), rem))),
+      volgende: isoZonderMillis(new Date(volgendeRonde(Date.now(), rem, remMorgen(rijen)))),
       rem,
     },
     // Bronnen die met JL_UIT zijn uitgezet: hoeveel, van welke uitgever en sinds wanneer
@@ -2942,8 +2946,29 @@ async function status(env) {
     // Het alarm: welke problemen open staan, of ze gemeld zijn en wanneer er is gekeken
     alarm: alarmSamenvatting(m.alarm),
     // Hoeveel rijen er per dag (UTC) gelezen en geschreven zijn, tegen de gratis grenzen
-    rijen: tellingSamenvatting(telling.results),
+    rijen,
   };
+}
+
+/**
+ * Ligt het verversen stil, waarom en tot wanneer (klok.js)? De site vraagt dit alleen als zijn lijsten
+ * ouder zijn dan een uur en een kwartier. Het antwoord blijft vijf minuten in de cache en kost ongeveer
+ * twaalf gelezen rijen.
+ */
+async function ritme(env) {
+  const nu = Date.now();
+  const [laatste, telling] = await env.DB.batch([
+    env.DB.prepare('SELECT ronde FROM rondes ORDER BY ronde DESC LIMIT 1'),
+    tellingOpdracht(env.DB),
+  ]);
+  const rijen = tellingSamenvatting(telling.results, nu);
+  const ronde = laatste.results[0]?.ronde ?? null;
+  const { reden, volgende } = stilstand(nu, ronde ? Date.parse(ronde) : null, {
+    rem: remStand(rijen),
+    gisteren: remStand({ vandaag: rijen.vorige, vorige: null, grens: rijen.grens }),
+    morgen: remMorgen(rijen),
+  });
+  return { laatste_ronde: ronde, reden, volgende: volgende ? isoZonderMillis(new Date(volgende)) : null };
 }
 
 function uitSamenvatting(uit) {
