@@ -481,17 +481,21 @@ def leer():
 
 # ───────────────────────── de stappen van de workflow ─────────────────────────
 
-def _stoffen():
-    """Per regio [(verhalen, eigen artikelen, wat de regels van koppelen.py ervan vinden)]: eerst de
+def _stoffen(ronde_begin=None):
+    """Met `ronde_begin` komt het uit wat die ronde bewaarde (snel.py), dat scheelt bijna 90.000 gelezen
+    rijen per keer. Lukt dat voor een regio niet, dan leest hij de tabellen. Per regio [(verhalen, eigen artikelen, wat de regels van koppelen.py ervan vinden)]: eerst de
     concurrenten, dan de tweede eigen site als die er is."""
+    import snel         # hier, want snel.py gebruikt dit bestand
     uit = {}
     for regio in MODELREGIOS:
-        try:
-            stof = opslag.haal_koppelstof(regio)
-        except opslag.OpslagFout as e:      # de andere regio's gaan gewoon door
-            print(f'✗ {regio} overgeslagen: {e}')
-            continue
-        uit[regio] = [(a, e, koppelen.koppel(a, e)) for a, e in koppelen.groepen(stof)]
+        groepen = snel.uit_ronde(regio, ronde_begin) if ronde_begin else None
+        if groepen is None:
+            try:
+                groepen = koppelen.groepen(opslag.haal_koppelstof(regio))
+            except opslag.OpslagFout as e:      # de andere regio's gaan gewoon door
+                print(f'✗ {regio} overgeslagen: {e}')
+                continue
+        uit[regio] = [(a, e, koppelen.koppel(a, e)) for a, e in groepen]
     return uit
 
 
@@ -534,7 +538,7 @@ VERHAAL_VELDEN = ('id', 'titel', 'begin', 'model_oordeel', 'model_eigen_id', 'mo
 
 def _overslaan(begin, eind):
     """Waarom het model na deze run van Scrapen niet hoeft, of None als het wel moet. Elke keer kost
-    ongeveer 130.000 gelezen rijen, van de 5 miljoen die per dag gratis zijn. Er loopt elk uur
+    tienduizenden gelezen rijen, van de 5 miljoen die per dag gratis zijn. Er loopt elk uur
     een ronde; het model volgt alleen op de even uren, en niet op de lichte rondes van de nacht. `begin` en `eind` zijn de tijden van die run."""
     begin, eind = koppelen._tijd(begin), koppelen._tijd(eind)
     if begin is None or eind is None:           # met de hand gestart
@@ -543,7 +547,7 @@ def _overslaan(begin, eind):
         return 'er is geen ronde gedraaid (de reserve van GitHub sloeg over)'
     if klok.in_nachtpauze(begin):
         return "lichte ronde in de nacht, daar valt niets te vergelijken"
-    if begin.astimezone(klok.NEDERLAND).hour % 2:
+    if klok.oneven_uur(begin):
         return 'extra ronde op een oneven uur, het model volgt na de volgende'
     return None
 
@@ -556,7 +560,7 @@ def plan():
         for naam, waarde in (('delen', '[]'), ('leren', 'nee'), ('overslaan', 'ja')):
             _uitvoer(naam, waarde)
         return 0
-    stoffen = _stoffen()
+    stoffen = _stoffen(koppelen._tijd(os.environ.get('JL_RONDE_BEGIN')))
     werk = _werk(stoffen)
     aantal = len(werk)
     try:

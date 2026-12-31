@@ -45,7 +45,8 @@ Het middelste niveau gaat hooguit om de vier uur mee (`MIN_WACHT`), ook als er t
 één uitzondering: om 08:00 gaat het altijd mee, zodat de lijsten vers zijn voor de
 ochtendvergadering (`OCHTEND_UUR`). Dat is om 6, 8, 12, 16, 20 en 0 uur. Voor de kranten van
 Mediahuis blijft het hooguit eens per vijfenhalf uur. Een extra ronde op een oneven uur bestaat dus
-vooral uit de snelle bronnen: op 28 december 2026, met 44 snelle bronnen, kostte zo'n ronde 650 tot
+vooral uit de snelle bronnen, en koppelen en kansen lopen dan alleen voor de omroepen van de pilot (zie
+"Gelezen en geschreven rijen"): op 28 december 2026, met 44 snelle bronnen, kostte zo'n ronde 650 tot
 1.200 geschreven rijen en ongeveer 96.000 gelezen rijen, bijna allemaal voor het koppelen. De vuistregel is: vier of meer nieuwe verhalen per dag is
 snel, anderhalf tot vier is midden, minder is langzaam. Zes pagina's (Alphen, Westland, Veenendaal,
 Woerden, Almelo en Deventer) en WOS gingen naar snel, AD Leiden naar midden, tien online titels
@@ -500,8 +501,9 @@ Antwoordt het model niet, dan gelden de regels en probeert de volgende ronde het
 halve dag, dan komt er een melding van het alarm.
 
 Het model volgt alleen op de rondes van de even uren (`_overslaan` in `taalmodel.py`), niet op de andere
-rondes. Elke keer kost ongeveer 130.000 gelezen rijen; na elke ronde zou het totaal
-te dicht bij de vijf miljoen komen. Op de oneven uren gelden de regels en wat het model al beoordeelde.
+rondes; na elke ronde zou het aantal gelezen rijen te dicht bij de vijf miljoen komen. Wat het vooraf
+moet weten staat in wat de ronde bewaarde (`uit_ronde` in `snel.py`), één rij per regio; alleen als dat
+ontbreekt leest het de tabellen. Op de oneven uren gelden de regels en wat het model al beoordeelde.
 
 `JL_TAALMODEL` is een variabele van de repo: leeg is alle omroepen, `uit` zet het model uit en laat de
 eerdere oordelen van het model bij de eerstvolgende ronde vervallen. In het archief staat bij een
@@ -613,6 +615,13 @@ developers.cloudflare.com/d1/platform/pricing, nagelezen op 23 december 2026.
 De rondes lazen die dag samen 2,5 miljoen, het taalmodel ongeveer 1,3 miljoen. Een bron die elk uur gemeten
 wordt heeft vooral ongewijzigde lijsten, en het koppelen las die allemaal opnieuw. Sinds 30 december leest
 het zo'n lijst één keer (`VERHALEN_IN` en `METINGEN_KORT` in `worker/src/index.js`), met dezelfde uitkomst.
+
+Dat scheelde minder dan verwacht: op 31 december las een ronde nog 120.000 rijen (was 131.000) en het
+taalmodel vooraf 88.000 (was 101.000). Daarom twee dingen erbij. Op de oneven uren lopen koppelen, kansen en
+Experimenteel niet voor alle dertien regio's: koppelen en kansen alleen voor de pilot (`VAAKST`),
+Experimenteel niet. De lijsten zelf en onze eigen artikelen komen wel elk uur binnen, en `snel.py` zet
+"Hebben we" ook daar binnen minuten. En het taalmodel begint met wat de ronde al las. Geschat scheelt
+dat samen ruim 1,5 miljoen gelezen rijen per dag.
 
 **Wat er op 23 december 2026 gebeurde.** Om 18:00 waren de 5 miljoen gelezen rijen op. Twee
 opdrachten lazen bijna alles:

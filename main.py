@@ -51,7 +51,7 @@ import dagarchief
 import snel
 import taalmodel
 import tegelijk
-from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, concern_naam, drang, groep_voor, kies_bronnen,
+from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, VAAKST, concern_naam, drang, groep_voor, kies_bronnen,
                      plekken, uitgezet)
 from browser import BrowserSessie, haal_pagina_op, is_wachtpagina, laatste_pagina, vergeet_toestemming
 from sites.lijst import GeenLijst
@@ -192,11 +192,11 @@ _recent = {}
 _eigen_van = {}
 
 
-def _koppel():
+def _koppel(regios=REGIOS):
     """Zoekt bij elk recent verhaal van een concurrent het best passende eigen artikel.
     Alleen wat veranderd is gaat terug naar de Worker. Geeft per regio een telling terug."""
     tellingen = {}
-    for regio in REGIOS:
+    for regio in regios:
         try:
             stof = opslag.haal_koppelstof(regio)
             _recent[regio] = stof.get('concurrent', [])
@@ -242,7 +242,7 @@ def _collega(regio, uit):
         return 0
 
 
-def _kansen():
+def _kansen(regios=REGIOS):
     """Rekent per regio de kansenlijst uit (kansen.py) en stuurt hem naar de Worker."""
     bereik = {p['site_id']: p['bereik'] for b in BRONNEN for p in plekken(b)}
     uitgever_van = {p['site_id']: b['concern'] for b in BRONNEN for p in plekken(b)}
@@ -252,7 +252,7 @@ def _kansen():
             bronnen_van.setdefault(p['regio'], {})[p['site_id']] = {
                 'bereik': p['bereik'], 'uitgever': b['concern']}
     onderwerpen_van = {}
-    for regio in REGIOS:
+    for regio in regios:
         try:
             uit = kansen.bereken_alles(opslag.haal_kansstof(regio), bereik,
                                        gewichten_uit=_recent.get(regio), uitgever_van=uitgever_van)
@@ -618,11 +618,19 @@ def run():
     missen = {'eigen': ophalen.eigen_aantallen} if met_missen else None
     if missen is not None:
         print('\n→ Koppelen: wat hebben wij ook, wat niet')
-        missen['koppelingen'] = _koppel()
+        # Op de oneven uren alleen voor de omroepen van de pilot: het rekenwerk voor alle dertien leest
+        # ruim 100.000 rijen, en de database geeft er per dag 5 miljoen gratis. De lijsten zelf en onze
+        # eigen artikelen zijn wel van deze ronde. De reserve van GitHub doet altijd alles.
+        alleen_pilot = klok.oneven_uur(nu) and not alles and os.environ.get('JL_AANLEIDING') != 'schedule'
+        regios = [r for r in REGIOS if r in VAAKST] if alleen_pilot else REGIOS
+        for regio in set(REGIOS) - set(regios):     # voor "ook bij" een collega-omroep, één rij per regio
+            _eigen_van[regio] = (snel.uit_ronde(regio) or [([], [])])[0][1]
+        missen['koppelingen'] = _koppel(regios)
         print('\n→ Kansenlijst: wat staat er nu het zwaarst in de lijsten')
-        onderwerpen_van = _kansen()
-        print('\n→ Experimenteel: verloop, blijvers en de buren')
-        _experiment(ronde, onderwerpen_van)
+        onderwerpen_van = _kansen(regios)
+        if not alleen_pilot:        # "bij de buren" heeft alle regio's nodig
+            print('\n→ Experimenteel: verloop, blijvers en de buren')
+            _experiment(ronde, onderwerpen_van)
     eigen.vergeet_paginas()
 
     archief = None
