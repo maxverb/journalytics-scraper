@@ -374,10 +374,7 @@ def _json_ld(soup):
 _ALINEAS = '[class*="article-block_intro"], [class*="article-block_text"]'
 
 
-def _begin_van_artikel(soup, ld):
-    """Het begin van de tekst zelf, voor een artikel zonder bruikbare beschrijving."""
-    if isinstance(ld.get('articleBody'), str) and ld['articleBody'].strip():
-        return ld['articleBody']
+def _begin_van_artikel(soup):
     return ' '.join(b.get_text(' ', strip=True) for b in soup.select(_ALINEAS, limit=2))
 
 
@@ -385,7 +382,8 @@ def lees_artikelpagina(html, titel='', algemeen=''):
     """De intro en de trefwoorden uit een artikelpagina: de beschrijving die de site voor
     zoekmachines en sociale media in de pagina zet. `algemeen` is de beschrijving van de
     voorpagina: staat die ook op het artikel, dan is het de slogan van de site en geen intro.
-    AT5 zet in de beschrijving alleen de kop nog een keer; dan is het begin van de tekst de intro."""
+    Bij NH en AT5 is het begin van de tekst zelf de intro: AT5 zet in de beschrijving alleen de kop nog
+    een keer, en bij NH staan er soms aantekeningen van een schrijfhulp in plaats van een beschrijving."""
     soup = html if isinstance(html, BeautifulSoup) else BeautifulSoup(html, 'html.parser')
     meta = {}
     tags = []
@@ -401,14 +399,15 @@ def lees_artikelpagina(html, titel='', algemeen=''):
     ld = _json_ld(soup)
     kandidaten = [ld.get('description'), meta.get('og:description'), meta.get('description'), meta.get('twitter:description')]
     kaal = lambda t: re.sub(r'\W+', ' ', platte_tekst(t or '').lower()).strip()
-    intro = ''
-    for k in kandidaten:
+    intro = maak_intro(_begin_van_artikel(soup), titel)
+    for k in [] if intro else kandidaten:
         if not isinstance(k, str) or (algemeen and kaal(k) == kaal(algemeen)):
             continue
         intro = maak_intro(k, titel)
         if intro:
             break
-    intro = intro or maak_intro(_begin_van_artikel(soup, ld), titel)
+    if not intro and isinstance(ld.get('articleBody'), str):
+        intro = maak_intro(ld['articleBody'], titel)
     sleutelwoorden = ld.get('keywords')
     if isinstance(sleutelwoorden, str):
         sleutelwoorden = [sleutelwoorden]

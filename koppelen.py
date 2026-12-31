@@ -474,6 +474,25 @@ def plaatsen(woordstammen, sectie=None):
     return gevonden
 
 
+# Wie op één gemeente gericht is, herken je aan het begin van het webadres: ijmuidensdagblad.nl,
+# haarlem.nieuws.nl, rodi.nl/dijkenwaard
+_BRONNAAM = {re.sub('[^a-z]', '', naam): gemeente for gemeente, namen_ in _PLAATSEN.items()
+             for naam in [gemeente, *namen_.split()] if len(naam) >= 5}
+_BRONBEGIN = re.compile('|'.join(sorted(_BRONNAAM, key=len, reverse=True)))
+# Eigen sites van één stad. Noemt een artikel daar geen plaats, dan speelt het in die stad.
+_THUIS = {'at5_nl': 'amsterdam', 'denhaagfm_nl': 'den-haag'}
+
+
+def bronplaats(url):
+    """De gemeente waar de bron van een verhaal over gaat, als verzameling; leeg als die breder is."""
+    m = re.match(r'^https?://(?:www\.)?([^/.]+)[^/]*/([^/]*)', (url or '').lower())
+    if not m:
+        return set()
+    begin = _BRONBEGIN.match(m.group(1).replace('-', ''))
+    gemeente = _BRONNAAM.get(begin.group(0)) if begin else _BRONNAAM.get(m.group(2).replace('-', ''))
+    return {gemeente} if gemeente else set()
+
+
 def _adreswoorden(url):
     """De leesbare woorden uit het laatste stuk van een webadres."""
     if not url:
@@ -931,9 +950,20 @@ class Koppelaar:
     def mager(self, a, eigen_id):
         """Is er te weinig houvast om een ja van het taalmodel te geloven? Dat is zo als de woorden zelf niet
         op hetzelfde verhaal wijzen, en we bovendien het begin van ons artikel niet kennen of wij de
-        gemeente uit de kop van de concurrent niet noemen."""
+        gemeente uit de kop van de concurrent niet noemen. Het is ook zo als de een duidelijk in een andere
+        gemeente speelt dan de ander. Noemt de kop er geen, dan telt waar de bron over gaat: een huisarts
+        in De Castricummer is niet die uit Alkmaar."""
         b = self._per_id.get(eigen_id)
-        if b is None or self.oordeelscore(a, b)[0] >= TWIJFEL:
+        if b is None:
+            return False
+        score = self.oordeelscore(a, b)[0]
+        hun = a['_p'] or bronplaats(a.get('url'))
+        ons = b['_p'] | b['_pi']
+        if not ons and b.get('site_id') in _THUIS:
+            ons = {_THUIS[b['site_id']]}
+        if score < GEHAD and hun and ons and not hun & ons:
+            return True
+        if score >= TWIJFEL:
             return False
         return not b.get('intro') or bool(a['_p'] and not a['_p'] & (b['_p'] | b['_pi']))
 
