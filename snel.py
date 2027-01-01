@@ -42,13 +42,14 @@ import taalmodel
 from bronnen import REGIOS
 
 _VERHAAL = ('id', 'titel', 'url', 'sectie', 'eerste_gezien')
-_OORDEEL = ('uitgever', 'begin', 'model_oordeel', 'model_eigen_id', 'model_gezien', 'redactie')
-_ARTIKEL = ('id', 'site_id', 'titel', 'url', 'sectie', 'publicatie_tijd', 'eerste_gezien', 'intro', 'trefwoorden')
+_OORDEEL = ('uitgever', 'begin', 'model_oordeel', 'model_eigen_id', 'model_gezien', 'model_bijgewerkt', 'redactie')
+_ARTIKEL = ('id', 'site_id', 'titel', 'url', 'sectie', 'publicatie_tijd', 'eerste_gezien', 'intro', 'trefwoorden',
+            'intro_op')
 
 # Vlak na een ronde rekent die nog aan de lijsten. Wat in die minuten gevonden is wordt daarna nog een
 # keer doorgegeven, anders lijkt het ouder dan de ronde en valt het weg.
 NARONDE = timedelta(minutes=5)
-STOF_OUD = timedelta(hours=4)       # ouder dan dit terwijl er rondes horen te lopen: er gaat iets mis
+STOF_OUD = timedelta(hours=5)       # ouder dan dit terwijl er rondes horen te lopen: er gaat iets mis
 BEWAAR_UREN = 6         # zo lang blijft een vinkje van hier staan als er geen nieuwe ronde komt
 
 # Het taalmodel tussendoor
@@ -69,12 +70,13 @@ def _kort(rij, velden):
 def maak_stof(groepen, uitkomsten):
     """Wat er tot de volgende ronde nodig is: per groep (koppelen.groepen) de verhalen en onze artikelen.
     Alle koppen gaan mee, want die bepalen hoe zeldzaam een woord is. `open` zijn de verhalen die wij
-    nog niet hebben."""
+    nog niet hebben. Ook het taalmodel leest dit na een ronde (`uit_ronde`), dus alles wat dat nodig heeft
+    staat erin."""
     uit = []
     for (verhalen, artikelen), uitkomst in zip(groepen, uitkomsten):
         gehad = {k['artikel_id'] for k in uitkomst if k['oordeel'] == 'gehad'}
         uit.append({
-            'verhalen': [_kort(a, _VERHAAL) if a['id'] in gehad else dict(_kort(a, _VERHAAL + _OORDEEL), open=1)
+            'verhalen': [dict(_kort(a, _VERHAAL + _OORDEEL), **({} if a['id'] in gehad else {'open': 1}))
                          for a in verhalen],
             'eigen': [_kort(e, _ARTIKEL) for e in artikelen] if not uit
                      else sorted({e['site_id'] for e in artikelen}),      # een deel van de eerste groep
@@ -88,6 +90,23 @@ def pak_in(stof):
 
 def pak_uit(tekst):
     return json.loads(gzip.decompress(base64.b64decode(tekst)))
+
+
+def uit_ronde(regio, vanaf=None):
+    """Wat de laatste ronde bewaarde, in de vorm van koppelen.groepen. Kost één gelezen rij in plaats van
+    duizenden. Geeft None als er niets is, of niets van na `vanaf`: dan moet het uit de tabellen komen."""
+    try:
+        bewaard = opslag.haal_snel(regio)
+        op = koppelen._tijd(bewaard.get('op'))
+        if not bewaard.get('stof') or op is None or (vanaf and op < vanaf):
+            return None
+        stof = pak_uit(bewaard['stof'])
+        eigen_ = stof[0]['eigen']
+        return [(g['verhalen'], eigen_ if g is stof[0] else [e for e in eigen_ if e['site_id'] in g['eigen']])
+                for g in stof]
+    except Exception as e:
+        print(f'  {regio}: wat de ronde bewaarde is niet te lezen ({type(e).__name__})')
+        return None
 
 
 def bewaar(regio, groepen, uitkomsten):

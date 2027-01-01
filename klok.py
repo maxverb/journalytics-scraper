@@ -13,6 +13,12 @@ PAUZE_TOT_UUR = 6           # de eerste gewone ronde van de dag start om 06:00
 PAUZE_VANAF_MINUUT = 30
 
 
+def oneven_uur(moment_utc):
+    """Een extra ronde tussen twee gewone in: dan rekent alleen de pilot opnieuw (main.py) en slaat het
+    taalmodel over (taalmodel.py)."""
+    return moment_utc.astimezone(NEDERLAND).hour % 2 == 1
+
+
 def in_nachtpauze(moment_utc):
     """Waar in de nacht, als er alleen lichte rondes lopen (Nederlandse tijd, zomer en winter)."""
     lokaal = moment_utc.astimezone(NEDERLAND) if moment_utc.tzinfo else \
