@@ -337,11 +337,11 @@ DAGELIJKS_WACHT = 23
 # per ronde. Eén regio erbij of eraf is alles wat er voor een volgende omroep nodig is.
 VAAKST = {'west', 'rijnmond'}
 
-# Trage bronnen van de pilot die minstens zo vaak iets nieuws hadden als wij langskwamen: twee keer per
-# dag opgehaald, twee of meer nieuwe verhalen per dag (archief van 29 december 2026 tot en met 1 januari
+# Trage bronnen van de pilot die ongeveer even vaak iets nieuws hadden als wij langskwamen: twee keer per
+# dag opgehaald, rond de twee nieuwe verhalen per dag (archief van eind december 2026 en 1 januari
 # 2027). Die gaan om de ronde mee en niet elke ronde, want zo vaak verandert hun lijst niet. Vanaf
 # 9 januari stelt ritme.py ze verder bij.
-OM_DE_RONDE = {'haagsdagblad_nl', 'rotterdammerdagblad_nl', 'ad_rijswijk', 'eilandennieuws_nl', 'brielsnieuwsland_nl'}
+OM_DE_RONDE = {'haagsdagblad_nl', 'rotterdammerdagblad_nl', 'ad_rijswijk', 'eilandennieuws_nl', 'hetkompassliedrecht_nl'}
 
 
 def _ritme(bron):
