@@ -188,7 +188,8 @@ def _bron(site_id, naam, regio, soort, scrape_url, scrape, bereik, concern=None)
 #        bij de omroepen van de pilot ook alles wat elders op 8u staat (VAAKST)
 #   8u   om de ronde, vijf keer per dag, en bij krappe tijd minstens drie keer: de andere
 #        dagbladpagina's, de lokale omroepen, het Leidsch Dagblad (zie MEDIAHUIS_WACHT) en een
-#        paar online titels waarvan de lijst steeds anders is (WISSELEND)
+#        paar online titels waarvan de lijst steeds anders is (WISSELEND) of die vaker iets nieuws
+#        hebben dan twee keer per dag (OM_DE_RONDE)
 #   24u  ongeveer twee keer per dag: huis-aan-huisbladen, weekkranten, alleen-online titels en
 #        indebuurt; hun lijsten veranderen traag. Ook de dagbladpagina's van gemeenten waar de
 #        lijst zelden verandert of meestal ontbreekt (TRAAG)
@@ -336,10 +337,18 @@ DAGELIJKS_WACHT = 23
 # per ronde. Eén regio erbij of eraf is alles wat er voor een volgende omroep nodig is.
 VAAKST = {'west', 'rijnmond'}
 
+# Trage bronnen van de pilot die ongeveer even vaak iets nieuws hadden als wij langskwamen: twee keer per
+# dag opgehaald, rond de twee nieuwe verhalen per dag (archief van eind december 2026 en 1 januari
+# 2027). Die gaan om de ronde mee en niet elke ronde, want zo vaak verandert hun lijst niet. Vanaf
+# 9 januari stelt ritme.py ze verder bij.
+OM_DE_RONDE = {'haagsdagblad_nl', 'rotterdammerdagblad_nl', 'ad_rijswijk', 'eilandennieuws_nl', 'hetkompassliedrecht_nl'}
+
 
 def _ritme(bron):
     if bron['site_id'] in SNEL:
         return '2u'
+    if bron['site_id'] in OM_DE_RONDE:
+        return '8u'
     ritme = _gewoon_ritme(bron)
     if (ritme == '8u' and bron['regio'] in VAAKST and bron['concern'] != 'mediahuis'
             and bron['site_id'] not in DAGELIJKS):
