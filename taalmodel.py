@@ -536,10 +536,12 @@ RONDE_MINSTENS = timedelta(seconds=75)
 VERHAAL_VELDEN = ('id', 'titel', 'begin', 'model_oordeel', 'model_eigen_id', 'model_gezien')
 
 
-def _overslaan(begin, eind):
+def _overslaan(begin, eind, naam=''):
     """Waarom het model na deze run van Scrapen niet hoeft, of None als het wel moet. Elke keer kost
     tienduizenden gelezen rijen, van de 5 miljoen die per dag gratis zijn. Er loopt elk uur
     een ronde; het model volgt alleen op de even uren, en niet op de lichte rondes van de nacht. `begin` en `eind` zijn de tijden van die run."""
+    if (naam or '').startswith('Extra ronde'):
+        return 'extra ronde bij groot nieuws, het model volgt na de volgende'
     begin, eind = koppelen._tijd(begin), koppelen._tijd(eind)
     if begin is None or eind is None:           # met de hand gestart
         return None
@@ -554,7 +556,8 @@ def _overslaan(begin, eind):
 
 def plan():
     """Stap 1: welke verhalen wachten er, en welke machine doet wat?"""
-    reden = _overslaan(os.environ.get('JL_RONDE_BEGIN'), os.environ.get('JL_RONDE_EIND'))
+    reden = _overslaan(os.environ.get('JL_RONDE_BEGIN'), os.environ.get('JL_RONDE_EIND'),
+                       os.environ.get('JL_RONDE_NAAM'))
     if reden:
         _verslag([f'Het taalmodel slaat over: {reden}.'])
         for naam, waarde in (('delen', '[]'), ('leren', 'nee'), ('overslaan', 'ja')):

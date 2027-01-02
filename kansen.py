@@ -281,6 +281,22 @@ def bereken(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL, uitgever_v
     return uit['kansen'], uit['onderwerpen']
 
 
+# Groot nieuws (main.py, _groot_nieuws): een vers onderwerp dat bij meer dan één uitgever in de lijst staat.
+# Op aantal lijsten alleen kan niet: DPG zet dezelfde kop per gemeente ("Gemiddeld 243.000 euro overwaarde in
+# Best") soms in dertig lijsten tegelijk. Nagespeeld op 24 december 2026 tot en met 1 januari 2027 was dit
+# elf rondes waar, in vijf van de negen dagen.
+GROOT_UREN = 6
+GROOT_LIJSTEN = 3
+GROOT_UITGEVERS = 2
+
+
+def is_groot(onderwerp, nu=None):
+    uren = _uren(_tijd(onderwerp.get('sinds')), nu or datetime.now(timezone.utc))
+    return (uren is not None and uren <= GROOT_UREN and onderwerp['titels'] >= GROOT_LIJSTEN
+            and onderwerp['uitgevers'] >= GROOT_UITGEVERS
+            and not onderwerp['licht'] and not onderwerp['landelijk'])
+
+
 def bereken_alles(stof, bereik, nu=None, gewichten_uit=None, aantal=AANTAL, uitgever_van=None):
     """Als bereken, met daarnaast álle onderwerpen die nu in de lijsten staan.
 

@@ -106,6 +106,24 @@ export function magStarten(nu, laatsteRonde, startMislukt = false, rem = 0) {
   return minuut < 40 && sinds >= 70;
 }
 
+export const EXTRA_MAX_PER_DAG = 6;
+const EXTRA_REGIOS_MAX = 3;
+
+/**
+ * Een extra ronde om half, bij groot nieuws in een regio (main.py meldt dat aan het eind van een ronde).
+ * Geeft de regio's, of null. `groot` is { op, regios, dag, aantal }. Alleen op de slag van half: dan is de
+ * gewone ronde klaar en zit de volgende niet in de weg. Nooit met de rem erop of in de nacht, en hooguit
+ * EXTRA_MAX_PER_DAG keer per dag (UTC).
+ */
+export function extraRonde(nu, groot, rem = 0) {
+  if (!groot?.op || !Array.isArray(groot.regios) || groot.regios.length === 0) return null;
+  const { minuut } = nederlandseTijd(nu);
+  const sinds = (nu - Date.parse(groot.op)) / 60000;
+  if (rem > 0 || inNachtpauze(nu) || minuut < 30 || minuut >= 35 || !(sinds >= 0 && sinds < 32)) return null;
+  const vandaag = groot.dag === new Date(nu).toISOString().slice(0, 10) ? Number(groot.aantal) || 0 : 0;
+  return vandaag < EXTRA_MAX_PER_DAG ? groot.regios.slice(0, EXTRA_REGIOS_MAX) : null;
+}
+
 /** De rem zoals die morgen begint, met de telling van vandaag als gisteren. */
 export const remMorgen = ({ vandaag, grens }) => remStand({ vandaag: null, vorige: vandaag, grens });
 

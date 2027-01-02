@@ -53,6 +53,19 @@ Woerden, Almelo en Deventer) en WOS gingen naar snel, AD Leiden naar midden, tie
 (`WISSELEND`) van langzaam naar midden, drie lokale omroepen naar langzaam, en Den Haag Centraal
 gaat één keer per dag mee (`DAGELIJKS`).
 
+**Het ritme stelt zichzelf bij** (`ritme.py`). Elke nacht telt de scraper in het archief hoeveel nieuwe
+verhalen elke bron de afgelopen week per dag kreeg, en schuift hem hooguit één niveau op of terug ten
+opzichte van `bronnen.py`. Dat kost geen rijen in de database. Alleen metingen vanaf 4 januari 2027 tellen,
+met minstens vijf dagen, dus de eerste bijstelling is op 9 januari. Onze eigen sites, Mediahuis, `DAGELIJKS` en
+de bronnen van de pilot die door `VAAKST` elke ronde meegaan blijven zoals ze zijn. De uitkomst staat in het
+archief (`ritme/ritme.json`). Uitzetten: de variabele `JL_RITME` op `uit`.
+
+**Extra ronde bij groot nieuws.** Staat een onderwerp van hooguit zes uur oud in minstens drie lijsten van
+minstens twee uitgevers (`is_groot` in `kansen.py`), dan start de Worker om half een extra ronde voor
+alleen die regio (`extraRonde` in `worker/src/klok.js`): de snelle en middelste bronnen, onze eigen artikelen,
+koppelen en kansen. Geen Mediahuis, geen taalmodel. Overdag, hooguit zes per dag, drie regio's tegelijk, en niet
+als de rem aan staat.
+
 Welke AD-pagina's snel of traag zijn volgt uit het archief. Op 10 en 11 december 2026 kregen
 Delft en Gouda ruim acht nieuwe verhalen per dag in de lijst, evenveel als Den Haag en Rotterdam;
 Noordwijk, Hillegom, Teylingen, Oegstgeest en Voorschoten hooguit één per twee dagen. In de week

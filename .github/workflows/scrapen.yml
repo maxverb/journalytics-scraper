@@ -1,4 +1,6 @@
 name: Scrapen
+# Aan deze naam ziet het taalmodel dat het een extra ronde is (taalmodel.py, _overslaan)
+run-name: ${{ inputs.regio && format('Extra ronde {0}', inputs.regio) || 'Scrapen' }}
 
 # De rondes worden gestart door de Worker bij Cloudflare (zie bewaakRondes in
 # worker/src/index.js), omdat GitHub geplande runs vaak overslaat. Het schema hieronder blijft
@@ -21,6 +23,10 @@ on:
         description: 'Alle bronnen in één keer ophalen (testrun)'
         type: boolean
         default: false
+      regio:
+        description: "Extra ronde voor alleen deze regio's, bijvoorbeeld west,rijnmond"
+        type: string
+        default: ''
 
 # Nooit twee rondes tegelijk
 concurrency:
@@ -104,6 +110,7 @@ jobs:
       - name: Scrapen
         env:
           JL_ALLES: ${{ inputs.alles && '1' || '' }}
+          JL_REGIO: ${{ inputs.regio }}
           # Een gewone ronde stopt na 10 minuten met nieuwe bronnen, een testrun met alles na 20
           JL_MAX_SECONDEN: ${{ inputs.alles && '1200' || '600' }}
           # Hoe lang een ronde bronnen blijft toevoegen (seconden). Zonder variabele 300, genoeg
@@ -122,6 +129,8 @@ jobs:
           JL_TAALMODEL: ${{ vars.JL_TAALMODEL }}
           # Staat de snelle vergelijking uit, dan meldt het alarm niet dat hij stilstaat (snel.yml)
           JL_SNEL: ${{ vars.JL_SNEL }}
+          # 'uit' = het ritme per bron niet bijstellen op het archief (ritme.py)
+          JL_RITME: ${{ vars.JL_RITME }}
           # Het archief: elke afgeronde dag als CSV naar de branch archief-data. Zonder instelling
           # is dat deze repo, met de toegang die GitHub de run zelf meegeeft. Met de variabele
           # JL_ARCHIEF_REPO (bijvoorbeeld maxverb/journalytics-scraper-oud) en het geheim

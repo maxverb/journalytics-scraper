@@ -70,6 +70,7 @@ jobs:
         env:
           JL_RONDE_BEGIN: ${{ github.event.workflow_run.run_started_at }}
           JL_RONDE_EIND: ${{ github.event.workflow_run.updated_at }}
+          JL_RONDE_NAAM: ${{ github.event.workflow_run.display_title }}
         run: python taalmodel.py plan
 
   vraag:

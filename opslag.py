@@ -120,6 +120,12 @@ def stuur_eigen(ronde, site, artikelen, alleen_tekst=False, nummers=False):
     return _post('/ingest/eigen', pakket)
 
 
+def meld_groot(regios):
+    """In deze regio's speelt groot nieuws. De Worker start dan om half een extra ronde voor alleen die."""
+    if ACTIEF:
+        _post('/ingest/groot', {'regios': regios}, pogingen=2)
+
+
 def haal_koppelstof(regio):
     """De koppen van concurrenten en van onszelf, om te bepalen wat wij missen."""
     if not ACTIEF:

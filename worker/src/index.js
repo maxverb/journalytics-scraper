@@ -56,7 +56,7 @@
  */
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { inNachtpauze, magStarten, remMorgen, remStand, stilstand, volgendeRonde } from './klok.js';
+import { extraRonde, inNachtpauze, magStarten, remMorgen, remStand, stilstand, volgendeRonde } from './klok.js';
 import {
   opmaak as alarmOpmaak, plat, problemen as alarmProblemen, werkBij as alarmWerkBij,
   STIL_MINUTEN as ALARM_STIL_MINUTEN,
@@ -403,6 +403,7 @@ export default {
 const SCHRIJFPADEN = {
   '/ingest': (env, ctx, data) => ontvangBron(env, data),
   '/ingest/klaar': (env, ctx, data) => rondAf(env, ctx, data),
+  '/ingest/groot': (env, ctx, data) => ontvangGroot(env, data),
   '/ingest/eigen': (env, ctx, data) => ontvangEigen(env, data),
   '/ingest/koppelingen': (env, ctx, data) => ontvangKoppelingen(env, data),
   '/ingest/archief': (env, ctx, data) => meldArchief(env, data),
@@ -2316,6 +2317,15 @@ function collegaVoor(regio, verhalen, vanaf) {
 
 /* ───────────────────────── rondes starten ───────────────────────── */
 
+/** Een ronde meldt in welke regio's groot nieuws speelt; bewaakRondes start dan om half een extra ronde. */
+async function ontvangGroot(env, data) {
+  const regios = [...new Set((Array.isArray(data.regios) ? data.regios : []).filter((r) => REGIOS.has(r)))];
+  if (regios.length === 0) return fout(400, `regios moet ${REGIO_NAMEN} bevatten.`);
+  const was = await leesMeta(env, 'groot');
+  await zetMeta(env, 'groot', { dag: was?.dag ?? null, aantal: was?.aantal ?? 0, op: isoZonderMillis(new Date()), regios });
+  return antwoord({ ok: true, regios });
+}
+
 /**
  * De bewaker. GitHub slaat geplande runs geregeld over (in december 2026 negen van de tien), dus
  * de klok van Cloudflare start de rondes: elke tien minuten kijkt de Worker of het tijd is, en
@@ -2361,7 +2371,16 @@ async function bewaakRondes(env, ctx, moment) {
   ]);
   const minutenSinds = (tekst) => (tekst ? (nu - Date.parse(tekst)) / 60000 : Infinity);
   const laatsteRonde = laatste?.ronde ? Date.parse(laatste.ronde) : null;
-  if (!magStarten(nu, laatsteRonde, start?.gelukt === false, await leesRem(env, nu))) return;
+  const rem = await leesRem(env, nu);
+  let extra = null;
+  if (!magStarten(nu, laatsteRonde, start?.gelukt === false, rem)) {
+    // Alleen om half kan er een extra ronde zijn: dan pas de melding lezen
+    const groot = new Date(nu).getUTCMinutes() === 30 ? await leesMeta(env, 'groot') : null;
+    extra = extraRonde(nu, groot, rem);
+    if (!extra) return;
+    const dag = utcDag(nu);
+    await zetMeta(env, 'groot', { ...groot, op: null, dag, aantal: (groot.dag === dag ? groot.aantal : 0) + 1 });
+  }
   // Na een startpoging eerst afwachten of de ronde binnenkomt, ook als het starten mislukte
   const wacht = Number(env.START_WACHT_MINUTEN) || 25;
   if (minutenSinds(start?.tijd) < wacht) return;
@@ -2380,7 +2399,7 @@ async function bewaakRondes(env, ctx, moment) {
           'User-Agent': 'journalytics-worker',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ ref: 'main' }),
+        body: JSON.stringify({ ref: 'main', ...(extra ? { inputs: { regio: extra.join(',') } } : {}) }),
       },
     );
     code = r.status;

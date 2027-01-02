@@ -12,6 +12,7 @@ scraper het archief niet.
   netbinnen/2026/2026-12-09.csv  wat de dagbladen die dag als nieuw toonden (het blok Net binnen)
   intros/2026/2026-12-09.csv     de intro en trefwoorden van de eigen artikelen van die dag
   mislukt/2026/2026-12-09.csv    de metingen die niets opleverden, met de reden
+  ritme/ritme.json               hoe vaak elke bron opgehaald wordt (ritme.py), elke dag opnieuw
   LEESMIJ.md                     uitleg van de kolommen
 
 Waarom een eigen branch en niet een map op main: zo haalt een scrape-ronde het groeiende
@@ -290,14 +291,14 @@ def mislukt_csv(rijen):
 
 # ─────────────────────────── GitHub ───────────────────────────
 
-def _github(methode, pad, data=None, zoek=None):
+def _github(methode, pad, data=None, zoek=None, rauw=False):
     """Eén aanroep van de GitHub-API, binnen de repo. De sleutel gaat alleen in de kop mee en
     wordt nooit geprint."""
     try:
         return requests.request(
             methode, f'{API}/repos/{REPO}' + (f'/{pad}' if pad else ''), json=data, params=zoek,
             timeout=60,
-            headers={'Authorization': f'Bearer {TOKEN}', 'Accept': 'application/vnd.github+json',
+            headers={'Authorization': f'Bearer {TOKEN}', 'Accept': 'application/vnd.github.raw+json' if rauw else 'application/vnd.github+json',
                      'X-GitHub-Api-Version': '2022-11-28'},
         )
     except requests.RequestException as e:
@@ -382,9 +383,34 @@ def zet(pad, inhoud, melding):
     raise ArchiefFout(_uitleg(r))
 
 
+def lees(pad):
+    """De inhoud van een bestand in het archief, in bytes. None als het er niet is. Met `raw`, want in het
+    gewone antwoord laat GitHub een bestand boven 1 MB weg."""
+    r = _github('GET', f'contents/{pad}', zoek={'ref': BRANCH} if BRANCH else None, rauw=True)
+    if r.status_code == 404:
+        return None
+    if not r.ok:
+        raise ArchiefFout(_uitleg(r))
+    return r.content
+
+
+def vervang(pad, inhoud, melding):
+    """Zet een bestand neer en vervangt wat er stond. Alleen voor wat elke dag opnieuw gemaakt wordt."""
+    weiger_openbaar()
+    data = {'message': melding, 'content': base64.b64encode(inhoud.encode('utf-8')).decode('ascii')}
+    if BRANCH:
+        data['branch'] = BRANCH
+    oud = _github('GET', f'contents/{pad}', zoek={'ref': BRANCH} if BRANCH else None)
+    if oud.ok:
+        data['sha'] = oud.json()['sha']
+    elif oud.status_code != 404:
+        raise ArchiefFout(_uitleg(oud))
+    _moet(_github('PUT', f'contents/{pad}', data))
+
+
 def ververs_uitleg():
-    """Zet de uitleg van nu in het archief als die veranderd is. Het enige bestand dat wordt
-    overschreven."""
+    """Zet de uitleg van nu in het archief als die veranderd is. Naast ritme/ritme.json het enige
+    bestand dat wordt overschreven."""
     r = _github('GET', 'contents/LEESMIJ.md', zoek={'ref': BRANCH} if BRANCH else None)
     data = {'message': 'Uitleg van het archief',
             'content': base64.b64encode(LEESMIJ.encode('utf-8')).decode('ascii')}
