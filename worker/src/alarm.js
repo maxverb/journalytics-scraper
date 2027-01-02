@@ -254,7 +254,7 @@ export function problemen(stand, nu) {
     lijst.push({
       sleutel: wat,
       kop: `${vandaag >= vorige ? 'Vandaag' : 'Gisteren'} ${getal(hoogste)} van de ${getal(Number(t.grens))} gratis rijen ${wat}`,
-      tekst: 'De scraper remt vanzelf: vanaf 70 procent vallen de extra rondes weg, vanaf 78 procent loopt er een ronde om de twee uur, en vanaf 85 procent stopt hij tot de telling om 01:00 opnieuw begint (in de zomer 02:00). De site blijft dan werken met de laatste lijsten. Op het statusscherm staat onder Rondes wie het meest leest en schrijft. Komt dit vaker voor, haal dan een omroep uit VAAKST in bronnen.py, zet met JL_UIT een deel van de bronnen uit of neem het betaalde abonnement van Cloudflare (5 dollar per maand).',
+      tekst: 'De scraper remt vanzelf: vanaf 70 procent, of eerder als het overdag te hard gaat, vallen de rondes van 10:00 en 14:00 weg, vanaf 78 procent loopt er een ronde om de twee uur, en vanaf 85 procent stopt hij tot de telling om 01:00 opnieuw begint (in de zomer 02:00). De site blijft dan werken met de laatste lijsten. Op het statusscherm staat onder Rondes wie het meest leest en schrijft. Komt dit vaker voor, haal dan een omroep uit VAAKST in bronnen.py, zet met JL_UIT een deel van de bronnen uit of neem het betaalde abonnement van Cloudflare (5 dollar per maand).',
     });
   }
 

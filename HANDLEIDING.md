@@ -124,10 +124,11 @@ eigen artikelen, en de reserve van GitHub springt niet in. Met de hand een ronde
 met *Alle bronnen in één keer* is dat ook 's nachts een volledige ronde.
 
 **Wordt het te veel voor de gratis database?** De scraper remt vanzelf
-(`remStand` in `worker/src/klok.js`). Vanaf 70 procent van wat er per dag gratis is vallen de rondes van
-de nacht en van 19:00, 21:00 en 23:00 weg, vanaf 78 procent loopt er een ronde om de twee uur, en vanaf
-85 procent stopt hij tot de telling om 01:00 opnieuw begint (in de zomer 02:00). Na zo'n dag vallen de
-rondes van de nacht ook weg, dus dan is die van 06:00 de eerste. De site blijft dan werken met de laatste
+(`remStand` in `worker/src/klok.js`). Vanaf 70 procent van wat er per dag gratis is, of eerder als het
+overdag te hard gaat, vallen de rondes van 10:00 en 14:00 weg (twee zware, zodat de
+avond heel blijft), vanaf 78 procent loopt er een ronde om de twee uur, en vanaf
+85 procent stopt hij tot de telling om 01:00 opnieuw begint (in de zomer 02:00). Na een dag boven
+de 80 procent blijven 10:00 en 14:00 de hele volgende dag weg. De site blijft dan werken met de laatste
 lijsten en zegt erbij dat het verversen stilligt en tot wanneer (`stilstand` in `worker/src/klok.js`). Boven de 80 procent komt er een melding. Gebeurt het vaker, haal dan in `bronnen.py`
 bij `VAAKST` een omroep weg. Een ronde die je zelf start wordt niet geremd.
 

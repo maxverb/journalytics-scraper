@@ -742,7 +742,7 @@ function tellingSamenvatting(rijen, moment = Date.now()) {
     rondes niet stilleggen. */
 async function leesRem(env, moment = Date.now()) {
   try {
-    return remStand(tellingSamenvatting((await tellingOpdracht(env.DB).all()).results, moment));
+    return remStand(tellingSamenvatting((await tellingOpdracht(env.DB).all()).results, moment), moment);
   } catch (e) {
     console.error('De rem lezen mislukt:', e);
     return 0;
@@ -2455,7 +2455,7 @@ async function alarmStand(env, nu) {
     snelmodel: m.eigenstand?.snel_uit ? null : m.snelmodel ?? null,
     databaseProcent: Number.isFinite(bytes) && bytes > 0 ? (bytes / D1_GRATIS_MAX_BYTES) * 100 : null,
     bewaarDagen: bewaarDagen(env),
-    rem: remStand(tellingSamenvatting(telling.results, nu)),
+    rem: remStand(tellingSamenvatting(telling.results, nu), nu),
     // Gelezen en geschreven rijen: vandaag (UTC) en de laatste hele dag, tegen de gratis grens
     rijen: (() => {
       const t = tellingSamenvatting(telling.results, nu);
@@ -2907,7 +2907,7 @@ async function status(env) {
   }
   const bytes = m.database_bytes ?? null;
   const rijen = tellingSamenvatting(telling.results);
-  const rem = remStand(rijen);
+  const rem = remStand(rijen, Date.now());
   return {
     laatste_ronde: rondes.results[0] ?? null,
     recente_rondes: rondes.results,
@@ -2964,7 +2964,7 @@ async function ritme(env) {
   const rijen = tellingSamenvatting(telling.results, nu);
   const ronde = laatste.results[0]?.ronde ?? null;
   const { reden, volgende } = stilstand(nu, ronde ? Date.parse(ronde) : null, {
-    rem: remStand(rijen),
+    rem: remStand(rijen, nu),
     gisteren: remStand({ vandaag: rijen.vorige, vorige: null, grens: rijen.grens }),
     morgen: remMorgen(rijen),
   });
