@@ -23,26 +23,38 @@ export const RONDE_UREN = new Set([
  * De rem. De database mag per dag (UTC, dus tot 01:00 of 02:00 onze tijd) een vast aantal rijen gratis
  * lezen en schrijven. Is dat op, dan weigert hij alles en is de site leeg. Daarom starten er minder
  * rondes naarmate de dag voller raakt, zodat er altijd ruimte overblijft voor de site zelf.
- *   1 vanaf 70 procent, of als het gisteren 80 procent was: de extra uren vallen weg
+ *   1 vanaf 70 procent, als het gisteren 80 procent was, of als er overdag sneller gelezen wordt dan
+ *     `opSchema` toelaat: 10:00 en 14:00 vallen weg. Een ronde op een even uur rekent alle omroepen door
+ *     en wordt gevolgd door het taalmodel; dat kost vijf keer zoveel als een oneven uur (main.py). De
+ *     ochtend, de avond en de nacht blijven elk uur
  *   2 vanaf 78 procent: een ronde om de twee uur
  *   3 vanaf 85 procent: geen rondes meer tot de nieuwe dag; de site toont de laatste lijsten
  */
 const REM = [[85, 3], [78, 2], [70, 1]];
 const REM_GISTEREN = 80;
-export const EXTRA_UREN = new Set([1, 2, 3, 4, 5, 19, 21, 23]);
+export const EXTRA_UREN = new Set([10, 14]);
+
+/** Hoeveel procent er op dit moment van de dag (UTC) gelezen mag zijn. Wie daarboven zit komt in de avond
+    in de knel, en dan helpt een ronde overslaan niet meer. Loopt van 8 procent om 04:00 naar 80 om 24:00.
+    Alleen voor lezen: schrijven gebeurt voor een groot deel in een keer, 's nachts en om 06:00. */
+function opSchema(nu) {
+  const uur = (nu % 86400000) / 3600000;
+  return 8 + 72 * Math.max(0, (uur - 4) / 20);
+}
 
 /** De stand van de rem, 0 tot en met 3. `telling` is { vandaag, vorige, grens }, met in elk het
-    aantal gelezen en geschreven rijen; `vorige` mag null zijn. */
-export function remStand({ vandaag, vorige, grens }) {
+    aantal gelezen en geschreven rijen; `vorige` mag null zijn. Met `nu` telt ook mee of het op schema ligt. */
+export function remStand({ vandaag, vorige, grens }, nu = null) {
   const deel = (dag) => Math.max(...['gelezen', 'geschreven'].map((w) => ((Number(dag?.[w]) || 0) / grens[w]) * 100));
-  const nu = REM.find(([vanaf]) => deel(vandaag) >= vanaf)?.[1] ?? 0;
-  return Math.max(nu, deel(vorige) >= REM_GISTEREN ? 1 : 0);
+  const stap = REM.find(([vanaf]) => deel(vandaag) >= vanaf)?.[1] ?? 0;
+  const teSnel = nu !== null && ((Number(vandaag?.gelezen) || 0) / grens.gelezen) * 100 > opSchema(nu);
+  return Math.max(stap, teSnel || deel(vorige) >= REM_GISTEREN ? 1 : 0);
 }
 
 /** Of er in dit uur een ronde hoort te starten, met de rem erbij. */
 function rondeUur(uur, rem) {
   if (!RONDE_UREN.has(uur) || rem >= 3) return false;
-  if (rem >= 1 && EXTRA_UREN.has(uur)) return false;
+  if (rem === 1 && EXTRA_UREN.has(uur)) return false;
   return rem < 2 || uur % 2 === 0;
 }
 
@@ -94,11 +106,29 @@ export function magStarten(nu, laatsteRonde, startMislukt = false, rem = 0) {
   return minuut < 40 && sinds >= 70;
 }
 
+export const EXTRA_MAX_PER_DAG = 6;
+const EXTRA_REGIOS_MAX = 3;
+
+/**
+ * Een extra ronde om half, bij groot nieuws in een regio (main.py meldt dat aan het eind van een ronde).
+ * Geeft de regio's, of null. `groot` is { op, regios, dag, aantal }. Alleen op de slag van half: dan is de
+ * gewone ronde klaar en zit de volgende niet in de weg. Nooit met de rem erop of in de nacht, en hooguit
+ * EXTRA_MAX_PER_DAG keer per dag (UTC).
+ */
+export function extraRonde(nu, groot, rem = 0) {
+  if (!groot?.op || !Array.isArray(groot.regios) || groot.regios.length === 0) return null;
+  const { minuut } = nederlandseTijd(nu);
+  const sinds = (nu - Date.parse(groot.op)) / 60000;
+  if (rem > 0 || inNachtpauze(nu) || minuut < 30 || minuut >= 35 || !(sinds >= 0 && sinds < 32)) return null;
+  const vandaag = groot.dag === new Date(nu).toISOString().slice(0, 10) ? Number(groot.aantal) || 0 : 0;
+  return vandaag < EXTRA_MAX_PER_DAG ? groot.regios.slice(0, EXTRA_REGIOS_MAX) : null;
+}
+
 /** De rem zoals die morgen begint, met de telling van vandaag als gisteren. */
 export const remMorgen = ({ vandaag, grens }) => remStand({ vandaag: null, vorige: vandaag, grens });
 
 /** Het eerstvolgende uur waarop een ronde start, in milliseconden. `rem` geldt tot de nieuwe dag (UTC),
-    `morgen` daarna: na een drukke dag vallen de extra uren van de nacht ook weg. */
+    `morgen` daarna. */
 export function volgendeRonde(nu, rem = 0, morgen = 0) {
   const tien = 600000;
   const nieuweDag = (Math.floor(nu / 86400000) + 1) * 86400000;      // dan begint de telling opnieuw (UTC)

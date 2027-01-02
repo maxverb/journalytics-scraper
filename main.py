@@ -11,6 +11,7 @@ Instellingen (omgevingsvariabelen):
   JL_WORKER_URL, JL_INGEST_TOKEN   waar de resultaten heen gaan; zonder deze twee: droogloop
   JL_ALLES=1                       alle bronnen in één ronde (voor een testrun)
   JL_ALLEEN=ad_delft,wos_nl        alleen deze bronnen (dan geen "wat wij missen")
+  JL_REGIO=west,rijnmond           extra ronde bij groot nieuws: alleen deze regio's
   JL_MAX_SECONDEN=600              stop met nieuwe bronnen na zoveel seconden (harde grens)
   JL_DOEL_SECONDEN=400             na zoveel seconden gaan alleen de snelle bronnen nog mee; de rest
                                    wacht op de volgende ronde. Houdt een gewone ronde onder de vier
@@ -47,11 +48,12 @@ import koppelen
 import licht
 import netbinnen
 import opslag
+import ritme
 import dagarchief
 import snel
 import taalmodel
 import tegelijk
-from bronnen import (ALTIJD_HERKANSEN, BRONNEN, REGIOS, VAAKST, concern_naam, drang, groep_voor, kies_bronnen,
+from bronnen import (ALTIJD_HERKANSEN, BRONNEN, MIN_WACHT_BRON, REGIOS, VAAKST, concern_naam, drang, groep_voor, kies_bronnen,
                      plekken, uitgezet)
 from browser import BrowserSessie, haal_pagina_op, is_wachtpagina, laatste_pagina, vergeet_toestemming
 from sites.lijst import GeenLijst
@@ -269,6 +271,24 @@ def _kansen(regios=REGIOS):
     return onderwerpen_van
 
 
+def _groot_nieuws(onderwerpen_van, nu):
+    """Meldt de Worker in welke regio's nu iets groots speelt (kansen.is_groot)."""
+    try:
+        regios = [r for r, alle in onderwerpen_van.items() if any(kansen.is_groot(o, nu) for o in alle)]
+        if regios:
+            opslag.meld_groot(regios)
+            print(f"  Groot nieuws in {', '.join(regios)}: om half volgt een extra ronde, als er ruimte voor is")
+    except Exception as e:          # mag de ronde nooit breken
+        print(f'  ✗ Groot nieuws melden mislukt: {type(e).__name__}: {e}')
+
+
+def _extra_bronnen(regios):
+    """De bronnen van een extra ronde: wat in die regio's vaak of om de ronde meegaat. Niet de kranten van
+    Mediahuis en wat maar één keer per dag mag: hun wachttijd geldt altijd."""
+    return [b for b in BRONNEN if b['ritme'] != '24u' and b['site_id'] not in MIN_WACHT_BRON
+            and any(p['regio'] in regios for p in plekken(b))]
+
+
 def _experiment(ronde, onderwerpen_van):
     """Het verloop per onderwerp, de blijvers en wat er bij de buren speelt (experiment.py)."""
     try:
@@ -396,7 +416,7 @@ class _Ophalen:
     Na draai() staat de uitkomst in resultaten, overgeslagen, kon_wachten, opslagfouten en
     eigen_aantallen."""
 
-    def __init__(self, ronde, start, doel, te_doen, aan_de_beurt, met_eigen):
+    def __init__(self, ronde, start, doel, te_doen, aan_de_beurt, met_eigen, eigen_regios=None):
         self.ronde = ronde
         self.start = start
         self.doel = doel
@@ -406,7 +426,8 @@ class _Ophalen:
         self._mis_op_rij = {}       # uitgever → hoeveel bronnen er nu achter elkaar mislukten
         self._volgorde = {b['site_id']: i for i, b in enumerate(te_doen)}
         self._aantal = max(1, min(tegelijk.AANTAL, len({tegelijk.baan(b) for b in te_doen})))
-        regios = list(dict.fromkeys(s['regio'] for s in eigen.EIGEN_SITES)) if met_eigen else []
+        regios = list(dict.fromkeys(s['regio'] for s in eigen.EIGEN_SITES
+                                    if eigen_regios is None or s['regio'] in eigen_regios)) if met_eigen else []
         self._verdeler = tegelijk.Verdeler(te_doen, regios, een_draad=self._aantal == 1)
         self._opslaan = _Opslaan(ronde, start)
 
@@ -520,20 +541,30 @@ class _Ophalen:
 def run():
     start = time.monotonic()
     nu = datetime.now(timezone.utc)
+    ritmestand = ritme.pas_toe()
     ronde = nu.strftime('%Y-%m-%dT%H:%M:%SZ')
 
     alleen = [s.strip() for s in os.environ.get('JL_ALLEEN', '').split(',') if s.strip()]
     alles = _aan('JL_ALLES')
+    # Een extra ronde tussen twee gewone in, voor een of een paar regio's (bewaakRondes in de Worker)
+    extra_regios = [r for r in os.environ.get('JL_REGIO', '').replace(' ', '').split(',') if r in REGIOS]
+    if os.environ.get('JL_REGIO', '').strip() and not extra_regios:
+        print('JL_REGIO noemt geen bekende regio; er is niets te doen.')
+        return 1
     doel = 0 if (alles or alleen) else DOEL_SECONDEN
     uit, uit_onbekend = uitgezet(os.environ.get('JL_UIT'))
     uit_ids = {b['site_id'] for b in uit}
     # 's Nachts alleen de snelle bronnen, zonder onze eigen artikelen, koppelen en kansen: dat rekenwerk
     # leest elke ronde bijna 100.000 rijen en om 06:00 is het vroeg genoeg. Met de hand alle of losse
     # bronnen ophalen kan ook 's nachts gewoon.
-    nacht = klok.in_nachtpauze(nu) and not (alles or alleen)
+    nacht = klok.in_nachtpauze(nu) and not (alles or alleen or extra_regios)
     if alleen:
         te_doen = [b for b in BRONNEN if b['site_id'] in alleen and b['site_id'] not in uit_ids]
         keuze = 'met de hand gekozen'
+    elif extra_regios:
+        te_doen = [b for b in _extra_bronnen(extra_regios) if b['site_id'] not in uit_ids]
+        rooster = None
+        keuze = f"extra, groot nieuws in {', '.join(extra_regios)}"
     else:
         # Een run uit GitHubs eigen schema is de reserve. 's Nachts (klok.py) springt die niet in: een
         # gemiste lichte ronde is niet erg.
@@ -608,7 +639,8 @@ def run():
 
     licht.begin_ronde()
     met_missen = not _aan('JL_ZONDER_MISSEN') and not alleen and not nacht
-    ophalen = _Ophalen(ronde, start, doel, te_doen, aan_de_beurt, met_eigen=met_missen)
+    ophalen = _Ophalen(ronde, start, doel, te_doen, aan_de_beurt, met_eigen=met_missen,
+                       eigen_regios=extra_regios or None)
     with tegelijk.logboek():
         ophalen.draai()
     resultaten, overgeslagen, kon_wachten = ophalen.resultaten, ophalen.overgeslagen, ophalen.kon_wachten
@@ -622,22 +654,26 @@ def run():
         # ruim 100.000 rijen, en de database geeft er per dag 5 miljoen gratis. De lijsten zelf en onze
         # eigen artikelen zijn wel van deze ronde. De reserve van GitHub doet altijd alles.
         alleen_pilot = klok.oneven_uur(nu) and not alles and os.environ.get('JL_AANLEIDING') != 'schedule'
-        regios = [r for r in REGIOS if r in VAAKST] if alleen_pilot else REGIOS
+        regios = extra_regios or ([r for r in REGIOS if r in VAAKST] if alleen_pilot else REGIOS)
         for regio in set(REGIOS) - set(regios):     # voor "ook bij" een collega-omroep, één rij per regio
             _eigen_van[regio] = (snel.uit_ronde(regio) or [([], [])])[0][1]
         missen['koppelingen'] = _koppel(regios)
         print('\n→ Kansenlijst: wat staat er nu het zwaarst in de lijsten')
         onderwerpen_van = _kansen(regios)
-        if not alleen_pilot:        # "bij de buren" heeft alle regio's nodig
+        _groot_nieuws(onderwerpen_van, nu)
+        if not alleen_pilot and not extra_regios:       # "bij de buren" heeft alle regio's nodig
             print('\n→ Experimenteel: verloop, blijvers en de buren')
             _experiment(ronde, onderwerpen_van)
     eigen.vergeet_paginas()
 
     archief = None
-    if not alleen:
+    if not alleen and not extra_regios:
         print('\n→ Archief: afgeronde dagen wegschrijven')
         archief = dagarchief.werk_bij(nu)
         print(f'  {archief}')
+        # Alleen als er nog ruim tijd is: dit haalt elf dagen uit het archief, ongeveer een halve minuut
+        if time.monotonic() - start < DOEL_SECONDEN and (regel := ritme.werk_bij(ritmestand, nu)):
+            print(f'  Ritme per bron: {regel}')
 
     totaal_duur = time.monotonic() - start
     gelukt = [r for r in resultaten if not r['fout']]
@@ -653,7 +689,7 @@ def run():
             'artikelen': sum(r['aantal'] for r in gelukt),
             'duur_seconden': round(totaal_duur, 1),
             # Voor het alarm (alarm.js): of deze ronde onze eigen artikelen las, en of snel.py uit staat
-            'eigen': met_missen,
+            'eigen': met_missen and not extra_regios,
             'snel_uit': os.environ.get('JL_SNEL', '').strip() == 'uit',
         })
     except opslag.OpslagFout as e:
